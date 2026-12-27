@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { net, adj, find, DAY } from './helpers.js';
+import { T } from '../docs/js/i18n.js';
+import { rome, hm, nextDay, plannedStart } from '../docs/js/time.js';
+import { follow } from '../docs/js/progress.js';
+import { planRoute, planSellaronda } from '../docs/js/plan.js';
+import { missedLift, passCheck } from '../docs/js/tour.js';
+import { parse, url } from '../docs/js/status.js';
+import { boardTime } from '../docs/js/router.js';
+
+test('English and Italian have the same texts and placeholders', () => {
+  assert.deepEqual(Object.keys(T.it).sort(), Object.keys(T.en).sort());
+  const holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  for (const k of Object.keys(T.en)) { assert.ok(T.it[k].length, k); assert.equal(holes(T.it[k]), holes(T.en[k]), k); }
+  const js = readdirSync(new URL('../docs/js/', import.meta.url)).map((f) => readFileSync(new URL(`../docs/js/${f}`, import.meta.url), 'utf8')).join('\n');
+  for (const [, k] of js.matchAll(/\bt\('([\w-]+)'/g)) assert.ok(T.en[k] !== undefined, `missing text: ${k}`);
+});
+
+test('time is Rome time on any phone', () => {
+  assert.deepEqual(rome(new Date('2026-12-28T14:30:00Z')), { date: '2026-12-28', min: 930 });
+  assert.deepEqual(rome(new Date('2027-03-28T01:30:00Z')), { date: '2027-03-28', min: 210 });
+  assert.equal(hm(930), '15:30'); assert.equal(nextDay('2026-12-31'), '2027-01-01');
+  assert.equal(plannedStart({ date: '2026-12-28', min: 600 }).now, true);
+  assert.deepEqual(plannedStart({ date: '2026-12-31', min: 1200 }), { date: '2027-01-01', min: 540, now: false, tomorrow: true });
+});
+
+test('15:30: at the limit is caution, one minute later is late', () => {
+  const r = planSellaronda(net, adj, 'cw', find('town', 'Selva'), find('town', 'Selva'), { max: 2, date: DAY, min: 540 });
+  const shift = (d) => passCheck(r.legs.map((l) => ({ ...l, t0: l.t0 + d, t1: l.t1 + d }))).level, base = passCheck(r.legs).time;
+  assert.equal(shift(899 - base), 'ok'); assert.equal(shift(901 - base), 'caution'); assert.equal(shift(930 - base), 'caution'); assert.equal(shift(931 - base), 'late');
+});
+
+test('running late: the first lift that would be closed is named', () => {
+  const r = planSellaronda(net, adj, 'cw', find('town', 'Selva'), find('town', 'Selva'), { max: 2, date: DAY, min: 540 });
+  assert.equal(missedLift(r.legs, DAY, 0, 0), null);
+  const m = missedLift(r.legs, DAY, 400, 0); assert.ok(m.lift.name && m.time >= 960);
+  assert.equal(missedLift(r.legs, DAY, 400, r.arrive), null);
+});
+
+test('lifts are never boarded after closing; unknown hours end at 16:00', () => {
+  const l = net.lifts.find((x) => x.name === 'Portados');
+  assert.equal(boardTime(l, DAY, 700), 700); assert.equal(boardTime(l, DAY, 400), 540); assert.equal(boardTime(l, DAY, 958), null); assert.equal(boardTime(l, '2026-07-01', 700), null);
+  const u = net.lifts.find((x) => !x.hours.length); assert.equal(boardTime(u, DAY, 961), null); assert.equal(boardTime(u, DAY, 600), 600);
+});
+
+test('GPS progress: follows, tolerates noise and gaps, notices leaving the route', () => {
+  const r = planRoute(net, adj, find('town', 'Corvara'), find('town', 'Arabba'), { max: 2, date: DAY, min: 540 });
+  const pts = r.steps.flatMap((s, i) => (s.line.length > 1 ? s.line.map((p) => [i, p]) : []));
+  let st = { step: 0, off: 0 }, noise = 0;
+  for (const [i, [lon, lat]] of pts) {
+    noise = (noise * 7 + 3) % 11;
+    st = follow(r.steps, st, { lon: lon + (noise - 5) * 1.5e-5, lat: lat + (5 - noise) * 1e-5, accuracy: 12 });
+    assert.ok(!st.lost, `lost at step ${i}`); assert.ok(Math.abs(st.step - i) <= 1, `at ${st.step}, really ${i}`);
+  }
+  assert.equal(st.step, r.steps.length - 1);
+  const weak = follow(r.steps, { step: 3, off: 0 }, { lon: 11.5, lat: 46.4, accuracy: 400 }); assert.ok(weak.weak && weak.step === 3);
+  let off = { step: 3, off: 0 };
+  for (let i = 0; i < 3; i++) off = follow(r.steps, off, { lon: 11.6, lat: 46.4, accuracy: 10 });
+  assert.ok(off.lost);
+});
+
+test('reported status: old or withdrawn records are not used', () => {
+  const now = Date.parse('2026-12-28T10:00:00Z'), rec = (Id, IsOpen, LastChange, Active = true) => ({ Id: `urn:odhactivitypoi:dss:lift:${Id}`, IsOpen, LastChange, Active });
+  const a = parse([rec('4_1', true, '2026-12-28T08:00:00Z'), rec('4_2', false, '2026-12-27T08:00:00Z'), rec('4_3', false, '2026-11-18T08:00:00Z', false)], now);
+  assert.equal(a.stale, false); assert.equal(a.by.get('4_1').open, true); assert.equal(a.by.get('4_2').open, false); assert.equal(a.by.has('4_3'), false);
+  assert.equal(parse([rec('4_1', true, '2026-12-20T08:00:00Z')], now).stale, true); assert.equal(parse([], now).stale, true);
+  const u = new URL(url('lifts')); assert.equal(u.host, 'tourism.opendatahub.com'); assert.ok(!/lat|lon|key|token/i.test(u.search));
+});

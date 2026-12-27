@@ -1,0 +1,52 @@
+// Reported lift and piste status: official Dolomiti Superski records published by the South Tyrol Open Data Hub (CC0).
+// It is operator-reported and can lag by hours, so it is always shown with its times and never called live.
+// The request contains no position and no identifier, and the answer is never stored.
+const API = 'https://tourism.opendatahub.com/v1/ODHActivityPoi';
+export const OFFICIAL_PAGE = 'https://www.dolomitisuperski.com/en/live-info';
+export const OFFICIAL_PAGE_IT = 'https://www.dolomitisuperski.com/it/live-info';
+const MAX_AGE = 15 * 60e3, FEED_LIMIT = 36 * 3600e3;
+
+export function url(tag) {
+  const q = new URLSearchParams({ source: 'dss', pagesize: '1500', rawfilter: `in(TagIds.[],'${tag}')`, fields: 'Id,IsOpen,Active,LastChange' });
+  return `${API}?${q}`;
+}
+
+export function parse(items, now = Date.now()) {
+  const by = new Map();
+  let newest = 0;
+  for (const i of items) {
+    if (typeof i.IsOpen !== 'boolean' || typeof i.Id !== 'string') continue;
+    const changed = Date.parse(i.LastChange) || 0;
+    if (changed <= now + 3600e3) newest = Math.max(newest, changed);
+    // Records the operator has not renewed for this season say nothing about today: leave them unknown.
+    if (i.Active === false) continue;
+    by.set(i.Id.split(':').pop(), { open: i.IsOpen, changed });
+  }
+  return { by, newest, stale: !newest || now - newest > FEED_LIMIT };
+}
+
+export class Status {
+  constructor(onChange) { this.onChange = onChange; this.data = null; this.state = 'idle'; }
+  /** Data that may be shown now, or null. */
+  get current() { return this.data && !this.data.stale && Date.now() - this.data.at < MAX_AGE ? this.data : null; }
+  of(official) { return (official && this.current && this.current.by.get(official)) || null; }
+  async refresh(force = false) {
+    if (this.state === 'loading' || (!force && this.current)) return;
+    if (!navigator.onLine) { this.state = 'offline'; this.onChange(); return; }
+    this.state = 'loading'; this.onChange();
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), 12000);
+    try {
+      const get = async (tag) => {
+        const r = await fetch(url(tag), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal });
+        if (!r.ok) throw new Error(String(r.status));
+        return (await r.json()).Items || [];
+      };
+      const [lifts, slopes] = await Promise.all([get('lifts'), get('slopes')]);
+      if (lifts.length < 200) throw new Error('incomplete');
+      this.data = { ...parse([...lifts, ...slopes]), at: Date.now() };
+      this.state = this.data.stale ? 'stale' : 'ok';
+    } catch { this.data = null; this.state = 'offline'; }
+    clearTimeout(timer);
+    this.onChange();
+  }
+}

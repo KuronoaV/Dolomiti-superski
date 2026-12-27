@@ -1,0 +1,194 @@
+// Sellaronda tours, pass crossings and the 15:30 rule. Pure functions.
+import { metres } from './net.js';
+import { fold } from './search.js';
+import { UNKNOWN_HOURS, findRoute, liftWindow, boardTime, startsFrom, locate, waitMinutes, project } from './router.js';
+
+export const DEADLINE = 15 * 60 + 30, CAUTION = 15 * 60;
+
+// Order of the lifts, by published lift number. Checked against the OpenStreetMap route relations by the tests.
+export const ORDER = {
+  cw: ['30/1', '30/2', '34', '19', '07', '08', '03', '09', '126', '124', '155', '154', '48', '47', '33', '31'],
+  ccw: ['29', '45', '46', '49', '55', '105', '107', '127', '08', '05', '06', '23', '34', '36', '39', '40', '42', '41'],
+};
+
+// Watersheds around the Sella massif, from the summit plateau outwards over each pass. A route that crosses
+// one of these lines goes over that pass.
+export const PASSES = [
+  { id: 'gardena', name: 'Passo Gardena', it: 'Passo Gardena', line: [[11.8283, 46.5089], [11.8175, 46.5345], [11.8083, 46.5497], [11.8035, 46.5562], [11.812, 46.575], [11.822, 46.6], [11.835, 46.67]] },
+  { id: 'campolongo', name: 'Passo Campolongo', it: 'Passo Campolongo', line: [[11.8283, 46.5089], [11.852, 46.5185], [11.8729, 46.5192], [11.89, 46.5178], [11.905, 46.517], [11.925, 46.5225], [11.955, 46.5245], [11.985, 46.53], [12.1, 46.55]] },
+  { id: 'pordoi', name: 'Passo Pordoi', it: 'Passo Pordoi', line: [[11.8283, 46.5089], [11.817, 46.499], [11.8125, 46.4877], [11.8045, 46.4815], [11.812, 46.4715], [11.83, 46.4675], [11.846, 46.4705], [11.87, 46.4625], [11.8865, 46.4565], [11.86, 46.435], [11.84, 46.34]] },
+  { id: 'sella', name: 'Passo Sella', it: 'Passo Sella', line: [[11.8283, 46.5089], [11.795, 46.5075], [11.7575, 46.5085], [11.741, 46.5145], [11.72, 46.5085], [11.69, 46.4985], [11.655, 46.4965], [11.61, 46.478], [11.5, 46.45]] },
+];
+
+/** The twelve ski areas, the four of the Sella ring first. */
+export const AREAS = ['gardena', 'badia', 'arabba', 'fassa', 'kronplatz', 'cortina', 'dreizinnen', 'civetta', 'sanpellegrino', 'fiemme', 'sanmartino', 'pusteria'];
+export const RING = AREAS.slice(0, 4);
+
+/** Places where a ski day usually ends: suggestions, any other town or lift can be chosen too. Positions come from the place data. */
+export const HOMES = {
+  gardena: ['Selva', 'Santa Cristina', 'Ortisei', 'Compatsch', 'Siusi'], badia: ['Corvara', 'Colfosco', 'La Villa', 'San Cassiano', 'Badia'], arabba: ['Arabba', 'Malga Ciapela'],
+  fassa: ['Canazei', 'Alba', 'Campitello', 'Pozza', 'Vigo di Fassa', 'Carezza', 'Nova Levante'], kronplatz: ['Riscone', 'San Vigilio', 'Perca', 'Riopratino', 'Piccolino'], cortina: ['Cortina', 'San Vito di Cadore', 'Misurina'],
+  dreizinnen: ['Sesto', 'Moso', 'San Candido', 'Versciaco di Sotto', 'Padola'], civetta: ['Alleghe', 'Pecol', 'Pescul', 'Palafavera'], sanpellegrino: ['Moena'],
+  fiemme: ['Cavalese', 'Obereggen', 'Castelir'], sanmartino: ['San Martino di Castrozza'], pusteria: ['Maranza', 'Valles', "Sant'Andrea"],
+};
+
+/** [{ n: name in the list above, a: area, i: place from the search index }] */
+export const findHomes = (index, areas = AREAS) => areas.flatMap((a) => HOMES[a].map((n) => {
+  const c = index.filter((x) => (x.kind === 'town' || x.kind === 'hamlet') && x.area === a && x.keys.some((k) => k === fold(n) || k.startsWith(`${fold(n)} `)));
+  c.sort((x, y) => (x.kind === 'hamlet') - (y.kind === 'hamlet') || x.near - y.near);
+  return { n, a, i: c[0] };
+})).filter((x) => x.i);
+
+function cross(p, q, a, b) {
+  const o = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+  const d1 = o(a, b, p), d2 = o(a, b, q), d3 = o(p, q, a), d4 = o(p, q, b);
+  if (d1 > 0 === d2 > 0 || d3 > 0 === d4 > 0) return null;
+  return d1 / (d1 - d2);
+}
+
+/** Every crossing of a pass along the legs of a route, with its estimated time. */
+export function crossings(legs) {
+  const out = [];
+  for (const leg of legs) {
+    if (!leg.line || leg.line.length < 2) continue;
+    const L = [0];
+    for (let i = 1; i < leg.line.length; i++) L.push(L[i - 1] + metres(...leg.line[i - 1], ...leg.line[i]));
+    const tot = L[L.length - 1] || 1;
+    // The wait at the bottom comes before the ride, so time along a lift starts after the wait.
+    const t0 = leg.k === 'lift' ? leg.t1 - leg.ride : leg.t0;
+    for (let i = 1; i < leg.line.length; i++) for (const pass of PASSES) for (let j = 1; j < pass.line.length; j++) {
+      const f = cross(leg.line[i - 1], leg.line[i], pass.line[j - 1], pass.line[j]);
+      if (f !== null) out.push({ pass: pass.id, name: pass.name, time: t0 + (leg.t1 - t0) * (L[i - 1] + f * (L[i] - L[i - 1])) / tot });
+    }
+  }
+  out.sort((a, b) => a.time - b.time);
+  // Weaving across the same ridge counts as nothing if it comes back at once, otherwise as its last crossing.
+  const res = [];
+  for (const c of out) {
+    const last = res[res.length - 1];
+    if (last && last.pass === c.pass) res.pop(); else res.push(c);
+  }
+  return res;
+}
+
+/** ok | caution | late, for the last pass of a route. null when no pass is crossed. */
+export function passCheck(legs) {
+  const c = crossings(legs);
+  if (!c.length) return null;
+  const last = c[c.length - 1];
+  return { ...last, all: c, level: last.time > DEADLINE ? 'late' : last.time > CAUTION ? 'caution' : 'ok' };
+}
+
+/** First lift still ahead that would be reached too late when running `delta` minutes behind the plan. */
+export function missedLift(legs, date, delta, after) {
+  for (const l of legs) {
+    if (l.k !== 'lift' || l.t1 - l.ride < after) continue;
+    const w = liftWindow(l.l, date);
+    if (boardTime(l.l, date, l.t1 - l.ride + Math.max(delta, 0)) === null) return { lift: l.l, time: w.known && w.open ? w.to : UNKNOWN_HOURS[1] };
+  }
+  return null;
+}
+
+/** The lifts of one direction, in riding order, with the direction of travel. */
+export function tourLifts(net, dir) {
+  const rel = new Map(net.sella[dir].lifts.map(([i, d]) => [i, d]));
+  return ORDER[dir].map((code) => {
+    const [ref, part] = code.split('/');
+    const c = [...rel.keys()].map((i) => net.lifts[i]).filter((l) => l.ref === ref).sort((a, b) => net.nodes[a.a].ele - net.nodes[b.a].ele);
+    const l = c[part ? part - 1 : 0];
+    return l ? { l, rev: rel.get(l.id) < 0 } : null;
+  }).filter(Boolean);
+}
+const boardAt = (x) => (x.rev ? x.l.b : x.l.a), leaveAt = (x) => (x.rev ? x.l.a : x.l.b);
+
+/**
+ * A full Sellaronda in one direction: from the start to the best first lift, round all four passes, and to the finish.
+ */
+export function planTour(net, adj, dir, starts, ends, opts = {}) {
+  // opts.sequence: only these lifts, in this order (the rest of a tour already begun).
+  const lifts = opts.sequence || tourLifts(net, dir), prefer = new Set(net.sella[dir].edges);
+  if (!lifts.length) { const r = findRoute(net, adj, starts, ends, { ...opts, prefer }); return r.ok ? { ...r, skipped: [] } : { ok: false, reason: 'finish', blocked: r.blocked }; }
+  const o = { ...opts, prefer };
+  let first = null;
+  for (let i = 0; i < lifts.length; i++) {
+    const r = findRoute(net, adj, starts, [{ kind: 'node', n: boardAt(lifts[i]) }], { ...opts });
+    if (r.ok && (!first || r.cost < first.r.cost)) first = { i, r };
+    if (first && opts.sequence) break;
+  }
+  if (!first) return { ok: false, reason: 'start' };
+  let legs = [...first.r.legs], t = first.r.arrive;
+  const skipped = [];
+  let from = null;
+  for (let k = 0; k < lifts.length - (opts.sequence ? first.i : 0); k++) {
+    const x = lifts[(first.i + k) % lifts.length], ref = x.l;
+    const w = opts.useHours && opts.date ? liftWindow(ref, opts.date) : { known: false };
+    const shut = (opts.closed && opts.closed.has(ref.id)) || (w.known && !w.open);
+    if (shut) { skipped.push(ref); continue; }
+    if (from !== null) {
+      const r = findRoute(net, adj, [{ kind: 'node', n: from }], [{ kind: 'node', n: boardAt(x) }], { ...o, depart: t });
+      if (!r.ok) return { ok: false, reason: 'chain', at: ref, blocked: r.blocked, legs };
+      legs = legs.concat(r.legs); t = r.arrive;
+    }
+    let board = t + waitMinutes(ref);
+    if (opts.useHours && opts.date) {
+      board = boardTime(ref, opts.date, board);
+      if (board === null) return { ok: false, reason: 'closed', at: ref, time: w.known ? w.to : UNKNOWN_HOURS[1], legs };
+    }
+    const u = boardAt(x), v = leaveAt(x);
+    legs.push({ k: 'lift', l: ref, rev: x.rev, len: ref.len, line: x.rev ? [...ref.line].reverse() : ref.line, t0: t, t1: board + ref.min, ride: ref.min, u, v });
+    t = board + ref.min; from = v;
+  }
+  const r = findRoute(net, adj, [{ kind: 'node', n: from }], ends, { ...o, depart: t });
+  if (!r.ok) return { ok: false, reason: 'finish', blocked: r.blocked, legs };
+  return { ok: true, legs: legs.concat(r.legs), depart: opts.depart, arrive: r.arrive, skipped };
+}
+
+/**
+ * The lifts still to ride in this direction from here until the home valley is reached: from the best lift near the
+ * position up to the one where a tour from home would begin.
+ */
+export function restOfTour(net, adj, dir, starts, home, opts = {}) {
+  const lifts = tourLifts(net, dir);
+  const best = (from) => {
+    let b = null;
+    lifts.forEach((x, i) => { const r = findRoute(net, adj, from, [{ kind: 'node', n: boardAt(x) }], opts); if (r.ok && (!b || r.cost < b.cost)) b = { i, cost: r.cost }; });
+    return b;
+  };
+  const a = best(starts), z = best(startsFrom(net, ...home.p, { wide: true }).starts);
+  if (!a || !z) return null;
+  const out = [];
+  for (let i = a.i; i !== z.i; i = (i + 1) % lifts.length) out.push(lifts[i]);
+  return out;
+}
+
+/** Where a destination can be reached on the network. */
+export function endsFor(net, place) {
+  if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
+  if (place.type === 'piste') {
+    const p = net.pistes[place.id];
+    const into = new Set(p.edges.map((i) => net.edges[i].b));
+    let tops = p.edges.map((i) => net.edges[i].a).filter((n) => !into.has(n));
+    if (!tops.length) tops = [p.edges.map((i) => net.edges[i].a).sort((a, b) => net.nodes[b].ele - net.nodes[a].ele)[0]];
+    // Keep the real top; side entries far below it are not "the piste".
+    const hi = Math.max(...tops.map((n) => net.nodes[n].ele));
+    return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30).map((n) => ({ kind: 'node', n }));
+  }
+  const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
+  const { edges, stations } = locate(net, lon, lat, { reach: town ? 700 : 250, liftReach: town ? 1300 : 250 });
+  const near = Math.min(edges.length ? edges[0].d : Infinity, stations.length ? stations[0].d : Infinity);
+  const max = town ? Math.max(near + 250, 600) : near + 40;
+  const z = place.z;
+  const flat = (e) => !town || z === undefined || Math.abs(net.nodes[e].ele - z) < 90;
+  return [
+    ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
+    ...stations.filter((x) => x.d <= max && flat(x.n)),
+  ];
+}
+
+/** Time of the last pass on the way home from here, on the slow, safe estimate. */
+export function homeCheck(net, adj, starts, ends, opts) {
+  const r = findRoute(net, adj, starts, ends, opts);
+  if (!r.ok) return { ok: false, blocked: r.blocked };
+  return { ok: true, route: r, pass: passCheck(r.legs), arrive: r.arrive };
+}
+export { startsFrom, project };

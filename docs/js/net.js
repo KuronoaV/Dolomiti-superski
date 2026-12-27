@@ -1,0 +1,51 @@
+// Decodes data/ski.json into the in-memory ski network. No DOM access, so tests can use it too.
+export const D_UNKNOWN = 0, D_BLUE = 1, D_RED = 2, D_BLACK = 3;
+
+const RAD = Math.PI / 180;
+export function metres(aLon, aLat, bLon, bLat) {
+  const x = (bLon - aLon) * 111320 * Math.cos(((aLat + bLat) / 2) * RAD);
+  const y = (bLat - aLat) * 111195;
+  return Math.hypot(x, y);
+}
+
+export function decode(flat) {
+  const out = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < flat.length; i += 2) {
+    x += flat[i]; y += flat[i + 1];
+    out.push([x / 1e5, y / 1e5]);
+  }
+  return out;
+}
+
+export function lineLength(line) {
+  let s = 0;
+  for (let i = 1; i < line.length; i++) s += metres(line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]);
+  return s;
+}
+
+export function buildNet(raw) {
+  const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
+  const pistes = raw.pistes.map((p, id) => ({
+    id, name: p.n, ref: p.ref, d: Math.max(p.d, p.do || 0), dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
+    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, edges: [],
+  }));
+  const edges = raw.edges.map(([g, a, b, len, up, down, fl, shape], id) => {
+    const p = pistes[g];
+    const e = {
+      id, piste: g, a, b, len: Math.max(len, 1), up, down, both: !!(fl & 1), freeride: !!(fl & 2), connection: !!(fl & 4), foot: !!(fl & 16),
+      unsure: !!(fl & 32), // drawn uphill: direction not certain, never used for directions
+      // Difficulty used for limits: unknown and steep counts as black, unknown and gentle as blue.
+      limit: p.d || (fl & 24 ? D_BLUE : D_BLACK), unknown: !p.d, line: decode(shape),
+    };
+    p.edges.push(id);
+    return e;
+  });
+  const lifts = raw.lifts.map((l, id) => ({
+    id, name: l.n, ref: l.ref, type: l.t, a: l.a, b: l.b, len: l.len, dz: l.dz, min: l.min, estimated: !!l.est,
+    two: !!l.two, guess: l.two === 2, // guess: assumed to carry people down because no piste does
+    area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, hours: l.h || [], line: decode(l.g),
+  }));
+  const links = raw.links.map(([a, b, len, why, limit]) => ({ a, b, len, why, limit }));
+  return { osm: raw.osm, hoursDate: raw.hours, nodes, pistes, edges, lifts, links, areas: raw.areas.map((a) => ({ d: a.d, name: a.n, freeride: !!a.f, ring: decode(a.g) })), sella: raw.sella };
+}

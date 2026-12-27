@@ -1,0 +1,168 @@
+// Point-to-point routes in and between all twelve areas. Every step is checked against the raw network, independently of the router's own bookkeeping.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { net, adj, find, lift, DAY, index } from './helpers.js';
+import { metres } from '../docs/js/net.js';
+import { planRoute, planSellaronda } from '../docs/js/plan.js';
+import { checkRoute, liftWindow } from '../docs/js/router.js';
+import { crossings, findHomes, AREAS } from '../docs/js/tour.js';
+
+const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
+
+/** Independent proof that every leg starts where the one before ended. */
+function connected(r, max, what) {
+  assert.ok(r.ok, `${what}: ${JSON.stringify({ reason: r.reason, needs: r.needs, detail: r.detail, at: r.at })}`);
+  assert.deepEqual(checkRoute(net, r, max), [], what);
+  let end = null, time = r.legs[0].t0;
+  r.legs.forEach((l, i) => {
+    assert.ok(l.t0 >= time - 1e-6 && l.t1 >= l.t0, `${what}: time runs backwards`); time = l.t1;
+    if (l.k === 'reach') { assert.ok(i === 0 || i === r.legs.length - 1, `${what}: walk in the middle`); return; }
+    const [a, b] = [l.line[0], l.line[l.line.length - 1]];
+    if (end) assert.ok(metres(...end, ...a) < 3, `${what}: gap before leg ${i}`);
+    end = b;
+    if (l.k === 'walk') { assert.ok(l.len <= (l.why === 'slope area' ? 260 : l.why === 'walk' ? 110 : 80), `${what}: ${l.len} m between lines`); assert.ok(l.limit <= max, `${what}: open slope too hard`); return; }
+    if (l.k === 'piste') {
+      const e = net.edges[l.piste === undefined ? -1 : l.e.id], p = net.pistes[l.piste];
+      assert.ok(e.limit <= max, `${what}: ${p.name} too hard`); assert.ok(!p.freeride, `${what}: freeride`);
+      if (!e.both) { // in the drawn direction
+        const s = e.line.map((q) => metres(...q, ...a)), t = e.line.map((q) => metres(...q, ...b));
+        assert.ok(s.indexOf(Math.min(...s)) <= t.indexOf(Math.min(...t)), `${what}: ${p.name} against its direction`);
+      }
+      if (p.d && !e.both && !p.connection) assert.ok(l.up < Math.max(15, l.len * 0.15), `${what}: ${p.name} climbs ${l.up}`);
+    } else {
+      const st = [l.l.a, ...l.l.mid, l.l.b].map((n) => net.nodes[n]);
+      assert.ok(st.some((n) => metres(n.lon, n.lat, ...a) < 60) && st.some((n) => metres(n.lon, n.lat, ...b) < 60), `${what}: ${l.l.name} boarded away from a station`);
+      if (l.rev) assert.ok(l.l.two, `${what}: ${l.l.name} is up only`);
+      const w = liftWindow(l.l, r.date), at = l.t1 - l.ride;
+      if (r.useHours && w.known) assert.ok(w.open && w.spans.some(([f, to]) => at >= f && at <= to), `${what}: ${l.l.name} at ${at}`);
+    }
+  });
+  // The steps shown to the skier cover the same ground as the legs.
+  const sum = (x) => x.reduce((s, y) => s + (y.k === 'reach' ? 0 : y.len), 0);
+  assert.ok(Math.abs(sum(r.steps) - sum(r.legs)) < 5 + 26 * r.legs.filter((l) => l.k === 'walk').length, `${what}: steps lose distance`);
+  for (const s of r.steps) if (s.k === 'piste' && !s.foot) assert.ok(s.limit >= Math.max(...s.legs.map((l) => l.e.limit)), `${what}: a step hides a harder piste`);
+  assert.deepEqual(r.steps.flatMap((s) => s.legs).filter((l) => l.k === 'lift').map((l) => l.l.id), r.legs.filter((l) => l.k === 'lift').map((l) => l.l.id), `${what}: lift missing from the steps`);
+}
+/** The end of the route really is at the destination. */
+function arrives(r, to, what) {
+  const line = [...r.legs].reverse().find((l) => l.line)?.line, e = line[line.length - 1];
+  const targets = to.type === 'lift' ? [net.nodes[net.lifts[to.id].a]].map((n) => [n.lon, n.lat]) : to.type === 'piste' ? net.pistes[to.id].edges.map((i) => net.edges[i].line[0]) : [to.p];
+  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.kind === 'town' || to.kind === 'hamlet' ? 1300 : 260;
+  assert.ok(d <= max, `${what}: ends ${d.toFixed()} m away`);
+}
+
+const ROUTES = [
+  // Val Gardena
+  ['Ortisei → Selva', T('Ortisei'), T('Selva'), 3], ['Selva → Rifugio Comici', T('Selva'), H('Comici'), 2], ['Selva → Seceda lift', T('Selva'), find('lift', 'Furnes - Seceda'), 2], ['Santa Cristina → Selva', T('Santa Cristina'), T('Selva'), 2],
+  // Alta Badia
+  ['San Cassiano → Corvara (blue only)', T('San Cassiano'), T('Corvara'), 1], ['Badia → Corvara', T('Badia'), T('Corvara'), 2], ['La Villa → San Cassiano', T('La Villa'), T('San Cassiano'), 2], ['Corvara → Colfosco', T('Corvara'), T('Colfosco'), 2], ['Corvara → piste Gran Risa', T('Corvara'), P('Gran Risa'), 3],
+  // Arabba
+  ['Arabba → Carpazza lift', T('Arabba'), find('lift', 'Carpazza'), 2], ['Arabba → Passo Pordoi lift Lezuo', T('Arabba'), find('lift', 'Lezuo'), 2], ['Corvara → Arabba', T('Corvara'), T('Arabba'), 2], ['Arabba → Corvara', T('Arabba'), T('Corvara'), 2],
+  // Val di Fassa
+  ['Alba → Canazei', T('Alba'), T('Canazei'), 3], ['Pozza → Ciampac lift', T('Pozza'), find('lift', 'Ciampac'), 3], ['Canazei → lift Sass Becè', T('Canazei'), find('lift', 'Sass Becè'), 2], ['Campitello → Canazei', T('Campitello'), T('Canazei'), 3],
+  // between the areas
+  ['Selva → Corvara', T('Selva'), T('Corvara'), 2], ['Corvara → Selva', T('Corvara'), T('Selva'), 2], ['Canazei → Arabba', T('Canazei'), T('Arabba'), 2], ['Arabba → Canazei', T('Arabba'), T('Canazei'), 3], ['Pozza → Selva', T('Pozza'), T('Selva'), 3], ['Selva → Canazei', T('Selva'), T('Canazei'), 3], ['Badia → Arabba', T('Badia'), T('Arabba'), 2], ['Ortisei → San Cassiano', T('Ortisei'), T('San Cassiano'), 3], ['San Cassiano → Canazei', T('San Cassiano'), T('Canazei'), 3], ['Colfosco → Rifugio Comici', T('Colfosco'), H('Comici'), 2], ['Alba → Colfosco', T('Alba'), T('Colfosco'), 3],
+  // Kronplatz
+  ['Riscone → San Vigilio', T('Riscone'), T('San Vigilio'), 3], ['San Vigilio → Riscone', T('San Vigilio'), T('Riscone'), 3], ['Perca → Piccolino', T('Perca'), T('Piccolino'), 3], ['Piccolino → Riopratino', T('Piccolino'), T('Riopratino'), 2],
+  // Cortina, and over Lagazuoi to Alta Badia
+  ['Cortina → Rifugio Faloria', T('Cortina'), H('Faloria'), 3], ['Cortina → 5 Torri', T('Cortina'), lift('5 Torri'), 2], ['5 Torri → Rifugio Lagazuoi', lift('5 Torri'), H('Lagazuoi'), 2], ['Passo Falzarego → Armentarola', find('hamlet', 'Passo Falzarego'), find('hamlet', 'Armentarola'), 2], ['Cortina → Corvara', T('Cortina'), T('Corvara'), 2],
+  // 3 Zinnen Dolomites
+  ['Versciaco → Sesto', T('Versciaco di Sotto'), T('Sesto'), 3], ['Sesto → Versciaco', T('Sesto'), T('Versciaco di Sotto'), 3], ['Moso → Padola', T('Moso'), T('Padola'), 2],
+  // Civetta
+  ['Alleghe → Pecol', T('Alleghe'), T('Pecol'), 2], ['Pecol → Alleghe', T('Pecol'), T('Alleghe'), 3], ['Pescul → Palafavera', T('Pescul'), T('Palafavera'), 2], ['Alleghe → Pescul', T('Alleghe'), T('Pescul'), 2],
+  // Alpe Lusia and San Pellegrino
+  ['Castelir → Moena', T('Castelir'), T('Moena'), 3], ['Falcade → Col Margherita', lift('Falcade - Le Buse'), lift('Col Margherita'), 3],
+  // Val di Fiemme and Obereggen
+  ['Obereggen → Predazzo gondola', T('Obereggen'), lift('Stalimen'), 3], ['Cavalese → Lagorai', T('Cavalese'), lift('Lagorai'), 2], ['Lagorai → Cavalese', lift('Lagorai'), T('Cavalese'), 3],
+  // San Martino di Castrozza
+  ['San Martino → Punta Ces', T('San Martino di Castrozza'), lift('Punta Ces'), 2], ['San Martino → Cima Tognola', T('San Martino di Castrozza'), lift('Cima Tognola'), 2],
+  // Rio Pusteria and Bressanone
+  ['Maranza → Valles', T('Maranza'), T('Valles'), 2], ['Valles → Maranza', T('Valles'), T('Maranza'), 1], ["Sant'Andrea → Plancios", T("Sant'Andrea"), find('town', 'Plancios'), 2],
+  // Carezza, Vigo, Alpe di Siusi, Marmolada
+  ['Nova Levante → Carezza', T('Nova Levante'), T('Carezza'), 2], ['Vigo → Rifugio Ciampedie', T('Vigo di Fassa'), H('Ciampedie'), 1], ['Siusi → Ortisei', T('Siusi'), T('Ortisei'), 3], ['Compatsch → Selva', T('Compatsch'), T('Selva'), 3], ['Arabba → Malga Ciapela', T('Arabba'), T('Malga Ciapela'), 2], ['Malga Ciapela → Arabba', T('Malga Ciapela'), T('Arabba'), 3],
+];
+test('the named routes cover every area', () => { for (const a of AREAS) assert.ok(ROUTES.some(([, f, t]) => f.area === a || t.area === a), a); assert.ok(ROUTES.length >= 50); });
+const failed = [];
+for (const [name, from, to, max] of ROUTES) test(`route ${name}, hardest ${['', 'blue', 'red', 'black'][max]}`, () => {
+  const r = planRoute(net, adj, from, to, { max, date: DAY, min: 9 * 60 });
+  if (!r.ok) failed.push(name);
+  connected(r, max, name); arrives(r, to, name);
+});
+
+test('Sellaronda from four valleys, both ways', () => {
+  for (const dir of ['cw', 'ccw']) for (const n of ['Selva', 'Corvara', 'Arabba', 'Canazei']) {
+    const what = `${dir} from ${n}`, r = planSellaronda(net, adj, dir, T(n), T(n), { max: 2, date: DAY, min: 9 * 60 });
+    connected(r, 2, what);
+    const c = crossings(r.legs).map((x) => x.pass);
+    assert.equal(c.length, 4, `${what}: ${c}`); assert.equal(new Set(c).size, 4);
+    const order = dir === 'cw' ? ['gardena', 'campolongo', 'pordoi', 'sella'] : ['sella', 'pordoi', 'campolongo', 'gardena'];
+    const at = order.indexOf(c[0]); assert.deepEqual(c, order.map((_, i) => order[(at + i) % 4]), what);
+    const last = { cw: { Selva: 'sella', Corvara: 'gardena', Arabba: 'campolongo', Canazei: 'pordoi' }, ccw: { Selva: 'gardena', Corvara: 'campolongo', Arabba: 'pordoi', Canazei: 'sella' } };
+    assert.equal(r.pass.pass, last[dir][n], what); assert.equal(r.pass.level, 'ok');
+    assert.ok(r.ski > 20000 && r.ski < 32000, `${what}: ${r.ski} m on piste`);
+    assert.ok(r.steps.length <= 65, `${what}: ${r.steps.length} steps`);
+  }
+});
+
+test('a late start warns or refuses, never says ok', () => {
+  let late = 0;
+  for (const dir of ['cw', 'ccw']) for (const n of ['Selva', 'Corvara', 'Arabba', 'Canazei']) for (const min of [690, 720, 750, 780, 840]) {
+    const r = planSellaronda(net, adj, dir, T(n), T(n), { max: 2, date: DAY, min });
+    if (r.ok) { assert.equal(r.pass.level, r.pass.time > 930 ? 'late' : r.pass.time > 900 ? 'caution' : 'ok'); if (r.pass.level === 'late') late++; } else assert.ok(['tour'].includes(r.reason));
+    if (min >= 780) assert.ok(!r.ok || r.pass.level !== 'ok', `${dir} ${n} at ${min}`);
+  }
+  assert.ok(late > 0);
+});
+
+test('only the way home: shorter than the circuit, same direction', () => {
+  const full = planSellaronda(net, adj, 'cw', T('Arabba'), T('Selva'), { max: 2, date: DAY, min: 11 * 60 }), rest = planSellaronda(net, adj, 'cw', T('Arabba'), T('Selva'), { max: 2, date: DAY, min: 11 * 60, rest: true });
+  connected(rest, 2, 'rest'); assert.ok(!full.ok || rest.lifts < full.lifts);
+  assert.deepEqual(crossings(rest.legs).map((c) => c.pass), ['pordoi', 'sella']);
+});
+
+test('limits are explained, not relaxed', () => {
+  const o = { date: DAY, min: 540 };
+  const blue = planSellaronda(net, adj, 'cw', T('Selva'), T('Selva'), { ...o, max: 1 }); assert.equal(blue.reason, 'difficulty'); assert.equal(blue.needs, 2);
+  for (const [a, b] of [['Canazei', 'Vigo di Fassa'], ['Riscone', 'Corvara'], ['Cortina', 'Sesto'], ['Obereggen', 'Moena']]) assert.equal(planRoute(net, adj, T(a), T(b), { ...o, max: 3 }).reason, 'none', `${a} → ${b}`);
+  const april = planRoute(net, adj, T('Selva'), T('Corvara'), { max: 3, date: `${+DAY.slice(0, 4) + 1}-04-20`, min: 600 }); assert.equal(april.reason, 'season');
+  const night = planRoute(net, adj, T('Selva'), T('Corvara'), { ...o, max: 3, min: 20 * 60 }); assert.equal(night.reason, 'hours');
+  const cor = planRoute(net, adj, T('Selva'), T('Corvara'), { ...o, max: 1 }); if (!cor.ok) { assert.equal(cor.reason, 'difficulty'); assert.ok(cor.needs > 1); } else connected(cor, 1, 'blue Selva-Corvara');
+  const far = planRoute(net, adj, { type: 'gps', p: [11.52, 46.64] }, T('Corvara'), { ...o, max: 3 }); assert.equal(far.ok, false);
+});
+
+test('short walks are reported as walks', () => {
+  const r = planRoute(net, adj, T('Canazei'), T('Alba'), { max: 3, date: DAY, min: 540 }); assert.equal(r.reason, 'near'); assert.ok(r.distance > 300 && r.distance < 3000);
+});
+
+test('closed lifts and pistes are avoided', () => {
+  const o = { max: 3, date: DAY, min: 540 }, a = planRoute(net, adj, T('Selva'), T('Corvara'), o);
+  const shut = new Set(a.legs.filter((l) => l.k === 'lift').map((l) => l.l.id).slice(0, 2));
+  const b = planRoute(net, adj, T('Selva'), T('Corvara'), { ...o, closed: shut });
+  if (b.ok) { connected(b, 3, 'detour'); assert.ok(!b.legs.some((l) => l.k === 'lift' && shut.has(l.l.id))); } else assert.equal(b.reason, 'closed');
+  const ps = new Set([a.legs.find((l) => l.k === 'piste' && net.pistes[l.piste].name).piste]);
+  const c = planRoute(net, adj, T('Selva'), T('Corvara'), { ...o, closedPistes: ps });
+  if (c.ok) { connected(c, 3, 'other piste'); assert.ok(!c.legs.some((l) => ps.has(l.piste))); } else assert.equal(c.reason, 'closed');
+});
+
+test('sweep: hundreds of random pairs never give a broken route', () => {
+  const places = index.filter((i) => ['town', 'hut', 'lift', 'piste'].includes(i.kind)), by = Object.groupBy(places, (i) => i.area);
+  let seed = 7, ok = 0; const areas = new Set(); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, why = {};
+  for (let i = 0; i < 1500; i++) { // every other pair inside one area
+    const from = by[AREAS[i % 12]], to = i % 24 < 12 ? from : places, a = from[Math.floor(rnd() * from.length)], b = to[Math.floor(rnd() * to.length)], max = 1 + Math.floor(rnd() * 3);
+    if (a === b) continue;
+    const r = planRoute(net, adj, a, b, { max, date: DAY, min: 540 + Math.floor(rnd() * 240) });
+    if (r.ok) { ok++; areas.add(a.area); if (r.legs.length) connected(r, max, `${a.name || a.id} → ${b.name || b.id} (${max})`); } else { why[r.reason] = (why[r.reason] || 0) + 1; assert.notEqual(r.reason, 'unsafe', `${a.name} → ${b.name}: ${r.problems}`); }
+  }
+  assert.ok(ok > 300, `only ${ok} routes; ${JSON.stringify(why)}`); assert.equal(areas.size, 12);
+});
+
+test('from a position beside a piste, the first instruction starts there', () => {
+  let n = 0;
+  for (const e of net.edges.filter((x, i) => i % 23 === 0 && !x.foot && !x.freeride && x.len > 200)) {
+    const m = e.line[Math.floor(e.line.length / 2)], r = planRoute(net, adj, { type: 'gps', p: m }, T('Corvara'), { max: 3, date: DAY, min: 570 });
+    if (!r.ok) continue;
+    n++; connected(r, 3, `edge ${e.id}`);
+    const first = r.legs.find((l) => l.line); assert.ok(r.legs[0].k === 'reach' || metres(...first.line[0], ...m) < 130, `edge ${e.id}: starts ${metres(...first.line[0], ...m).toFixed()} m away`);
+  }
+  assert.ok(n > 10, String(n));
+});

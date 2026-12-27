@@ -1,0 +1,107 @@
+// Turns "from here to there" into a route, or into an honest reason why there is none.
+import { findRoute, startsFrom, toSteps, checkRoute, liftWindow } from './router.js';
+import { DEADLINE, endsFor, passCheck, planTour, restOfTour, tourLifts } from './tour.js';
+
+/** Are lift hours usable for this date? In summer every lift is shut and hours only get in the way of looking at routes. */
+export const inSeason = (net, date) => net.lifts.filter((l) => liftWindow(l, date).open).length >= 5;
+
+function finish(net, legs, extra, max) {
+  // Nothing to ride or ski: it is a short walk, or one is already there.
+  if (!legs.some((l) => l.k === 'lift' || l.k === 'piste')) return { ok: false, reason: 'near', distance: legs.reduce((s, l) => s + l.len, 0) };
+  const problems = checkRoute(net, { legs }, max);
+  if (problems.length) return { ok: false, reason: 'unsafe', problems };
+  const steps = toSteps(net, legs);
+  let ski = 0, down = 0, ride = 0, walk = 0, unknown = false;
+  const lifts = new Set();
+  for (const l of legs) {
+    if (l.k === 'piste') { if (l.e.foot) walk += l.len; else { ski += l.len; down += l.down; if (l.e.unknown && !l.e.connection) unknown = true; } }
+    if (l.k === 'lift') { lifts.add(l.l.id); ride += l.len; }
+    if (l.k === 'walk' || l.k === 'reach') walk += l.len;
+  }
+  const noHours = [...lifts].filter((i) => !net.lifts[i].hours.length);
+  return { ok: true, legs, steps, pass: passCheck(legs), ski, down, ride, walk, lifts: lifts.size, noHours, unknown, ...extra };
+}
+
+export function startSets(net, from) {
+  if (from.type === 'gps') {
+    const strict = startsFrom(net, ...from.p);
+    const wide = startsFrom(net, ...from.p, { wide: true });
+    return { sets: [strict.starts, wide.starts], distance: strict.distance };
+  }
+  if (from.type === 'lift') return { sets: [[{ kind: 'node', n: net.lifts[from.id].a }]], distance: 0 };
+  if (from.type === 'piste') return { sets: [endsFor(net, from)], distance: 0 };
+  const s = startsFrom(net, ...from.p), w = startsFrom(net, ...from.p, { wide: true });
+  return { sets: from.kind === 'town' || from.kind === 'hamlet' ? [w.starts] : [s.starts, w.starts], distance: s.distance };
+}
+
+/** Lifts on a route that the ski pass does not cover. */
+const outside = (legs, pass) => [...new Set(legs.filter((l) => l.k === 'lift' && !pass.has(l.l.id)).map((l) => l.l.id))];
+
+/** opts: { max, date, min, closed, closedPistes, pass } */
+export function planRoute(net, adj, from, to, opts) {
+  const { max = 3, date, min, closed = null, closedPistes = null, pass = null } = opts;
+  const { sets, distance } = startSets(net, from);
+  if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
+  const ends = endsFor(net, to);
+  if (!ends.length) return { ok: false, reason: 'offnet' };
+  const useHours = inSeason(net, date);
+  const attempt = (o) => { for (const s of sets) if (s.length) { const r = findRoute(net, adj, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, ...o }); if (r.ok) return r; } return null; };
+  const r = attempt({});
+  if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date }, max);
+  if (opts.quiet) return { ok: false, reason: 'none' };
+  // Explain the failure instead of silently relaxing a limit: one limit at a time first, then all together.
+  const open = { closed: null, closedPistes: null }, shut = !!((closed && closed.size) || (closedPistes && closedPistes.size));
+  const late = (o) => ({ ok: false, reason: attempt({ ...o, depart: 10 * 60 }) ? 'hours' : 'season' });
+  for (let m = max + 1; m <= 3; m++) if (attempt({ max: m })) return { ok: false, reason: 'difficulty', needs: m };
+  if (pass) { const x = attempt({ pass: null }); if (x) return { ok: false, reason: 'pass', lifts: outside(x.legs, pass) }; }
+  if (shut && attempt(open)) return { ok: false, reason: 'closed' };
+  if (useHours && attempt({ useHours: false })) return late({});
+  for (let m = max; m <= 3; m++) {
+    const x = attempt({ ...open, pass: null, useHours: false, max: m });
+    if (!x) continue;
+    if (m > max) return { ok: false, reason: 'difficulty', needs: m };
+    const lifts = pass ? outside(x.legs, pass) : [];
+    if (lifts.length) return { ok: false, reason: 'pass', lifts };
+    return useHours && attempt({ ...open, useHours: false }) && !attempt(open) ? late(open) : { ok: false, reason: 'closed' };
+  }
+  return { ok: false, reason: 'none' };
+}
+
+export function planSellaronda(net, adj, dir, from, home, opts) {
+  // rest: true = from here on towards home only; sequence = the lifts left of a tour already begun.
+  const { max = 3, date, min, closed = null, closedPistes = null, pass = null, rest = false } = opts;
+  if (max < 2) return { ok: false, reason: 'difficulty', needs: 2 };
+  const out = pass ? tourLifts(net, dir).filter((x) => !pass.has(x.l.id)).map((x) => x.l.id) : [];
+  if (out.length) return { ok: false, reason: 'pass', lifts: out };
+  const { sets, distance } = startSets(net, from);
+  if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
+  const ends = endsFor(net, home);
+  const useHours = inSeason(net, date);
+  let last = null;
+  for (const s of sets) {
+    if (!s.length) continue;
+    const sequence = opts.sequence || (rest ? restOfTour(net, adj, dir, s, home, { max, closed, closedPistes, pass }) : null);
+    if (rest && !sequence) continue;
+    const r = planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, sequence });
+    if (r.ok) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id) }, max);
+    last = last && last.reason !== 'start' ? last : r;
+  }
+  return { ok: false, reason: 'tour', detail: last ? last.reason : 'start', at: last && last.at ? last.at.id : null, time: last ? last.time : null };
+}
+
+/**
+ * The way home from somewhere: is there one that day, when is its last Sella pass, and until when can one leave?
+ * latest: minutes after midnight, rounded down to 5; the last lifts must still run and the last pass is crossed by 15:30.
+ */
+export function wayHome(net, adj, from, home, opts) {
+  const r = planRoute(net, adj, from, home, opts);
+  if (!r.ok) return { ok: false, reason: r.reason, lifts: r.lifts };
+  const fits = (min) => { const x = planRoute(net, adj, from, home, { ...opts, min, quiet: true }); return x.ok && !(x.pass && x.pass.time > DEADLINE); };
+  let latest = null;
+  if (r.useHours && !(r.pass && r.pass.time > DEADLINE)) {
+    let lo = opts.min, hi = 18 * 60;
+    while (hi - lo > 4) { const m = Math.round((lo + hi) / 2); if (fits(m)) lo = m; else hi = m; }
+    latest = Math.floor(lo / 5) * 5;
+  }
+  return { ok: true, pass: r.pass, arrive: r.arrive, latest };
+}

@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { net, raw, pois, index } from './helpers.js';
+import { metres } from '../docs/js/net.js';
+import { tourLifts, ORDER, HOMES, AREAS, PASSES, findHomes, endsFor } from '../docs/js/tour.js';
+import { liftWindow } from '../docs/js/router.js';
+import { search } from '../docs/js/search.js';
+
+test('network is complete and consistent', () => {
+  assert.ok(net.lifts.length > 200 && net.pistes.length > 600 && net.edges.length > 1000);
+  for (const e of net.edges) {
+    const a = net.nodes[e.a], b = net.nodes[e.b], l = e.line;
+    assert.ok(metres(...l[0], a.lon, a.lat) < 3 && metres(...l[l.length - 1], b.lon, b.lat) < 3, `edge ${e.id} does not end at its nodes`);
+  }
+  for (const l of net.lifts) assert.ok(l.len > 0 && l.min > 0, l.name);
+  for (const w of net.links) {
+    assert.ok(w.len <= ({ walk: 110, 'slope area': 260 }[w.why] || 80), `link of ${w.len} m (${w.why})`);
+    if (w.why === 'slope area') assert.ok(w.limit >= 1 && net.nodes[w.a].ele >= net.nodes[w.b].ele - 3, 'skiing across a slope is downhill and has a difficulty');
+  }
+  for (const e of net.edges) if (!e.both && !e.foot && !e.freeride && !e.unsure) assert.ok(e.up <= Math.max(12, e.len * 0.12), `piste ${net.pistes[e.piste].name} climbs ${e.up} m`);
+});
+
+test('all twelve areas have their lifts, pistes, places and official records', () => {
+  assert.equal(AREAS.length, 12);
+  // lifts and kilometres of piste the official site gives per area, rounded down generously: a guard against losing data
+  for (const a of AREAS) {
+    const lifts = net.lifts.filter((l) => l.area === a && l.type !== 'magic_carpet');
+    assert.ok(lifts.length >= 15, `${a}: ${lifts.length} lifts`);
+    assert.ok(lifts.filter((l) => l.official).length / lifts.length > 0.9, `${a}: official records`);
+    assert.ok(lifts.filter((l) => l.hours.length).length / lifts.length > 0.6, `${a}: hours`);
+    assert.ok(net.pistes.filter((p) => p.area === a && p.d && !p.freeride).reduce((s, p) => s + p.len, 0) > 35000, `${a}: pistes`);
+    assert.ok(pois.filter((p) => p.a === a && (p.k === 'hut' || p.k === 'food')).length >= 10, `${a}: huts and restaurants`);
+  }
+  for (const l of net.lifts) assert.ok(AREAS.includes(l.area) && l.rid, l.name);
+  for (const k of ['toilets', 'aed', 'clinic', 'bar', 'food', 'town']) assert.ok(pois.some((p) => p.k === k), k);
+});
+
+test('lifts run uphill, and only lifts mapped as two-way run down', () => {
+  for (const l of net.lifts) if (!l.two && l.type !== 'magic_carpet') assert.ok(net.nodes[l.b].ele - net.nodes[l.a].ele > -25, `${l.name} ${net.nodes[l.a].ele} -> ${net.nodes[l.b].ele}`);
+  for (const n of ['Borest', 'Arabba Fly']) assert.ok(net.lifts.find((l) => l.name.startsWith(n)).two, n);
+});
+
+test('difficulty is never easier than the official list or the map', () => {
+  for (const p of net.pistes) { assert.ok(p.d >= p.dOsm && p.d >= p.dOfficial); }
+  for (const e of net.edges) { const p = net.pistes[e.piste]; assert.ok(e.limit >= p.d, p.name); }
+});
+
+test('both Sellaronda routes have every lift of the official map', () => {
+  assert.equal(tourLifts(net, 'cw').length, ORDER.cw.length); assert.equal(ORDER.cw.length, 16);
+  assert.equal(tourLifts(net, 'ccw').length, ORDER.ccw.length); assert.equal(ORDER.ccw.length, 18);
+  for (const d of ['cw', 'ccw']) for (const { l, rev } of tourLifts(net, d)) if (rev) assert.ok(l.two, `${l.name} ridden down`);
+  for (const d of ['cw', 'ccw']) for (const i of raw.sella[d].edges) assert.ok(net.edges[i].limit <= 2, `black piste on ${d}: ${net.pistes[net.edges[i].piste].name}`);
+});
+
+test('hours are plausible or unknown', () => {
+  for (const l of net.lifts) for (const [a, b, from, to] of l.hours) {
+    assert.match(a, /^\d{4}-\d\d-\d\d$/); assert.ok(a <= b); assert.match(from, /^\d\d:\d\d$/); assert.ok(from < to, l.name); assert.ok(from >= '07:00' && to <= '23:59', `${l.name} ${from}-${to}`);
+  }
+  const p = net.lifts.find((l) => l.ref === '03' && l.name === 'Portados');
+  assert.equal(liftWindow(p, '2026-12-28').to, 16 * 60);
+});
+
+test('every home town is found by name and can be reached', () => {
+  const h = findHomes(index);
+  assert.deepEqual(h.map((x) => x.n), AREAS.flatMap((a) => HOMES[a]));
+  for (const x of h) assert.ok(endsFor(net, x.i).length, x.n);
+  assert.equal(PASSES.length, 4);
+});
+
+test('search: accents, languages, numbers, kinds', () => {
+  const top = (q, o) => search(index, q, o)[0];
+  assert.equal(top('boe', { kinds: ['lift'] }).name, 'Boè');
+  assert.match(top('wolkenstein').name, /Selva/);
+  assert.match(top('selva').name, /Selva/); assert.equal(top('selva').kind, 'town'); assert.equal(top('selva').area, 'gardena');
+  for (const a of ['gardena', 'fiemme']) { const l = net.lifts.find((x) => x.name === 'Panorama' && x.area === a), n = net.nodes[l.a]; assert.equal(top('panorama', { near: [n.lon, n.lat], kinds: ['lift'] }).id, l.id); } // the closest of several with one name
+  assert.equal(top('kronplatz', { kinds: ['lift'] }).area, 'kronplatz'); assert.equal(top('bruneck').kind, 'town'); assert.equal(top('cortina').kind, 'town');
+  assert.equal(top('lift 34').kind, 'lift');
+  assert.ok(search(index, 'pista gran risa').some((i) => i.kind === 'piste' && /Gran Risa/i.test(i.name)));
+  assert.ok(search(index, 'comici', { kinds: ['hut'] }).length);
+  assert.equal(search(index, 'zzzzqq').length, 0);
+  const near = search(index, '', { near: [11.874, 46.55], kinds: ['toilets'] }); assert.ok(near.length && near[0].dist <= near[near.length - 1].dist);
+});

@@ -1,0 +1,39 @@
+name: Test and deploy
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test tests/*.test.js
+  # Runs only when GitHub Pages is switched on with "GitHub Actions" as its source. With "Deploy from a branch"
+  # (main, /docs) GitHub publishes the site by itself and this job has nothing to do.
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, pages: write, id-token: write }
+    concurrency: { group: pages, cancel-in-progress: false }
+    steps:
+      - id: pages
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: echo "type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || echo off)" >> "$GITHUB_OUTPUT"
+      - if: steps.pages.outputs.type == 'workflow'
+        uses: actions/checkout@v4
+      - if: steps.pages.outputs.type == 'workflow'
+        uses: actions/upload-pages-artifact@v3
+        with: { path: docs }
+      - if: steps.pages.outputs.type == 'workflow'
+        uses: actions/deploy-pages@v4
+      - if: steps.pages.outputs.type == 'off'
+        run: echo "::notice::GitHub Pages is not switched on yet. Settings, Pages, Deploy from a branch, main, /docs."
