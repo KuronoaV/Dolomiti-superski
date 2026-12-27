@@ -47,5 +47,5 @@ export function buildNet(raw) {
     area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, hours: l.h || [], line: decode(l.g),
   }));
   const links = raw.links.map(([a, b, len, why, limit]) => ({ a, b, len, why, limit }));
-  return { osm: raw.osm, hoursDate: raw.hours, nodes, pistes, edges, lifts, links, areas: raw.areas.map((a) => ({ d: a.d, name: a.n, freeride: !!a.f, ring: decode(a.g) })), sella: raw.sella };
+  return { osm: raw.osm, hoursDate: raw.hours, nodes, pistes, edges, lifts, links, areas: raw.areas.map((a) => ({ d: a.d, name: a.n, freeride: !!a.f, ring: decode(a.g) })), regions: Object.entries(raw.regions).map(([id, r]) => ({ id, at: [r.c[0] / 1e5, r.c[1] / 1e5], polygons: r.g.map((p) => p.map(decode)) })), sella: raw.sella };
 }

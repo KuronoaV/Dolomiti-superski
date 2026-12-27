@@ -1,11 +1,16 @@
-"""Build docs/data/pois.json: huts, food, toilets, medical help, towns, passes and peaks (OpenStreetMap, ODbL)."""
-import collections, json, re, sys
-from shapely.geometry import LineString, Point
+"""Build docs/data/pois.json: huts, food, toilets, medical help, towns, passes and peaks (OpenStreetMap, ODbL).
+
+usage: build_pois.py OSMDIR DEMDIR SKI.json BASEMAP.pmtiles OUT.json
+"""
+import collections, gzip, json, math, re, sys
+import mapbox_vector_tile as mvt
+from pmtiles.reader import MmapSource, Reader
+from shapely.geometry import LineString, Point, shape
 from shapely.strtree import STRtree
 from geo import Dem, dist, xy
 from region import inside
 
-OSM, DEMDIR, SKI, OUT = sys.argv[1:5]
+OSM, DEMDIR, SKI, BASE, OUT = sys.argv[1:6]
 dem = Dem(DEMDIR)
 ski = json.load(open(SKI))
 
@@ -33,6 +38,45 @@ for f in ("service", "food", "hut", "place"):
         p = (e["lon"], e["lat"]) if "lon" in e else (e["center"]["lon"], e["center"]["lat"]) if "center" in e else None
         if p and inside(p, 0.01):
             els.append((p, e["tags"]))
+
+
+base = Reader(MmapSource(open(BASE, "rb")))
+
+
+def on_road(p, limit=140, z=14):
+    """True when a real road (primary to tertiary) crosses here: many mapped passes are only footpaths."""
+    n = 2 ** z
+    x, y = (p[0] + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(p[1]))) / math.pi) / 2 * n
+    m = 40075016.686 * math.cos(math.radians(p[1])) / n
+    for tx in {int(x - limit / m), int(x + limit / m)}:
+        for ty in {int(y - limit / m), int(y + limit / m)}:
+            d = base.get(z, tx, ty)
+            t = mvt.decode(gzip.decompress(d), default_options={"y_coord_down": True}) if d else {}
+            for f in t.get("roads", {}).get("features", []):
+                if f["properties"].get("kind") in ("highway", "major_road") and not f["properties"].get("is_tunnel"):
+                    e = t["roads"]["extent"]
+                    if shape(f["geometry"]).distance(Point((x - tx) * e, (y - ty) * e)) * m / e < limit:
+                        return True
+    return False
+
+
+def height(t):
+    try:
+        return float(t["ele"].replace(",", ".").replace("m", ""))
+    except (KeyError, ValueError):
+        return None
+
+
+# How far away the next higher summit is says how much a peak dominates the view: used to choose which names to show first.
+tops = [(p, height(t) or dem(*p)) for p, t in els if t.get("natural") == "peak"]
+ttree = STRtree([Point(xy(*p)) for p, _ in tops])
+
+
+def isolation(p, z):
+    for r in (900, 2200, 5000):
+        if any(tops[i][1] > z + 1 for i in ttree.query(Point(xy(*p)).buffer(r), predicate="intersects")):
+            return r
+    return 99999
 
 
 def kind(t):
@@ -86,11 +130,8 @@ for p, t in els:
         continue
     z = dem(*p)
     if k == "peak":
-        try:
-            z = float(t["ele"].replace(",", ".").replace("m", ""))
-        except (KeyError, ValueError):
-            pass
-        if z < 1900:
+        z = height(t) or z
+        if z < 1900 or re.match(r"^(quota|punto|q\.)\s*\d*|^\d+$", name, re.I):
             dropped[k] += 1
             continue
     rec = dict(k=k, n=name, p=[round(p[0], 5), round(p[1], 5)], z=round(z), a=st[1], d=round(near))
@@ -100,7 +141,8 @@ for p, t in els:
     if k == "toilets" and t.get("access") in ("customers", "permissive"): rec["c"] = 1
     if k == "toilets" and t.get("fee") == "yes": rec["fee"] = 1
     if k == "aed" and t.get("indoor") == "yes": rec["indoor"] = 1
-    if k == "pass" and t.get("mountain_pass") == "yes": rec["road"] = 1
+    if k == "pass" and on_road(p): rec["road"] = 1
+    if k == "peak": rec["r"] = {99999: 1, 5000: 2, 2200: 3, 900: 4}[isolation(p, z)]
     if k == "town": rec["r"] = 1 if t["place"] in ("city", "town") else 2
     if k == "rescue": rec["s"] = t["emergency"]
     out.append(rec)

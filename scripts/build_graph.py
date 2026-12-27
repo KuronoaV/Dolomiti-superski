@@ -9,7 +9,9 @@ Rules that matter for safety:
 """
 import collections, json, math, re, sys, unicodedata
 from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
 from shapely.strtree import STRtree
+import shapes
 from geo import Dem, dist, xy, lonlat
 from region import inside
 
@@ -800,9 +802,17 @@ for g in groups:
     if "do" in g: x["do"] = g["do"]
     groups_out.append(x)
 areas_out = [dict(d=a["d"], n=a["name"], f=1 if a["free"] else 0, g=shape(a["nodes"])) for a in AREAS]
-json.dump(dict(osm=raw["osm3s"]["timestamp_osm_base"][:10], hours=HOURS_DATE, nodes=nodes_out, edges=edges_out, links=links_out, lifts=lifts_out, pistes=groups_out, areas=areas_out, sella=SR),
+# one soft outline and one label point per ski area, for the far view
+regions_out = {}
+for a in sorted({l["area"] for l in LIFTS}):
+    ls = [shapes.line(l["g"]) for l in lifts_out if l["area"] == a]
+    ps = [shapes.line(e[7]) for e in edges_out if groups_out[e[0]]["area"] == a and not e[6] & 2]
+    main = max(shapes.around(ls, 900).geoms, key=lambda g: g.area)
+    mid = unary_union([l for l in ls if l.intersects(main)]).centroid
+    regions_out[a] = dict(c=[round(v * 1e5) for v in lonlat(mid.x, mid.y)], g=shapes.encode(shapes.around(ls + ps)))
+json.dump(dict(osm=raw["osm3s"]["timestamp_osm_base"][:10], hours=HOURS_DATE, nodes=nodes_out, edges=edges_out, links=links_out, lifts=lifts_out, pistes=groups_out, areas=areas_out, regions=regions_out, sella=SR),
           open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
-json.dump(report, open(REPORT, "w"), ensure_ascii=False, indent=1, default=str)
+json.dump(dict(report, _ways=[g["ways"] for g in groups]), open(REPORT, "w"), ensure_ascii=False, indent=1, default=str)
 print(json.dumps(report["_counts"], default=str))
 for k, v in report.items():
     if k != "_counts":
