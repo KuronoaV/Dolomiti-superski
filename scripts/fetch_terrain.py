@@ -1,7 +1,7 @@
 """Download the terrain tiles (Mapterhorn, terrarium WebP, 512 px) that cover the map area."""
 import math, os, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from region import BBOX
+from region import BBOX, WIDE
 
 OUT = sys.argv[1]
 ZOOMS = range(int(sys.argv[2]), int(sys.argv[3]) + 1)
@@ -34,8 +34,9 @@ def get(t):
 
 jobs = []
 for z in ZOOMS:
-    x0, y0 = tile(BBOX[0], BBOX[3], z)
-    x1, y1 = tile(BBOX[2], BBOX[1], z)
+    w, s, e, n = WIDE if z <= 9 else BBOX
+    x0, y0 = tile(w, n, z)
+    x1, y1 = tile(e, s, z)
     jobs += [(z, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 tot = {}
 with ThreadPoolExecutor(6) as ex:

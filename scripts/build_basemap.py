@@ -1,6 +1,7 @@
 """Trim a vector base map extract (OpenStreetMap, ODbL) to what a ski map needs.
 
-usage: build_basemap.py EXTRACT.pmtiles SKI.json OUTDIR
+usage: build_basemap.py EXTRACT.pmtiles SKI.json OUTDIR [SURROUNDINGS.pmtiles]
+The optional second extract (zoom 7 to 9, area WIDE in region.py) fills the far view up to the edges of the screen.
 Output: overview.gz (zoom 7 to 11) and one file per zoom 10 tile with zoom 12 to 14, so the first map appears after one small file.
 Each file is gzip over: uint32 length of a JSON index, the index {"z/x/y": [offset, size]}, then vector tiles.
 Zoom 13 and 14 exist only near pistes and lifts, elsewhere the app keeps showing zoom 12.
@@ -13,6 +14,7 @@ from shapely.geometry import mapping, shape
 from near import Near
 
 SRC, SKI, OUT = sys.argv[1:4]
+AROUND = sys.argv[4] if len(sys.argv) > 4 else None
 NEAR = 2500
 LANDUSE = {"forest": "forest", "wood": "forest", "residential": "residential", "industrial": "residential", "commercial": "residential",
            "glacier": "glacier", "bare_rock": "rock", "scree": "rock"}
@@ -93,7 +95,10 @@ def write(path, tiles):
 if __name__ == "__main__":
     near = Near(SKI, NEAR)
     src = MmapSource(open(SRC, "rb"))
-    jobs = [(t, d) for t, d in all_tiles(src) if t[0] >= 7 and (t[0] <= 12 or near(*t))]
+    jobs = {t: d for t, d in all_tiles(src) if t[0] >= 7 and (t[0] <= 12 or near(*t))}
+    if AROUND:
+        jobs.update({t: d for t, d in all_tiles(MmapSource(open(AROUND, "rb"))) if 7 <= t[0] <= 9})
+    jobs = sorted(jobs.items())
     packs, stats = collections.defaultdict(dict), collections.Counter()
     with ProcessPoolExecutor(4) as ex:
         for (z, x, y), b in ex.map(trim, jobs, chunksize=40):

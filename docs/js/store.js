@@ -25,20 +25,29 @@ function pack(name) {
   }
   return packs.get(name);
 }
-/** A map tile, or null where only coarser tiles exist (far from any piste). */
+/** A map tile, or null where only coarser tiles exist (far from the pistes). */
 export async function baseTile(z, x, y) {
   [z, x, y] = [+z, +x, +y];
   const b = await pack(z <= 11 ? 'overview' : `${x >> (z - 10)}-${y >> (z - 10)}`), e = b.index[`${z}/${x}/${y}`];
-  return e ? b.buf.slice(b.at + e[0], b.at + e[0] + e[1]) : z > 12 ? null : new ArrayBuffer(0);
+  return e ? b.buf.slice(b.at + e[0], b.at + e[0] + e[1]) : z > 9 ? null : new ArrayBuffer(0);
 }
 
 let detail = null;
-/** Terrain: the finest zoom exists only near pistes; elsewhere the map keeps using the next coarser tile. */
+/** Terrain: fine zooms exist only around the pistes; elsewhere the map keeps using the next coarser tile. */
 export async function terrainTile(z, x, y) {
-  if (+z === 12) {
+  if (+z > 9) {
     detail ||= loadJson('data/terrain/index.json').then((l) => new Set(l));
     detail.catch(() => { detail = null; });
-    if (!(await detail).has(`${x}/${y}`)) return null;
+    if (!(await detail).has(`${z}/${x}/${y}`)) return null;
   }
   return loadBuffer(`data/terrain/${z}/${x}/${y}.webp`);
+}
+
+let photo = null;
+/** Satellite pictures (optional download): the index lists the tiles that exist, everything else stays with the coarser one. */
+export const photoIndex = () => { photo ||= loadJson('data/photo/index.json').then((i) => ({ ...i, set: new Set(i.fine) })); photo.catch(() => { photo = null; }); return photo; };
+export async function photoTile(z, x, y) {
+  const i = await photoIndex();
+  if (+z > i.full && !i.set.has(`${z}/${x}/${y}`)) return null;
+  return loadBuffer(`data/photo/${z}/${x}/${y}.webp`);
 }

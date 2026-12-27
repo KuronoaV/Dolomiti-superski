@@ -42,7 +42,7 @@ if __name__ == "__main__":
         for z, s in ex.map(pack, jobs):
             n, b = tot.get(z, (0, 0))
             tot[z] = (n + 1, b + s)
-    json.dump(sorted("/".join(j[1][:-5].split("/")[-2:]) for j in jobs if j[2] == 12), open(f"{OUT}/index.json", "w"), separators=(",", ":"))
+    json.dump(sorted("/".join(j[1][:-5].split("/")[-3:]) for j in jobs if j[2] >= 10), open(f"{OUT}/index.json", "w"), separators=(",", ":"))
     for z, (n, b) in sorted(tot.items()):
         print(f"z{z}: {n} tiles, {b / 1e6:.2f} MB")
     print(f"total {sum(b for _, b in tot.values()) / 1e6:.1f} MB")
