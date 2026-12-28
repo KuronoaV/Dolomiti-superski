@@ -146,7 +146,7 @@ for p, t in els:
     if k == "toilets" and t.get("access") in ("customers", "permissive"): rec["c"] = 1
     if k == "toilets" and t.get("fee") == "yes": rec["fee"] = 1
     if k == "aed" and t.get("indoor") == "yes": rec["indoor"] = 1
-    if k == "pass" and on_road(p): rec["road"] = 1
+    if k == "pass" and on_road(p) and name not in ("Fedaia (bis)", "Sela de Culac"): rec["road"] = 1  # those two are no passes a skier knows
     if k == "peak": rec["r"] = {99999: 1, 5000: 2, 2200: 3, 900: 4}[isolation(p, z)]
     if k == "town": rec["r"] = 1 if t["place"] in ("city", "town") else 2
     if k == "rescue": rec["s"] = t["emergency"]

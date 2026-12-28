@@ -22,7 +22,7 @@ ml.addProtocol('pack', async ({ url }) => {
 });
 
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
-const LABELS = ['lift-name', 'piste-no', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
+const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
@@ -96,7 +96,7 @@ export class SkiMap {
     const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]];
     const f = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) });
     if (!f.length) return null;
-    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'piste-no', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
+    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
     const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : 100) + LABELS.indexOf(x.layer.id);
     f.sort((a, b) => order(a) - order(b));
     return { type: f[0].properties.t, id: f[0].properties.id };

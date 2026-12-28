@@ -136,9 +136,9 @@ const nameOf = (o, lang) => (o.nm && (o.nm[lang === 'en' ? 'it' : lang] || o.nm.
 /** towns: Map of place id -> rank (0 first). */
 export function placeFeatures(pois, lang, towns = new Map()) {
   return fc(pois.map((o, id) => {
-    const r = o.k === 'town' || o.k === 'hamlet' ? towns.get(id) ?? (o.k === 'hamlet' ? 4 : o.d < 2500 ? 2 : 3) : o.r || 3;
+    const r = o.k === 'town' || o.k === 'hamlet' ? towns.get(id) ?? (o.k === 'hamlet' ? 4 : o.r === 1 ? 1 : o.d < 2500 ? 2 : 3) : o.r || 3;
     const high = o.k === 'peak' || (o.k === 'pass' && o.road);
-    return point(o.p, { t: 'poi', id, k: o.k, icon: o.star ? 'star' : POI_ICON[o.k] || '', label: nameOf(o, lang) + (high && o.z ? `\n${o.z} m` : ''), r, z: o.z || 0, road: o.road || 0, far: (o.d ?? 0) > 250 ? 1 : 0 });
+    return point(o.p, { t: 'poi', id, k: o.k, icon: o.star ? 'star' : POI_ICON[o.k] || '', label: nameOf(o, lang) + (high && o.z ? `\n${o.z} m` : ''), r, z: o.z || 0, road: o.road || 0, far: (o.d ?? 0) > 250 ? 1 : 0, s: (o.star ? 0 : 1000) + Math.min(o.d ?? 0, 999) });
   }));
 }
 
@@ -157,6 +157,10 @@ const pisteColor = ['case', ['get', 'out'], '#a3acb7', byD];
 const PISTE_W = grown(8, 1, 10, 1.5, 11, 2, 12, 3, 13, 4.8, 14, 7, 15, 9.5, 16, 12, 18, 20);
 const CASE_W = grown(10.6, 1.4, 11, 2.8, 12, 4.8, 13, 7.2, 14, 9.8, 15, 12.6, 16, 15.4, 18, 24);
 
+const NO_STAR = ['!=', ['get', 'icon'], 'star'];
+/** The two directions of the Sellaronda run beside the slope or lift, each on its own right hand side. */
+const LOOP_SIDE = zoomed(8, 1, 10, 1.7, 12, 3.2, 13.2, 7.3, 14, 8.6, 16, 12.7, 18, 18.5);
+
 export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
   const f = skiFeatures(net), geo = (data, o = {}) => ({ type: 'geojson', data, tolerance: 0.2, ...o });
   const dem = () => ({ type: 'raster-dem', tiles: ['pack://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 7, maxzoom: 12, bounds: AROUND });
@@ -164,7 +168,7 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
   const text = (id, source, { size, color, halo = 1.8, layout = {}, paint = {}, ...rest }) => ({ id, type: 'symbol', source, ...rest, layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': size, ...layout }, paint: { 'text-color': color, 'text-halo-color': HALO, 'text-halo-width': halo, ...paint } });
   const badgeLayer = (id, k, minzoom, names, extra = {}) => ({
     id, type: 'symbol', source: 'places', minzoom, filter: Array.isArray(k[0]) || k[0] === 'all' ? k : kinds(...k),
-    layout: { 'icon-image': ['get', 'icon'], 'icon-size': zoomed(minzoom, 0.78, 16, 1.1), 'icon-allow-overlap': ['step', ['zoom'], false, 15.6, true], 'icon-padding': 1, 'text-field': ['step', ['zoom'], '', names, ['get', 'label']], 'text-font': FONT, 'text-size': 12.5, 'text-offset': [0, 1.15], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8.5, 'text-line-height': 1.1, ...extra },
+    layout: { 'symbol-sort-key': ['get', 's'], 'icon-image': ['get', 'icon'], 'icon-size': zoomed(minzoom, 0.78, 16, 1.1), 'icon-allow-overlap': ['step', ['zoom'], false, 15.6, true], 'icon-padding': 1, 'text-field': ['step', ['zoom'], '', names, ['get', 'label']], 'text-font': FONT, 'text-size': 12.5, 'text-offset': [0, 1.15], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8.5, 'text-line-height': 1.1, ...extra },
     paint: { 'text-color': '#4a2600', 'text-halo-color': HALO, 'text-halo-width': 1.6 },
   });
   return {
@@ -198,8 +202,8 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
 
       { id: 'region', type: 'fill', source: 'regions', maxzoom: 11, paint: { 'fill-color': '#1d6fe0', 'fill-opacity': zoomed(9.4, 0.075, 10.8, 0) } },
       { id: 'region-line', type: 'line', source: 'regions', maxzoom: 11, layout: ROUND, paint: { 'line-color': '#1f5fb8', 'line-width': 1.1, 'line-opacity': zoomed(9.4, 0.4, 10.8, 0) } },
-      { id: 'loop-case', type: 'line', source: 'loops', layout: ROUND, paint: { 'line-color': '#ffffff', 'line-opacity': zoomed(12, 0.95, 13.5, 0), 'line-width': zoomed(8, 3.4, 10, 5.4, 12, 9.4, 14, 16), 'line-offset': zoomed(8, 1, 10, 1.7, 12, 3.2, 13.2, 0) } },
-      { id: 'loop', type: 'line', source: 'loops', layout: ROUND, paint: { 'line-color': ['match', ['get', 'dir'], 'cw', COLORS.cw, COLORS.ccw], 'line-width': zoomed(8, 2, 10, 3.4, 12, 6.4, 13.2, 15, 14, 20, 16, 34, 18, 46), 'line-offset': zoomed(8, 1, 10, 1.7, 12, 3.2, 13.2, 0), 'line-opacity': zoomed(11.6, 1, 13.2, 0.42, 15, 0.34) } },
+      { id: 'loop-case', type: 'line', source: 'loops', layout: ROUND, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': zoomed(8, 3.4, 10, 5.4, 12, 9.4, 14, 10.5, 16, 13, 18, 16), 'line-offset': LOOP_SIDE } },
+      { id: 'loop', type: 'line', source: 'loops', layout: ROUND, paint: { 'line-color': ['match', ['get', 'dir'], 'cw', COLORS.cw, COLORS.ccw], 'line-width': zoomed(8, 2, 10, 3.4, 12, 6.4, 14, 7.5, 16, 10, 18, 13), 'line-offset': LOOP_SIDE } },
       { id: 'field', type: 'fill', source: 'fields', minzoom: 11.4, filter: ['!', ['get', 'free']], paint: { 'fill-color': byD, 'fill-opacity': 0.13 } },
 
       { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#7b8794', '#14202e'], 'line-width': zoomed(8, 6, 11, 9, 13, 15, 16, 25, 18, 33) } },
@@ -221,26 +225,30 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
 
       { id: 'veil', type: 'fill', source: 'veil', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } },
       { id: 'veil-line', type: 'line', source: 'veilLine', layout: ROUND, paint: { 'line-color': '#1d6fe0', 'line-width': zoomed(8, 1.6, 13, 2.6), 'line-dasharray': [2.4, 1.8] } },
-      { id: 'loop-way', type: 'symbol', source: 'loops', minzoom: 9.4, maxzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 84, 'icon-image': ['match', ['get', 'dir'], 'cw', 'arrow-cw', 'arrow-ccw'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(9.4, 0.62, 12, 0.9, 14, 1.1), 'icon-offset': zoomed(9, ['literal', [0, 2.4]], 12, ['literal', [0, 4]], 13, ['literal', [0, 0]]) } },
+      { id: 'loop-way', type: 'symbol', source: 'loops', minzoom: 9.4, layout: { 'symbol-placement': 'line', 'symbol-spacing': zoomed(12, 84, 15, 130), 'icon-image': ['match', ['get', 'dir'], 'cw', 'arrow-cw', 'arrow-ccw'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(9.4, 0.62, 12, 0.9, 14, 1.1, 18, 1.5), 'icon-offset': zoomed(9, ['literal', [0, 2.4]], 12, ['literal', [0, 4]], 13.2, ['literal', [0, 7]], 14, ['literal', [0, 7.8]], 16, ['literal', [0, 9.8]], 18, ['literal', [0, 12.3]]) } },
       { id: 'accuracy', type: 'fill', source: 'accuracy', paint: { 'fill-color': '#0a6cff', 'fill-opacity': 0.14, 'fill-outline-color': '#0a6cff' } },
 
       { ...text('peaks', 'places', { minzoom: 10, filter: ['all', kinds('peak'), rank(0, 10, 1, 11, 2, 12, 3, 14, 4)], size: zoomed(10, 11, 15, 13), color: '#4a3f33', halo: 1.5, layout: { 'icon-image': 'peak', 'icon-anchor': 'bottom', 'text-anchor': 'top', 'text-offset': [0, 0.15], 'text-max-width': 8, 'text-line-height': 1.05, 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-padding': 4 } }) },
       text('conn-name', 'pistes', { minzoom: 14.6, filter: ['all', ['match', ['get', 'kind'], ['conn', 'free'], true, false], ['!=', ['get', 'name'], '']], size: zoomed(14.6, 11.5, 17, 14), color: ['case', ['==', ['get', 'kind'], 'free'], '#7a4310', byD], layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 320, 'text-max-angle': 38 } }),
-      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], '']], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 38 } }),
+      text('piste-name-far', 'pistes', { minzoom: 12.4, maxzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], ''], ['==', ['get', 'nr'], '']], size: 11, color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 400, 'text-max-angle': 20 } }),
+      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], '']], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 20 } }),
       badgeLayer('care-more', ['aed', 'pharmacy', 'doctor'], 14, 15.2),
-      badgeLayer('food-far', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 1]], 14.4, 15.2),
-      badgeLayer('toilets', ['toilets', 'bivouac'], 13.6, 15.4),
-      badgeLayer('food', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 0]], 13.2, 14.2),
-      badgeLayer('huts', ['hut'], 12.3, 13.4),
-      badgeLayer('care', ['clinic', 'firstaid', 'rescue'], 12, 14.4),
-      { id: 'lift-name', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 1, 1], 'text-field': ['format', ['image', ['get', 'g']], {}, ['concat', ' ', ['get', 'name']], {}], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 3 }, paint: { 'text-color': ['case', ['get', 'off'], '#5b6672', '#4d1273'] } },
+      badgeLayer('food-far', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 1], NO_STAR], 14.4, 15.2),
+      text('hamlets', 'places', { minzoom: 13, filter: ['all', kinds('hamlet'), ['>', ['get', 'r'], 1]], size: 12.5, color: '#3b4654' }),
+      text('passes', 'places', { minzoom: 13, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 0]], size: 11.5, color: '#54483a' }),
+      badgeLayer('food', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 0], NO_STAR], 13.2, 14.2),
+      badgeLayer('huts', ['all', kinds('hut'), NO_STAR], 12.3, 13.4),
+      badgeLayer('stars', ['all', ['==', ['get', 'icon'], 'star']], 12.8, 14.2, { 'icon-allow-overlap': true }), // places with an award always show
+      badgeLayer('toilets', ['toilets', 'bivouac'], 13.6, 15.4, { 'icon-allow-overlap': ['step', ['zoom'], false, 14, true], 'icon-offset': ['step', ['zoom'], ['literal', [0, 0]], 14, ['literal', [20, -16]], 15.6, ['literal', [0, 0]]] }),
+      // only the number where the name of the lift has no room: a label at the same point hides it
+      { id: 'lift-no', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], ['!=', ['get', 'nr'], ''], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 1, 1], 'text-field': ['format', ['image', ['get', 'g']], {}, ['concat', ' ', ['get', 'nr']], {}], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 2, 'text-variable-anchor': ['center', 'left', 'right', 'bottom', 'top'], 'text-radial-offset': 0.9 }, paint: { 'text-color': ['case', ['get', 'off'], '#5b6672', '#4d1273'] } },
+      { id: 'lift-name', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 1, 1], 'text-field': ['format', ['image', ['get', 'g']], {}, ['concat', ' ', ['case', ['==', ['get', 'nr'], ''], '', ['concat', ['get', 'nr'], ' ']], ['get', 'name']], {}], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 3 }, paint: { 'text-color': ['case', ['get', 'off'], '#5b6672', '#4d1273'] } },
       { id: 'piste-no', type: 'symbol', source: 'numbers', minzoom: 12, filter: rank(0, 13, 1, 14, 2, 15, 3), layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['concat', 'pill-', ['to-string', ['get', 'd']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [0, 1, 0, 1], 'text-field': ['get', 'nr'], 'text-font': FONT, 'text-size': zoomed(12, 10.5, 14, 12.5, 17, 15), 'text-padding': 4 }, paint: { 'text-color': '#fff' } },
       { id: 'station-type', type: 'symbol', source: 'stations', minzoom: 13.8, filter: ['all', ['==', ['get', 'low'], 1], ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 14]]], layout: { 'icon-image': ['get', 's'], 'icon-size': zoomed(13.8, 0.72, 16, 1.05), 'icon-allow-overlap': true, 'icon-ignore-placement': false }, paint: { 'icon-opacity': ['case', dull, 0.45, 1] } },
       { id: 'lift-shut', type: 'symbol', source: 'liftNames', minzoom: 11.5, filter: ['all', ['get', 'off'], ['<=', ['get', 'r'], 2]], layout: { 'icon-image': 'shut', 'icon-allow-overlap': true, 'icon-offset': [0, -20], 'icon-size': zoomed(11.5, 0.7, 15, 1) } },
-      text('passes', 'places', { minzoom: 13, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 0]], size: 11.5, color: '#54483a' }),
-      text('passes-main', 'places', { minzoom: 10, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 1]], size: zoomed(10, 11.5, 15, 15), color: '#6b3200', layout: { 'text-max-width': 8, 'text-line-height': 1.05 } }),
-      text('hamlets', 'places', { minzoom: 13, filter: ['all', kinds('hamlet'), ['>', ['get', 'r'], 1]], size: 12.5, color: '#3b4654' }),
-      text('towns', 'places', { minzoom: 9.3, filter: ['all', kinds('town', 'hamlet'), rank(0, 10, 1, 11, 2, 12, 3), ['any', ['==', ['get', 'k'], 'town'], ['<=', ['get', 'r'], 1]]], size: ['interpolate', ['linear'], ['zoom'], 9, ['match', ['get', 'r'], 0, 13, 11.5], 12, ['match', ['get', 'r'], 0, 16.5, 1, 15, 13], 15, ['match', ['get', 'r'], [0, 1], 20, 16]], color: '#101a28', halo: 2, layout: { 'symbol-sort-key': ['get', 'r'], 'text-padding': 4, 'text-max-width': 8, 'text-line-height': 1.05, 'text-variable-anchor': ['center', 'bottom', 'top', 'left', 'right'], 'text-radial-offset': 0.6 } }),
+      text('passes-main', 'places', { minzoom: 10, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 1]], size: zoomed(10, 11.5, 15, 15), color: '#6b3200', layout: { 'text-max-width': 8, 'text-line-height': 1.05, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9 } }),
+      text('towns', 'places', { minzoom: 9.3, filter: ['all', kinds('town', 'hamlet'), rank(0, 10, 1, 11, 2, 12, 3), ['any', ['==', ['get', 'k'], 'town'], ['<=', ['get', 'r'], 1]]], size: ['interpolate', ['linear'], ['zoom'], 9, ['match', ['get', 'r'], 0, 13, 11.5], 12, ['match', ['get', 'r'], 0, 16.5, 1, 15, 13], 15, ['match', ['get', 'r'], [0, 1], 20, 16]], color: '#101a28', halo: 2, layout: { 'symbol-sort-key': ['get', 'r'], 'text-padding': 4, 'text-max-width': 8, 'text-line-height': 1.05, 'text-variable-anchor': ['center', 'bottom', 'top', 'left', 'right'], 'text-radial-offset': 1.1 } }),
+      badgeLayer('care', ['clinic', 'firstaid', 'rescue'], 12, 14.4),
       { id: 'turn', type: 'symbol', source: 'turn', layout: { 'icon-image': ['get', 'icon'], 'icon-size': 1.35, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
       text('region-name', 'regionNames', { maxzoom: 9.8, size: zoomed(8, 12, 9.8, 15.5), color: '#123f86', halo: 2.2, paint: { 'text-opacity': zoomed(9.4, 1, 9.8, 0) }, layout: { 'symbol-sort-key': ['get', 'r'], 'text-max-width': 7, 'text-line-height': 1.05, 'text-padding': 2, 'text-allow-overlap': false, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.4 } }),
     ],
@@ -253,8 +261,8 @@ const DARK = 'rgba(8,18,32,.86)';
 const ON_PHOTO = {
   peaks: { 'text-color': '#ffffff', 'text-halo-color': DARK }, passes: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'passes-main': { 'text-color': '#ffe9c7', 'text-halo-color': DARK },
   hamlets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, towns: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'region-name': { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,40,90,.9)' },
-  huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
-  'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
+  huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
+  'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'piste-name-far': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
 };
 let plain = null;
 /** Switches between the drawn map and the photo. */

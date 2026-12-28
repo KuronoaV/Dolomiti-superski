@@ -46,10 +46,12 @@ function drag(head, el, { grow, shrink }) {
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
-  const upper = S.sheet ? innerHeight - 8 - el.offsetHeight : el.getBoundingClientRect().top; // a sheet that is still sliding in counts where it will stand
-  const high = `${Math.round(innerHeight - upper)}px`; root.style.setProperty('--dock', sideways() ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
-  // Warnings are never covered: with little height left the buttons over the map give way, most useful last, then all but a warning's first sentence.
   const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(); return b && b.height ? b.top + e.scrollHeight : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
+  // Half a sheet ends below a warning, but always keeps two fifths of the height; while it slides in, it counts where it will stand.
+  if (S.sheet) { el.style.maxHeight = ''; const most = low ? Infinity : Math.max(innerHeight * 0.4, innerHeight - 16 - (at('nav') || at('top'))); if (el.offsetHeight > most) el.style.maxHeight = `${Math.round(most)}px`; }
+  const upper = S.sheet ? innerHeight - 8 - el.offsetHeight : el.getBoundingClientRect().top;
+  const high = `${Math.round(innerHeight - upper)}px`; root.style.setProperty('--dock', low ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
+  // Warnings are never covered: with little height left the buttons over the map give way, most useful last, then all but a warning's first sentence.
   const free = () => (low ? innerHeight : upper) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
   set('least', false); set('tiny', false); set('tight', false); set('crowd', false);
   set('tight', free() < 220); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);

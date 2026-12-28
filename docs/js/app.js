@@ -163,7 +163,7 @@ async function start() {
       const first = tourLifts(S.net, dir)[0], n = { kind: 'node', n: first.rev ? first.l.b : first.l.a }, r = planTour(S.net, S.adj, dir, [n], [n], { max: 2 });
       return r.ok ? r.legs.flatMap((l) => l.line || []) : [];
     };
-    const towns = new Map(findHomes(S.index).map((x, i) => [x.i.id, i]));
+    const nth = {}, towns = new Map(findHomes(S.index).map((x) => [x.i.id, Math.min(nth[x.a] = (nth[x.a] ?? -1) + 1, 2)])); // rank within its area
     // opens on the area where the day ends, otherwise on the Sellaronda; zooming out shows all twelve areas
     const cw = loop('cw'), home = homeItem(), seen = home ? S.net.lifts.filter((l) => l.area === home.area).flatMap((l) => l.line) : cw, xs = seen.map((c) => c[0]), ys = seen.map((c) => c[1]);
     S.map = new SkiMap($('map'), {

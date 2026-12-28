@@ -13,7 +13,7 @@ new icon while you have signal and tap Menu, "Download for offline". **Android:*
 
 ## What it does
 
-- 471 lifts, about 1000 km of mapped pistes, huts, restaurants, bars, toilets and medical help. More detail as you zoom in.
+- 468 lifts, about 1000 km of mapped pistes, huts, restaurants, bars, toilets and medical help. More detail as you zoom in.
 - Flat map, 3D terrain (two fingers up, or the 3D button) and a winter satellite picture.
 - Directions between any two places with a limit on difficulty, step by step, only over connected pistes (downhill) and lifts
   (allowed direction). If there is no way, it says so and why.
@@ -21,7 +21,7 @@ new icon while you have signal and tap Menu, "Download for offline". **Android:*
   Without a usable position the steps go on by hand.
 - Sellaronda in both directions, with a warning when the last pass may not be crossed by 15:30.
 - Ski passes: Dolomiti Superski or a valley pass. The map dims what the pass does not cover, directions avoid it.
-- About 3000 places to eat, with a short description, price level and guide awards where a source was found.
+- About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
@@ -32,7 +32,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  782 pistes are matched with 716 official records; where the two disagree the app shows and uses the harder grade.
+  784 pistes are matched with 718 official records; where the two disagree the app shows and uses the harder grade.
 - **Lift hours** come from the official records. A lift with unknown hours is used only between 9:00 and 16:00.
   Riding a lift down is offered only where the map data allows it, with a note to ask the staff.
 - **15:30** is the advice of the [Val di Fassa ski area](https://www.fassa.com/en/ski-lifts-slopes/ski-tours/sellaronda) for crossing the last pass.
@@ -44,10 +44,14 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
   so that pass has no limits in the app.
 - **Places to eat.** Price level: usual main course under 15 € (€), 15 to 25 € (€€), over 25 € (€€€), from the place's own menu of 2024 or later.
-  Quality: published guide awards with guide and year. Star ratings of review sites may not be copied, so there is a link instead. Unknown stays "unknown".
+  Quality: published guide awards with guide and year. Star ratings of review sites may not be copied, so there is a link instead.
+  Opening dates of this winter: the official list of the Val di Fassa huts. Corrections made by checking against the places' own pages are in
+  `scripts/place_fixes.json`. Unknown stays "unknown".
 - **Offline.** One download of about 36 MB holds the map, 3D terrain, search and directions. The satellite picture is a second, optional download of about 23 MB.
 - **iPhone limits.** The installed app has its own storage, so the download has to happen there. A web app gets no position in the
   background: during navigation the app must stay open. The screen is kept on where iOS allows it (18.4 or later for installed apps).
+- **If the map stops the browser** twice in a row, the app opens without it: directions, search, places and the emergency page still work,
+  and one tap tries the map again.
 - **Privacy.** The position stays in memory: never saved, logged or sent. No analytics. Every file is served from this site;
   the only outside request is the lift status, without any information about the user.
 
@@ -55,12 +59,23 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 
 - Official runs that OpenStreetMap does not have, so they are missing here: Stries (44, Cortina), La Ciampinoi (Val Gardena, 515 m),
   Pre Dai Corf - Gran Risa (17A, Alta Badia), Crazy Horse (18, Plose) and the small slopes of Deutschnofen, Terenten and Antermoia.
-- Hours are unknown for 85 of 471 lifts. Most are practice lifts; the larger ones are mainly in Cortina (Cortina Skyline, Col de Varda, San Marco,
+- Hours are unknown for 82 of 468 lifts. Most are practice lifts; the larger ones are mainly in Cortina (Cortina Skyline, Col de Varda, San Marco,
   Rio Gere - Son Forca, Fedare - Nuvolao), and Cherz I, Piz Seteur 2, Pradel - Rodella and Vigo - Catinaccio. The app says so at the step.
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
 - About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
 - The official My Dolomiti app could not be run for a comparison. Runs, lifts, grades and hours were checked against the operator's open data instead.
-- Travel times are estimates for an average skier without queues. Nobody has skied these routes with the app yet.
+- Travel times are estimates for an average skier without queues.
+- Opening dates are known only for 62 huts of the Val di Fassa.
+
+## How it was tested
+
+- **Routes:** several hundred journeys in and between all areas, at every difficulty, each step checked to start where the last one ends, to go
+  downhill on pistes and in the allowed direction on lifts, inside the opening hours.
+- **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
+- **Safari on a simulated iPhone** (iOS 18.6 and 26.2): start, position, search, directions, navigation, all pages, download, start without a network.
+  The simulators on GitHub's virtual Macs cannot draw 3D graphics, so there the app runs without the map. The map itself, with 3D and satellite
+  picture, was tested with WebKit on a Mac with Apple graphics.
+- **Not tested:** a physical iPhone or Android phone, and the slopes. Nobody has skied with this app yet.
 
 ## Sources
 
@@ -85,6 +100,7 @@ build_basemap.py, build_terrain.py, build_satellite.py  map tiles
 build_pois.py        pois.json     places
 build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
+fix_places.py        corrections, double entries and opening dates from place_fixes.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```
 
