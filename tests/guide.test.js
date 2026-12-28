@@ -138,3 +138,10 @@ test('round the Sellaronda both ways: every ride is noticed, and hardly ever a w
     assert.ok(wrong / all < 0.002 && longest < 15, `${dir}: ${wrong} of ${all} s wrong, longest ${longest} s`); assert.ok(seen / rides > 0.93, `${dir}: ${Math.round(seen / rides * 100)} % of the rides`);
   }
 });
+
+test('on a very short lift: "take it" at the bottom, "get off soon" on the way', () => {
+  for (const len of [40, 90, 135, 200]) {
+    const steps = [{ k: 'reach', len: 300 }, { k: 'lift', len }, { k: 'piste', len: 900 }], said = new Set(['go0']), at = (left) => prompt(steps, { step: 1, left, joined: true }, said)?.kind;
+    assert.equal(at(len), 'go', `${len} m`); assert.equal(at(len * 0.95), undefined, `${len} m: nothing about getting off in the queue`); assert.equal(at(len * 0.4), 'near', `${len} m`);
+  }
+});

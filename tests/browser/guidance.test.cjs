@@ -139,6 +139,20 @@ test('a gondola with a middle station: stay on, also after the phone slept throu
   const a = await app.run(await cable(app, name, 0.13, 5, 6, at('09:20:40'))); assert.match(a.at(-1).text, /You are on Kronplatz I.*stay on at the next station/); assert.ok(!all(a).some((x) => /get off|Take the gondola Kronplatz I\b(?!I)/.test(x)), all(a).join(' | '));
   const b = await app.run(await cable(app, name, 0.8, 5, 25, at('09:27:10'))); assert.doesNotMatch(b.at(-1).text, /You are on/); assert.ok(!all(b).some((x) => /Take the gondola Kronplatz I\b(?! ?I)/.test(x)), all(b).join(' | '));
 }));
+test('in the wrong gondola and back again: get off at the next station, not "stay on"', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
+  const f = await cable(app, 'Kronplatz I /', 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Riscone'); await p.click('#startNav'); await p.waitForSelector('#navCard');
+  const a = await app.run(await cable(app, 'Kronplatz I /', 0.13, 5, 5, at('09:20:40'))); assert.match(a.at(-1).text, /get off at the next station/); assert.ok(!all(a).some((x) => /stay on/.test(x)));
+}));
+test('the lift stops soon after the ride was noticed: nobody is told to walk', T, () => with_({ at: '2026-12-28T09:30:00Z' }, async (app, p) => {
+  const f = await cable(app, 'Boè', 0.35, 5, 14, at('09:30:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Arabba'); await p.click('#startNav'); await p.waitForSelector('#navCard');
+  const e = f.at(-1), out = await app.run(still([e.lon, e.lat], at('09:30:15'), 90)); assert.match(out.at(-1).text, /You are on Boè/); assert.ok(!all(out).some((x) => /walk|ski bus/i.test(x)), all(out).join(' | '));
+}));
+test('late for the last pass, in time again, late a second time: said both times', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => {
+  const begin = await app.state('(S) => { const l = S.net.lifts.find((x) => /^Arabba Fly/.test(x.name)), q = S.net.nodes[l.a]; return [q.lon, q.lat]; }'); await switchOn(app, { lon: begin[0], lat: begin[1], accuracy: 8 }); await app.home('Arabba');
+  await p.click('#tabSr'); await p.click('#dir [data-value=ccw]'); await p.waitForTimeout(150); await p.click('#find'); await p.waitForSelector('#startNav'); await app.start();
+  const said = async (time) => all(await app.run(still(begin, at(time), 6))).filter((x) => /might not cross the last pass/.test(x)).length; // the clock alone decides: it is turned on and back
+  assert.equal(await said('09:01:00'), 0, 'in time'); assert.equal(await said('12:00:00'), 1, 'late'); assert.equal(await said('12:01:00'), 0, 'not again and again'); assert.equal(await said('09:02:00'), 0, 'in time again'); assert.equal(await said('12:02:00'), 1, 'late a second time');
+}));
 test('two searches at once: only the newest one changes the screen', T, () => with_({}, async (app) => {
   const r = await app.state(`async (S) => {
     const { plan } = await import(new URL('js/plans.js', document.baseURI).href), n = S.net.nodes, at = (x) => { const l = S.net.lifts.find((y) => y.name === x), q = n[l.a]; return { type: 'poi', kind: 'station', p: [q.lon, q.lat] }; };

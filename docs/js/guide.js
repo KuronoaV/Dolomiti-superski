@@ -180,11 +180,12 @@ export function ridingLift(net, trail) {
 
 /**
  * With every new position: the lift somebody sits on, or null. ride: what this said the last time.
- * Pistes and queues lie beside cables too: a ride has to move, begins only 60 m after the station, and outlasts a stop only when it was seen for 20 seconds.
+ * Pistes and queues lie beside cables too: a ride has to move, begins only 60 m after the station, and outlasts a stop only when it was seen for 20 seconds, or for 5 far from every station.
  */
 export function seated(net, ride, trail) {
   const b = trail[trail.length - 1]; if (!b) return null;
-  const far = (x) => { const q = net.nodes[x.node]; return metres(q.lon, q.lat, ...b.p) > 60; }, r = ridingLift(net, trail), long = !!ride && ride.seen - ride.since >= 20000;
+  const far = (x) => { const q = net.nodes[x.node]; return metres(q.lon, q.lat, ...b.p) > 60; }, r = ridingLift(net, trail), held = ride ? ride.seen - ride.since : 0;
+  const long = held >= 20000 || (held >= 5000 && [ride.lift.a, ...ride.lift.mid, ride.lift.b].every((k) => metres(net.nodes[k].lon, net.nodes[k].lat, ...ride.p) > 200)); // the queues are near the stations
   if (r && far(r)) {
     const t = project(r.lift.line, ...b.p).t, gone = (r.node === r.lift.a ? 1 - t : t) * r.lift.len, a = trail.filter((q) => b.time - q.time >= 4000).pop(), same = ride?.lift === r.lift;
     if (gone > 60 && ((same && long) || (a && metres(...a.p, ...b.p) / (b.time - a.time) * 1000 > 1))) return { ...r, p: b.p, since: same ? ride.since : b.time, seen: b.time };
@@ -206,10 +207,10 @@ export function prompt(steps, view, said) {
   if (go) {
     said.add(`go${i}`);
     // Joined close to the end of a step: the next one matters more.
-    if (view.left > (s.k === 'lift' ? 60 : 45) || n >= steps.length) return { kind: 'go', step: i };
+    if (view.left > (s.k === 'lift' ? Math.min(60, len / 2) : 45) || n >= steps.length) return { kind: 'go', step: i };
   }
   if (n >= steps.length) return null;
-  const lift = s.k === 'lift', near = lift ? 130 : 90, far = 320;
+  const lift = s.k === 'lift', near = lift ? Math.min(130, len / 2) : 90, far = 320; // on a very short lift "get off soon" comes half way, not in the queue
   if (view.left <= near && (!said.has(`go${n}`) || (len > near * 1.4 && view.left > 60))) { said.add(`soon${n}`); return once(`near${n}`, { kind: 'near', step: n, m: view.left }); }
   if (!lift && len > 700 && view.left <= far && view.left > near + 60) return once(`soon${n}`, { kind: 'soon', step: n, m: view.left });
   return null;

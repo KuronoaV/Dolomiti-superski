@@ -95,7 +95,7 @@ async function hints(note, awake, first) {
 function set() { begin(S.route, S.routeTo, exact() && !aloft() ? here() : S.routeAt); if (live() && aloft()) sit(S.ride, `${t('stayOn', { l: S.ride.lift.name || liftName(S.ride.lift) })}.`); }
 /** On a lift: until its next station nothing else counts. stay: at a middle station, and the way goes on with the same lift. */
 function sit(ride, words) {
-  const n = S.nav, q = S.net.nodes[ride.node], s = n.route.steps[0]; n.on = { ...ride, off: 0, left: metres(...here(), q.lon, q.lat), stay: s.k === 'lift' && s.lift === ride.lift.id, seenAt: S.posAt };
+  const n = S.nav, q = S.net.nodes[ride.node], s = n.route.steps[0]; n.on = { ...ride, off: 0, left: metres(...here(), q.lon, q.lat), stay: s.k === 'lift' && s.lift === ride.lift.id && !s.rev && ride.lift.mid.includes(ride.node), seenAt: S.posAt };
   n.said.add('go0'); speak(n.on.stay ? `${t('stayIn', { l: ride.lift.name || liftName(ride.lift) })}.` : `${words} ${spokenStep(s)}`);
 }
 const onText = (on) => t(on.stay ? 'stayIn' : 'stayOn', { l: liftName(on.lift) });
@@ -332,6 +332,7 @@ export function show(force) {
   const text = $('navText').textContent; if (text !== n.read) { n.read = text; announce(text); } // for a screen reader: each instruction once, not every ten metres
   fill($('navWarn'), w ? w.key + w.head + (w.text || '') : '', () => (w ? h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))) : []));
   fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.done, ended()].join(), bar);
+  if (!w && navPass()?.time <= CAUTION) n.warned.delete('pass'); // well in time again: falling behind a second time is said again
   if (w && w.say && !n.warned.has(w.key)) { n.warned.add(w.key); navigator.vibrate?.([300, 120, 300]); speak(w.say); }
   if ($('pocket')) pocketText();
   if (isOpen('navlist') && force) redraw('navlist');
