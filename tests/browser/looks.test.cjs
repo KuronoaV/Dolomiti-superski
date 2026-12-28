@@ -1,5 +1,5 @@
 // How it looks, measured on real pixels: signs without borders and with their glyph in the middle, and words that can be read on the glass.
-const test = require('node:test'), assert = require('node:assert/strict'), { launch } = require('./helpers.cjs');
+const test = require('node:test'), assert = require('node:assert/strict'), { launch, throughGlass } = require('./helpers.cjs');
 const run = (name, opts, fn) => test(name, { timeout: 120000 }, async () => { const app = await launch(opts); try { await fn(app, app.page); assert.deepEqual(app.errors, []); } finally { await app.close(); } });
 
 /** Contrast of every visible word with what is really behind it: a picture without the words, then the faintest twentieth of each line. */
@@ -46,6 +46,11 @@ run('signs: no border, and the glyph in the middle', {}, async (app, p) => {
     return out;
   });
   for (const [n, o] of Object.entries(found)) { assert.ok(Math.abs(o.x) <= 0.3 && Math.abs(o.y) <= 0.3, `${n} is off the middle by ${o.x.toFixed(2)}, ${o.y.toFixed(2)} of 28`); assert.ok(o.wide > 8, `${n} has a glyph`); assert.equal(o.rim, 0, `${n} has a border`); }
+});
+
+run('the glass is frosted: a fine pattern behind it cannot be made out', {}, async (app, p) => {
+  await app.open(); const { bare, ...glass } = await throughGlass(p); assert.ok(bare > 200, `the pattern itself: ${bare}`);
+  for (const [kind, seen] of Object.entries(glass)) assert.ok(seen <= 12, `${kind}: the pattern shows through (${JSON.stringify(glass)})`);
 });
 
 for (const [name, locale, photo] of [['map, Italian', 'it-IT', false], ['satellite, English', 'en-GB', true]]) run(`every word on the glass can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, prefs: { intro: 1, ...(photo ? { photo: true } : {}) } }, async (app, p) => {

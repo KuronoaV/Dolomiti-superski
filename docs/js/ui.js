@@ -50,6 +50,7 @@ const P = {
   photo: '<rect x="3.5" y="4" width="17" height="16" rx="3.8"/><path d="m4 16.5 4.8-5.3 4 4.3 2.4-2.3 5 4.8"/><circle cx="15.5" cy="8.7" r="1.3" fill="currentColor" stroke="none"/>',
   peaks: '<path d="M2.5 19 9 7.2l4.2 7.6L15.5 11 21.5 19z"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.5v5M12 7.8v.01"/>',
+  phone2: '<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.8"/><path d="M12 9.2v5.6M9.2 12h5.6"/>',
   copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.5 5.3A2.3 2.3 0 0 0 13.2 3.5H6.5a3 3 0 0 0-3 3v6.7a2.3 2.3 0 0 0 1.8 2.3"/>',
   out: '<path d="M10 5H7a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-3"/><path d="M14.5 4H20v5.5M19.7 4.3 11.5 12.5"/>',
   avoid: '<circle cx="12" cy="12" r="8.8"/><path d="m5.8 5.8 12.4 12.4"/>',

@@ -111,6 +111,8 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
   return { ok: false, reason: 'tour', detail: last ? last.reason : 'start', at: last && last.at ? last.at.id : null, time: last ? last.time : null };
 }
 
+/** Most lifts stop by 16:30 and the pistes close with them: nobody is told that there is time until later, also where the way home needs no lift. */
+const LAST_START = 16 * 60 + 30;
 /**
  * The way home from somewhere: is there one that day, when is its last Sella pass, and until when can one leave?
  * latest: minutes after midnight, rounded down to 5; the last lifts must still run and the last pass is crossed by 15:30.
@@ -121,7 +123,7 @@ export function wayHome(net, adj, from, home, opts) {
   const fits = (min) => { const x = planRoute(net, adj, from, home, { ...opts, min, quiet: true }); return x.ok && !(x.pass && x.pass.time > DEADLINE); };
   let latest = null;
   if (r.useHours && !(r.pass && r.pass.time > DEADLINE)) {
-    let lo = opts.min, hi = 18 * 60;
+    let lo = opts.min, hi = LAST_START;
     while (hi - lo > 4) { const m = Math.round((lo + hi) / 2); if (fits(m)) lo = m; else hi = m; }
     latest = Math.floor(lo / 5) * 5;
   }

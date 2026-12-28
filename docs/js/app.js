@@ -96,7 +96,8 @@ function tapLocate() {
   if (S.follow && !S.compass) startCompass();
   S.follow = true; centre(); render();
 }
-function centre() { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500); else S.map.fly([S.pos.lon, S.pos.lat], 14.6, room()); }
+/** zoom: 0 keeps the one the skier has chosen. */
+function centre(zoom = 14.6) { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500); else S.map.fly([S.pos.lon, S.pos.lat], zoom, room()); }
 function resumeRoute() {
   const r = S.resume, gps = { type: 'gps' }; S.resume = null; S.when = null; S.fail = null; startGps();
   if (!r.tour) { S.to = item(r.type, r.id); S.from = gps; open('directions'); find('route', 'directions', { from: gps, to: S.to }); } else {
@@ -111,7 +112,7 @@ events.change = () => { if (S.net) render(); };
 gps.changed = () => { render(); redraw('sos', 'menu'); };
 gps.moved = (first) => {
   if (first && S.map && !S.map.inArea([S.pos.lon, S.pos.lat])) { S.follow = false; toast(t('gpsOutside'), 6000); }
-  if (S.nav) navMoved(); else { if (S.follow && (first || !S.sheet)) S.map?.map.isMoving() || centre(); if (checkHome(first)) top(); }
+  if (S.nav) navMoved(); else { if (S.follow && (first || !S.sheet)) S.map?.map.isMoving() || centre(first ? 14.6 : 0); if (checkHome(first)) top(); }
   if (first) { side(); redraw('eat', 'lifts'); }
   sosMoved();
   side();
@@ -183,7 +184,7 @@ async function start() {
     S.map = new SkiMap($('map'), {
       start: seen.length ? [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] : null,
       light, net: S.net, pois: S.pois, loops: { cw, ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: photo ? photo.max : 0,
-      onPick: (hit) => { if (isOpen('route', 'navlist')) return; if (hit) showItem(item(hit.type, hit.id), { fly: false }); else if (S.sheet) close(); },
+      onPick: (hit, at) => { if (isOpen('route', 'navlist')) return; if (hit) { showItem(item(hit.type, hit.id), { fly: false }); S.map.reveal(at, room()); } else if (S.sheet) close(); },
       onMode: () => side(), onMoveByUser: touched,
       onLost: (gone) => { if (gone) { S.mapState = 'fail'; top(); } else if (S.mapState === 'fail') { S.mapState = 'ready'; top(); } },
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now

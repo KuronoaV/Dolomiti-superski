@@ -70,3 +70,18 @@ exports.twoFingers = async (page, context, dy) => {
   for (let i = 1; i <= 12; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(520 + dy * i / 12) }); await page.waitForTimeout(16); }
   await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(700);
 };
+/** How much of a fine black and white pattern can still be seen through each kind of glass, 0 to 255; `bare` is the pattern itself. */
+exports.throughGlass = async (page) => {
+  const kinds = ['', 'sheet', 'on', 'sos', 'late', 'night', 'caution'];
+  await page.evaluate((kinds) => {
+    const back = document.createElement('div'); back.className = 'try'; back.style.cssText = 'position:absolute;inset:0;background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)'; document.getElementById('map').append(back);
+    kinds.forEach((k, i) => { const e = document.createElement('div'); e.className = `glass try ${k}`; e.dataset.try = k || 'clear'; e.style.cssText = `position:fixed;left:40px;top:${100 + i * 70}px;width:220px;height:56px;right:auto;bottom:auto;margin:0;border-radius:20px;animation:none;max-width:none;z-index:50`; document.getElementById('ui').append(e); });
+  }, kinds);
+  await page.waitForTimeout(500); const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (png) => {
+    const im = new Image(); im.src = `data:image/png;base64,${png}`; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const k = im.width / innerWidth, out = {};
+    const seen = (x, y, w) => { const d = g.getImageData(Math.round(x * k), Math.round(y * k), Math.round(w * k), 1).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { lo = Math.min(lo, d[i + 1]); hi = Math.max(hi, d[i + 1]); } return hi - lo; };
+    for (const e of document.querySelectorAll('[data-try]')) { const r = e.getBoundingClientRect(); out[e.dataset.try] = seen(r.left + 60, r.top + 28, 90); } out.bare = seen(100, 90, 90);
+    for (const e of document.querySelectorAll('.try')) e.remove(); return out;
+  }, png);
+};

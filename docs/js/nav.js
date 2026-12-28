@@ -8,7 +8,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
-import { open, close, trail, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, PAGES } from './sheet.js';
+import { open, close, trail, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
 import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -62,7 +62,7 @@ export function endNav() {
   if (S.nav.done) saved.set('dest', null); else S.resume = saved.get('dest');
   const reading = S.nav.done && !isOpen('navlist'); // it ends by itself after the arrival: leave an open page alone
   hush(); unpocket(); S.nav = null; S.route = null; S.homeAfter = null;
-  S.map?.setRoute(null); S.map?.setCurrent(null); keepAwake(false); $('nav')?.remove(); $('navbar')?.remove(); delete document.documentElement.dataset.nav;
+  S.map?.setRoute(null); S.map?.setCurrent(null); keepAwake(false); $('nav')?.remove(); $('navbar')?.remove(); delete document.documentElement.dataset.nav; S.map?.north();
   if (!reading) close(); setDock(); nav.ended();
 }
 
@@ -255,7 +255,7 @@ function bar() {
   return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, done || (known ? hm(arrive) : '–')), !done && known ? h('small', { class: 'line' }, h('span', {}, long), h('span', {}, ` ${dist(n.tracker.remaining)}`)) : h('small', {}, t(done ? 'arriveT' : 'arriveNo'))),
     h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 27)),
     h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
-    h('button', { id: 'navEnd', onclick: endNav }, t('end'))];
+    !n.done && h('button', { id: 'navEnd', onclick: endNav }, t('end'))]; // after the arrival the card has the only button that ends it
 }
 export function show(force) {
   const n = S.nav; if (!n) return;
@@ -288,8 +288,9 @@ PAGES.navlist = () => {
   const d = navDelta(), on = sure(), time = n.no || shutLift() ? () => null : hm;
   return { title: t('steps'), sub: itemName(n.to), body: [
     box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
-    cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: time(s.t0 + (i >= n.step ? d : 0)), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
-    cells(toggle('navSay', S.voice, t('voiceSet'), S.voice ? t('silent') : null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
+    cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: i < n.step ? svg('check', 22) : time(s.t0 + d), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
+    cells(toggle('navSay', S.voice, t('voiceSet'), S.voice ? t('silent') : null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))],
+    after: (el, fresh) => { if (fresh) showRow(el, el.querySelector('[aria-current=step]'), 130); } }; // opens where one is, not at the start of the day
 };
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets
@@ -309,7 +310,7 @@ function pocket() {
   for (const e of ['pointerup', 'pointerleave', 'pointercancel']) hold.addEventListener(e, stop);
   hold.addEventListener('keydown', (e) => { if (e.key === 'Enter') unpocket(); });
   document.documentElement.dataset.pocket = '';
-  $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', {}, t('pocketNote')), h('div', { style: 'height:14px' }), hold)));
+  $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', {}, t(S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
 function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (S.nav && S.follow) camera(0); }

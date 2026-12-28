@@ -22,7 +22,7 @@ export function redraw(...names) { if (S.sheet && (!names.length || names.includ
 
 function draw(fresh) {
   if (!S.sheet) return;
-  const { name, arg } = S.sheet, page = S.net || name === 'sos' || name === 'intro' ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
+  const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
@@ -47,6 +47,9 @@ function drag(head, el, { grow, shrink }) {
   const end = () => { if (y0 === null) return; y0 = null; el.style.transform = ''; if (dy > 70) shrink(); else if (dy < -34 && grow) grow(); };
   head.addEventListener('pointerup', end); head.addEventListener('pointercancel', () => { y0 = null; el.style.transform = ''; });
 }
+
+/** Brings a row of a long page into view, `above` pixels below the top. */
+export function showRow(el, row, above = 0) { const b = el.querySelector('.body'); if (row) b.scrollTop += row.getBoundingClientRect().top - b.getBoundingClientRect().top - above; }
 
 /** Buttons at the side stand above whatever is at the bottom of the screen. */
 export function setDock() {

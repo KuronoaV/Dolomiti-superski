@@ -8,7 +8,7 @@ import { t, setLang, getLang, cap } from './i18n.js';
 import { h, svg, dist, mb } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
-import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room } from './sheet.js';
+import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, showRow } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
 import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
@@ -93,7 +93,7 @@ PAGES.place = ({ i, back }) => {
     const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const where = [o.z ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet'].includes(o.k) ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
     if (sells) { sub = officeSub(o); names = []; }
-    body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
+    body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : ['town', 'hamlet', 'hut', 'food'].includes(o.k) && tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
     if (food) body.push(eatDetails(o)); else if (sells) body.push(officeDetails(o));
     if (where) body.push(quiet(cap(where), '.', ['hut', 'food', 'bar', 'pharmacy', 'doctor', 'clinic'].includes(o.k) ? ` ${t('openUnknown')}` : '', o.k === 'toilets' ? ` ${o.c ? t('wcCustomers') : t('wcUnknown')}.` : ''));
     if (['clinic', 'doctor', 'rescue', 'firstaid', 'aed'].includes(o.k)) body.push(box('caution', 'warn', t('firstAidNote')));
@@ -137,13 +137,14 @@ export function showRoute() {
   S.follow = false; S.startFail = null; S.map?.setPicked(null); S.map?.setCurrent(null); S.map?.setRoute(r); open('route'); app.routeShown();
   S.map?.fit(r.legs.flatMap((l) => l.line || []), room());
 }
+const chooseTo = () => choosePlace(t('toQ'), 'directions', false, (i) => { S.to = i; S.fail = null; });
 PAGES.directions = () => (S.to ||= homeItem(), {
   title: t('directions'), body: [
-    cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('from'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
-      row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: () => choosePlace(t('to'), 'directions', false, (i) => { S.to = i; S.fail = null; }) }),
+    cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('fromQ'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
+      row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: chooseTo }),
       S.to && S.from.type !== 'gps' && row({ sign: plainSign('swap'), title: t('swap'), more: false, onclick: () => { [S.from, S.to] = [S.to, S.from]; S.fail = null; redraw(); } })),
     S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow()), box('', 'info', '', t('checkOpen'))],
-  foot: btn('main', t(busy ? 'finding' : 'find'), () => find('route', 'directions', { from: S.from, to: S.to }), 'go', { id: 'find', disabled: !S.to || busy }),
+  foot: btn('main', t(busy ? 'finding' : S.to ? 'find' : 'toFirst'), () => (S.to ? find('route', 'directions', { from: S.from, to: S.to }) : chooseTo()), S.to ? 'go' : 'flag', { id: 'find', disabled: busy }), // never a dead button: it always does the next thing
 });
 
 // ---------------------------------------------------------------- the route found
@@ -159,7 +160,7 @@ PAGES.route = () => {
   const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
   const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
   return {
-    title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, close: () => { close(); }, body: [
+    title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, back: () => open(r.tour ? 'sellaronda' : 'directions'), body: [
       S.startFail && box('late', 'warn', S.startFail.head, S.startFail.text, { id: 'startFail' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
@@ -170,28 +171,29 @@ PAGES.route = () => {
       !homeItem() && cells(row({ sign: plainSign('home'), title: t('setHome'), sub: t('homeHint'), onclick: () => open('homepick', { back: 'route' }) })),
       avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
       r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
-      head(t('steps')),
+      h('h3', { class: 'h', id: 'stepsHead' }, t('steps')),
       h('div', { id: 'steps' }, cells(r.steps.map((s) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => { if (s.line.length > 1) { S.sheet.big = false; redraw(); S.map?.setCurrent(s); S.map?.fit(s.line, room()); } } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false }))),
       box('', 'info', '', `${t('checkOpen')} ${t('signsFirst')}`),
       quiet(t('timesSlow'), ' ', r.useHours ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : t('offSeason'), r.useHours && r.noHours.length ? ` ${t('someHoursUnknown', { n: r.noHours.map((i) => liftName(liftOf(i))).join(', ') })}` : '')],
-    foot: [btn('', t('preview'), () => { S.sheet.big = !S.sheet.big; redraw(); }, 'list', { id: 'allSteps', style: 'width:auto;flex:none' }), btn('main', t('start'), startNav, 'located', { id: 'startNav' })],
+    foot: [btn('', t(S.sheet?.big ? 'mapT' : 'preview'), () => { const big = S.sheet.big = !S.sheet.big; redraw(); const el = document.getElementById('sheet'), s = document.getElementById('stepsHead'); if (!big) el.querySelector('.body').scrollTop = 0; else if (s.getBoundingClientRect().top > el.querySelector('.body').getBoundingClientRect().top) showRow(el, s, 6); }, S.sheet?.big ? 'peaks' : 'list', { id: 'allSteps', style: 'width:auto;flex:none' }), btn('main', t('start'), startNav, 'located', { id: 'startNav' })],
   };
 };
 
 // ---------------------------------------------------------------- Sellaronda
+const chooseEnd = () => open('homepick', { back: 'sellaronda', ring: true });
 PAGES.sellaronda = () => {
   const home = homeItem(), ok = ringHome(), local = passOf(), late = S.fail?.reason === 'tour' && ok;
   const rest = (cls, text) => btn(cls, text, () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), late ? 'home' : 'undo', { id: 'findRest', disabled: !ok || busy });
   return {
     title: t('sellaronda'), sub: t('srRule'), body: [
       group(t('whichWay'), seg('dir', [['cw', h('span', {}, t('orange'), h('small', {}, t('cw'))), h('span', { style: 'color:#c04e00' }, svg('cw', 32, 2.6))], ['ccw', h('span', {}, t('green'), h('small', {}, t('ccw'))), h('span', { style: 'color:#006b2c' }, svg('ccw', 32, 2.6))]], S.dir, (d) => { S.dir = d; S.fail = null; redraw(); }, 'dir')),
-      cells(row({ sign: plainSign('home'), title: home ? itemName(home) : t('choose'), sub: t('homeTown'), attrs: { id: 'home' }, onclick: () => open('homepick', { back: 'sellaronda', ring: true }) }),
+      cells(row({ sign: plainSign('home'), title: home ? itemName(home) : t('choose'), sub: t('homeTown'), attrs: { id: 'home' }, onclick: chooseEnd }),
         row({ sign: plainSign('start'), title: itemName(S.srFrom), sub: t('startFrom'), attrs: { id: 'srFrom' }, onclick: () => choosePlace(t('startFrom'), 'sellaronda', true, (i) => { S.srFrom = i; S.fail = null; }) })),
       home && !ok ? box('caution', 'info', '', t('homeRing')) : null,
       local ? cells(row({ sign: plainSign('ticket'), title: t('passSr'), sub: passName(), onclick: () => open('pass', { back: { ...S.sheet } }) })) : null,
       S.fail && failBox(S.fail), late && rest('main', t('takeHome', { h: itemName(ok) })), maxPicker(), whenPicker(), box('', 'info', '', t('srIntro')),
       !late && [rest('', t('wayHome')), quiet(t('wayHomeHint'))], box('', 'info', '', t('checkOpen'))],
-    foot: btn('main', t(busy ? 'finding' : 'showRoute'), () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }), 'loop', { id: 'find', disabled: !ok || busy }),
+    foot: btn('main', t(busy ? 'finding' : ok ? 'showRoute' : 'homeFirst'), () => (ok ? find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }) : chooseEnd()), ok ? 'loop' : 'home', { id: 'find', disabled: busy }),
   };
 };
 PAGES.homepick = (arg = {}) => {
@@ -287,11 +289,11 @@ function offlineBox() {
 /** On an iPhone the app on the Home Screen has a storage of its own: installing comes first, the download after that and inside it. */
 const inSafari = ios && !standalone;
 let installPrompt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; redraw('menu'); });
-const install = () => [head(t('install')), installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))];
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; redraw('menu', 'install'); });
+const install = () => [installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))];
 PAGES.menu = () => ({
   title: t('menu'), body: [
-    inSafari && install(), head(t('offline')), offlineBox(), !standalone && !inSafari && install(),
+    !standalone && cells(row({ sign: plainSign('phone2'), title: t('install'), sub: t('installWhy'), attrs: { id: 'toInstall' }, onclick: () => open('install', { menu: true }) })), head(t('offline')), offlineBox(),
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), officesRow({ name: 'menu' }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
     cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
@@ -315,5 +317,6 @@ PAGES.about = () => {
       li(a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': © Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0); Copernicus DEM © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
       li('Contains modified Copernicus Sentinel data 2026. ', t('photoNote')), li(a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), Noto Sans (SIL OFL 1.1)')), quiet(t('priceRule'))] };
 };
-const introDone = () => { saved.set('intro', 1); close(); if (inSafari || offline.map.state === 'partial') open('menu'); }; // next: put it on the Home Screen, or download
+const introDone = () => { saved.set('intro', 1); close(); if (inSafari) open('install'); else if (offline.map.state === 'partial') open('menu'); }; // next: put it on the Home Screen, or download
+PAGES.install = (arg = {}) => ({ title: t('install'), sub: t('installWhy'), back: arg.menu && (() => open('menu')), body: [install(), !arg.menu && quiet(t('installLater'))], foot: !arg.menu && btn('main', t('toTheMap'), close, 'peaks') });
 PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), box('', 'info', '', t('introLaw')), box('', 'peaks', '', t('avalanche')), box('caution', 'warn', '', t('closing')), box('good', 'locate', '', t('gpsPrivate')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });

@@ -1,6 +1,6 @@
 // The app in the real Safari of an iPhone simulator (macOS with Xcode only): node tests/iphone/run.mjs OUT [iOS version]
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
@@ -30,19 +30,28 @@ const changed = (path) => {
   return null;
 };
 const shot = async (name) => { const f = `${out}/${String(++n).padStart(2, '0')}-${name}.png`; try { await sim('io', phone.udid, 'screenshot', f); } catch (e) { say(`no picture ${name}: ${e.message.slice(0, 200)}`); } };
+/** Over a fine black and white pattern lie panes of glass: how many of them really blur it, read from a picture of the phone's screen. */
+const panes = async () => {
+  const f = `${out}/${String(++n).padStart(2, '0')}-glass.png`, b = `${out}/glass.bmp`; await sim('io', phone.udid, 'screenshot', f); await run('sips', ['-s', 'format', 'bmp', f, '--out', b]); const d = readFileSync(b); rmSync(b);
+  const at = d.readUInt32LE(10), w = d.readInt32LE(18), h = Math.abs(d.readInt32LE(22)), bytes = d.readUInt16LE(28) / 8, line = Math.ceil(w * bytes / 4) * 4, rows = [];
+  for (let y = 0; y < h; y++) { let lo = 255, hi = 0; for (let x = Math.round(w * 0.4); x < w * 0.6; x++) { const v = d[at + y * line + x * bytes + 1]; lo = Math.min(lo, v); hi = Math.max(hi, v); } rows.push(hi - lo); }
+  let found = 0, calm = 0; for (let y = rows.findIndex((v) => v > 200); y >= 0 && y <= rows.findLastIndex((v) => v > 200); y++) { if (rows[y] <= 16) calm++; else { if (calm > 40) found++; calm = 0; } }
+  return found;
+};
 const page = readFileSync(new URL('./harness.html', import.meta.url));
 const answer = (req, res, u) => {
   if (probe && !u.pathname.startsWith('/__test/')) { if (u.pathname.endsWith('/sw.js')) { res.writeHead(404); res.end(); return true; } const c = changed(u.pathname); if (!c) return false; res.writeHead(200, { 'content-type': c[0], 'cache-control': 'no-store' }); res.end(c[1]); return true; }
   if (!u.pathname.startsWith('/__test/')) return false;
   if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(page); return true; }
   let body = ''; req.on('data', (d) => { body += d; }).on('end', async () => {
-    const what = u.pathname.split('/').at(-1), arg = JSON.parse(body); beat = { at: Date.now(), step: beat?.step || '' };
+    const what = u.pathname.split('/').at(-1), arg = JSON.parse(body); let reply = true; beat = { at: Date.now(), step: beat?.step || '' };
     if (what === 'beat') beat.step = arg;
     if (what === 'log') say(arg);
     if (what === 'down') srv.state.down = arg;
     if (what === 'shot') await shot(arg);
+    if (what === 'glass') reply = await panes().catch((e) => e.message.slice(0, 200));
     if (what === 'done') done = arg;
-    beat.at = Date.now(); res.writeHead(200, { 'content-type': 'application/json' }); res.end('true');
+    beat.at = Date.now(); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(reply));
   });
   return true;
 };

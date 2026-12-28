@@ -59,7 +59,7 @@ run('ski pass offices: list, opening hours, the way there, search and the page o
 });
 
 run('Sellaronda: both directions, finish of the day, last pass and 15:30', { at: '2026-12-28T07:30:00Z' }, async (app, p) => {
-  await app.open(); await p.click('#tabSr'); assert.ok(await p.isDisabled('#find')); await p.click('#home'); await p.click('[data-home=Selva]'); await app.pick('#srFrom', 'Selva');
+  await app.open(); await p.click('#tabSr'); await p.click('#find'); await p.click('[data-home=Selva]'); /* the main button asks for what is missing */ await app.pick('#srFrom', 'Selva');
   for (const [dir, n] of [['cw', 16], ['ccw', 18]]) {
     if (dir === 'ccw') await p.click('#tabSr'); await p.click(`#dir [data-value=${dir}]`); await p.fill('#time', '09:00'); await p.click('#find'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet'), /Last pass: Passo/);
     assert.ok(await app.state('(S) => S.route.lifts') >= n - 1); assert.equal(await app.state('(S) => S.route.tour'), dir); await p.click('#btnClose'); await p.click('#dropRoute');
