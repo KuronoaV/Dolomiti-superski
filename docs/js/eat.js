@@ -29,13 +29,21 @@ const about = (e) => (e ? e[getLang()] || (e.c ? cap(e.c.map((c) => words(...CUI
 function townOf(p) { let b = null, m = 1e9; for (const i of S.index) if (i.kind === 'town') { const d = metres(...p, ...i.p); if (d < m) { m = d; b = i; } } return b ? b.name : 'Dolomiti'; }
 export const reviewsUrl = (o) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${o.n}, ${townOf(o.p)}` })}`;
 
+const LIKE = { hut: 'hut', farm: 'hut', snack: 'hut', self: 'hut', apres: 'hut', pizzeria: 'pizzeria', restaurant: 'restaurant', gourmet: 'gourmet' };
+/** For places without a known price: what the published menus of the same kind of place usually ask (middle value of the lowest and highest main course). */
+function typical(type) {
+  const kind = LIKE[type]; if (!kind) return '';
+  const all = S.eat.places.filter((r) => r.pr && LIKE[r.t] === kind); if (all.length < 10) return '';
+  const middle = (i) => Math.round(all.map((r) => r.pr[i]).sort((a, b) => a - b)[Math.floor(all.length / 2)]);
+  return t('priceTypical', { n: all.length, k: t(`many_${kind}`), a: middle(0), b: middle(1) });
+}
 /** What a card for a place to eat shows. */
 export function eatDetails(o) {
   const e = eatOf(o); if (!e) return [];
   const out = [], text = about(e);
   out.push(h('div', { class: 'cells' },
     h('div', { class: 'pad', id: 'eatText' }, text || h('span', { class: 'mute' }, t('noText'))),
-    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', h('span', { class: 'mute' }, e.py ? ` (${e.py})` : ` (${words('date of the menu unknown', 'data del menu sconosciuta')})`)) : h('span', { class: 'mute' }, t('priceUnknown'))),
+    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', h('span', { class: 'mute' }, e.py ? ` (${e.py})` : ` (${words('date of the menu unknown', 'data del menu sconosciuta')})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
     h('div', { class: 'pad', id: 'eatRating' }, e.a ? h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))) : h('span', { class: 'mute' }, t('ratingNone')))));
   if (e.f && e.f.length) out.push(h('div', { class: 'tags' }, e.f.map((f) => h('span', {}, t(`f_${f}`)))));
   if (e.w === 'closed') out.push(box('caution', 'warn', t('winClosed')));

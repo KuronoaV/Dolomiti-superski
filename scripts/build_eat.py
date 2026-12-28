@@ -78,10 +78,33 @@ def type_of(p, t):
 CUISINE = {"pizza", "regional", "italian", "local", "burger", "coffee_shop", "tyrolean", "ice_cream", "kebab", "mountain", "steak_house", "asian", "chinese", "sushi", "japanese", "cake", "sandwich", "barbecue", "grill", "fish", "seafood", "mediterranean", "international", "indian", "austrian", "ladin", "vegetarian", "pasta", "mexican", "american", "breakfast", "wine"}
 
 
+# Say what to expect, not how good it is: quality is only what a guide has published. (words to drop, what is left)
+PRAISE = [(re.compile(a), b) for a, b in [
+    (r"altoatesina curata", "altoatesina"), (r"cucina curata alpina", "cucina alpina"), (r"cucina curata con pesce", "cucina con pesce"), (r"vini di pregio, menù", "vini e menù"),
+    (r"altoatesina di alto livello, con", "altoatesina con"), (r"Stella, curato e accogliente, con", "Stella, con"), (r"^Cucina raffinata in un", "Ristorante in un"), (r" lievitazione, con farine e ingredienti selezionati", " lievitazione"),
+    (r"sudtirolesi curati", "sudtirolesi"), (r"macinazioni e ingredienti scelti", "macinazioni"), (r"cucina curata, bar", "bar"), (r"cantina curata", "cantina di vini"), (r"vini di qualità", "vini"),
+    (r"^Autentica baita", "Baita"), (r"moderno ed elegante", "moderno"), (r"tradizionale, calda ospitalità e panorami", "tradizionale e panorami"), (r"piatti preparati con cura", "altri piatti"),
+    (r"^Malga arredata con cura, con stube e tavole decorate.*", "Malga con stube rivestite in legno e tavole decorate."), (r"semplice e curato", "semplice"), (r"semplice e genuina", "semplice"),
+    (r"sudtirolese curata", "sudtirolese"), (r"cucina curata, legata", "cucina legata"), (r"da ristorante curato", "da ristorante"), (r"genuina e senza fretta", "senza fretta"), (r"luminosa ed elegante", "luminosa"),
+    (r"Ristorante con cucina curata all", "Ristorante all"), (r"cucina curata", "cucina"), (r"piatti ricercati", "piatti più elaborati"), (r"informale e raffinata", "informale e gourmet"),
+    (r"fine wines", "wines"), (r"more refined dishes", "more elaborate dishes"), (r"careful, slow-cooked", "slow-cooked"), (r", a warm and refined room with", ", with"), (r"^Refined cooking in a", "Restaurant in a"),
+    (r"^Refined South", "South"), (r" dough with carefully chosen ingredients", " dough"), (r"millings and carefully chosen ingredients", "millings"), (r"careful cooking, bar", "bar"), (r"quality wines", "wines"),
+    (r"carefully prepared food", "food"), (r"Modern, elegant bistro", "Modern bistro"), (r"cooking, warm hospitality and", "cooking and"), (r"carefully prepared dishes", "other dishes"),
+    (r"^A carefully furnished alpine farm hut with cosy wood-panelled rooms and decorated tables.*", "Alpine farm hut with wood-panelled rooms and decorated tables."), (r"Simple, well-kept restaurant", "Simple restaurant"),
+    (r"simple, wholesome cooking", "simple cooking"), (r"careful cooking and wines", "food and wines"), (r"honest, unhurried", "unhurried"), (r"Bright, elegant", "Bright"), (r"a refined restaurant menu", "a restaurant menu"),
+    (r"^Restaurant with refined cooking inside", "Restaurant inside"), (r"refined (?=South|cooking)", ""), ]]
+
+
+def plain(text):
+    for a, b in PRAISE:
+        text = a.sub(b, text)
+    return text[0].upper() + text[1:]
+
+
 def details(p, t):
     """The published record of one place: short keys, nothing without a source."""
     r = {"t": type_of(p, t)}
-    if t.get("it") and t.get("en"): r["it"], r["en"] = t["it"], t["en"]
+    if t.get("it") and t.get("en"): r["it"], r["en"] = plain(t["it"]), plain(t["en"])
     f = list(dict.fromkeys(t.get("f") or []))
     if p["tags"].get("outdoor_seating") in ("yes", "terrace") and "terrace" not in f: f.append("terrace")
     if p["tags"].get("diet:vegetarian") in ("yes", "only") and "veg" not in f: f.append("veg")
