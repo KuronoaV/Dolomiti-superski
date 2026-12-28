@@ -16,8 +16,8 @@ export const ORDER = {
 export const PASSES = [
   { id: 'gardena', name: 'Passo Gardena', it: 'Passo Gardena', line: [[11.8283, 46.5089], [11.8175, 46.5345], [11.8083, 46.5497], [11.8035, 46.5562], [11.812, 46.575], [11.822, 46.6], [11.835, 46.67]] },
   { id: 'campolongo', name: 'Passo Campolongo', it: 'Passo Campolongo', line: [[11.8283, 46.5089], [11.852, 46.5185], [11.8729, 46.5192], [11.89, 46.5178], [11.905, 46.517], [11.925, 46.5225], [11.955, 46.5245], [11.985, 46.53], [12.1, 46.55]] },
-  { id: 'pordoi', name: 'Passo Pordoi', it: 'Passo Pordoi', line: [[11.8283, 46.5089], [11.817, 46.499], [11.8125, 46.4877], [11.8045, 46.4815], [11.812, 46.4715], [11.83, 46.4675], [11.846, 46.4705], [11.87, 46.4625], [11.8865, 46.4565], [11.86, 46.435], [11.84, 46.34]] },
-  { id: 'sella', name: 'Passo Sella', it: 'Passo Sella', line: [[11.8283, 46.5089], [11.795, 46.5075], [11.7575, 46.5085], [11.741, 46.5145], [11.72, 46.5085], [11.69, 46.4985], [11.655, 46.4965], [11.61, 46.478], [11.5, 46.45]] },
+  { id: 'pordoi', name: 'Passo Pordoi', it: 'Passo Pordoi', line: [[11.8283, 46.5089], [11.817, 46.499], [11.8125, 46.4877], [11.8045, 46.4815], [11.812, 46.4715], [11.83, 46.4675], [11.846, 46.4705], [11.87, 46.4625], [11.8865, 46.4565], [11.86, 46.435]] },
+  { id: 'sella', name: 'Passo Sella', it: 'Passo Sella', line: [[11.8283, 46.5089], [11.795, 46.5075], [11.7575, 46.5085], [11.741, 46.5145], [11.72, 46.5085], [11.69, 46.4985], [11.655, 46.4965], [11.61, 46.478]] },
 ];
 
 /** The twelve ski areas, the four of the Sella ring first. */
@@ -182,18 +182,34 @@ function runEnds(net) {
 
 /** Where a destination can be reached on the network. */
 const VILLAGE = 4000; // metres from a valley station that can still be a walk or a short ski bus ride
+/** The top of a piste, or its tops. */
+export function topsOf(net, p) {
+  const into = new Set(p.edges.map((i) => net.edges[i].b));
+  let tops = p.edges.map((i) => net.edges[i].a).filter((n) => !into.has(n));
+  if (!tops.length) tops = [p.edges.map((i) => net.edges[i].a).sort((a, b) => net.nodes[b].ele - net.nodes[a].ele)[0]];
+  // Keep the real top; side entries far below it are not "the piste".
+  const hi = Math.max(...tops.map((n) => net.nodes[n].ele));
+  return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30);
+}
+/** Where one is on a piste with at least four fifths of its length and height still to come: one that joins just below the top has reached it as well. */
+function entriesOf(net, p) {
+  const first = topsOf(net, p), out = new Map(), memo = new Map();
+  for (const i of p.edges) { const e = net.edges[i]; if (!out.has(e.a)) out.set(e.a, []); out.get(e.a).push(e); }
+  const left = (n, seen) => {
+    if (memo.has(n)) return memo.get(n);
+    if (seen.has(n)) return 0;
+    seen.add(n);
+    let m = 0; for (const e of out.get(n) || []) m = Math.max(m, e.len + left(e.b, seen));
+    seen.delete(n); memo.set(n, m); return m;
+  };
+  const len = (n) => left(n, new Set()), ele = (n) => net.nodes[n].ele, all = [...new Set(p.edges.flatMap((i) => [net.edges[i].a, net.edges[i].b]))];
+  const L = Math.max(...first.map(len)), hi = Math.max(...first.map(ele)), lo = Math.min(...all.map(ele));
+  return [...new Set([...first, ...all.filter((n) => out.has(n) && len(n) >= 0.8 * L && ele(n) >= lo + 0.8 * (hi - lo))])];
+}
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
-  if (place.type === 'piste') {
-    const p = net.pistes[place.id];
-    const into = new Set(p.edges.map((i) => net.edges[i].b));
-    let tops = p.edges.map((i) => net.edges[i].a).filter((n) => !into.has(n));
-    if (!tops.length) tops = [p.edges.map((i) => net.edges[i].a).sort((a, b) => net.nodes[b].ele - net.nodes[a].ele)[0]];
-    // Keep the real top; side entries far below it are not "the piste".
-    const hi = Math.max(...tops.map((n) => net.nodes[n].ele));
-    return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30).map((n) => ({ kind: 'node', n }));
-  }
+  if (place.type === 'piste') return entriesOf(net, net.pistes[place.id]).map((n) => ({ kind: 'node', n }));
   const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
   if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
   // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.
@@ -209,10 +225,13 @@ export function endsFor(net, place, around = false) {
   const at = stations.filter((x) => x.d <= max && flat(x.n));
   // No slope at the village itself: a valley run that ends within the same walk as the lifts is as good a way to arrive.
   const runs = town && near > 700 ? runEnds(net).map((n) => ({ kind: 'node', n, d: metres(lon, lat, net.nodes[n].lon, net.nodes[n].lat) })).filter((x) => x.d <= 1300 && flat(x.n)) : [];
+  // Other valley stations of the same village, a longer walk away (San Martino has three): they count only where no closer one can be reached.
+  const own = ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: near <= 500 })); // spare: there is a closer way to arrive, this one counts only where that cannot be reached
+  const far = town ? stations.filter((x) => x.d > max && x.d <= 1300 && flat(x.n) && !own.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: true })) : [];
   return [
     ...runs,
     ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
-    ...at, ...ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: near <= 500 })), // spare: there is a closer way to arrive, this one counts only where that cannot be reached
+    ...at, ...own, ...far,
   ];
 }
 

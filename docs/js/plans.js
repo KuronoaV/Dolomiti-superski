@@ -4,24 +4,32 @@ import { metres } from './net.js';
 import { planRoute, planSellaronda, wayHome, inSeason } from './plan.js';
 import { RING } from './tour.js';
 import { rome } from './time.js';
-import { Status, doubtful } from './status.js';
+import { Status, doubtful, oldRunReport } from './status.js';
 import { needPosition, settle } from './gps.js';
 import { seated } from './guide.js';
 
-export const status = new Status(() => status.changed());
+export const status = new Status(() => { hoursOfTheDay(); status.changed(); });
 status.changed = () => {};
 
+/** The hours that came with the reports are of today: they replace the stored ones until the app is closed. Nothing is saved. */
+export function hoursOfTheDay() {
+  if (!S.net || !status.current) return;
+  for (const l of S.net.lifts) { const r = status.of(l.official); if (r && r.hours.length) l.hours = r.hours; }
+  S.net.hoursDate = today();
+}
 /** Reported closed, but the report is old: used only where it saves a lot, and always with a note. */
 export const inDoubt = (l, r) => doubtful(r, l.hours[0]?.[0]);
+/** The same for a run: its report is older than the season of its area. */
+export const runInDoubt = (p, r) => oldRunReport(r, S.net.opens[p.area]);
 /** Reported closures count for today only; what the skier marked as closed always counts. */
 export function closedNow(date) {
-  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes), doubt = new Set();
+  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes), doubt = new Set(), doubtPistes = new Set();
   const last = status.last && rome(new Date(status.last.at)).date === date ? status.last.by : null;
   if (date === today() && last) {
     for (const l of S.net.lifts) { const r = last.get(l.official); if (r && !r.open) (inDoubt(l, r) && !S.shut.lifts.has(l.id) ? doubt : lifts).add(l.id); }
-    for (const p of S.net.pistes) { const r = last.get(p.official); if (r && !r.open) pistes.add(p.id); }
+    for (const p of S.net.pistes) { const r = last.get(p.official); if (r && !r.open) (runInDoubt(p, r) && !S.shut.pistes.has(p.id) ? doubtPistes : pistes).add(p.id); }
   }
-  return { closed: lifts, closedPistes: pistes, doubt };
+  return { closed: lifts, closedPistes: pistes, doubt, doubtPistes };
 }
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
 export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);
@@ -50,7 +58,7 @@ let runs = 0;
 export async function plan(kind, { from, to, dir, rest, wanted = () => true } = {}) {
   const mine = ++runs, old = () => mine !== runs || !wanted(), here = from.type !== 'gps' || needPosition(); S.fail = null;
   if (!(await here)) return old() ? { ok: false, reason: 'old' } : (S.fail = { ok: false, reason: 'needGps' });
-  if (navigator.onLine && startTime().date === today()) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 2500))]);
+  if (navigator.onLine) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 2500))]);
   if (from.type === 'gps') await settle();
   if (old()) return { ok: false, reason: 'old' };
   const w = startTime(), me = from.type === 'gps' ? fromHere() : { ride: null, start: from, wait: 0 }, { start, ride } = me, o = options(w.date, w.min + (w.now ? me.wait : 0));

@@ -14,7 +14,7 @@ versions "Add to Home screen"), then the same download.
 
 ## What it does
 
-- 468 lifts, about 1000 km of mapped pistes, huts, restaurants, bars, toilets and medical help. More detail as you zoom in.
+- 468 lifts, more than 1000 km of mapped pistes, huts, restaurants, bars, toilets and medical help. More detail as you zoom in.
 - Flat map, 3D terrain (two fingers up, or the 3D button) and a winter satellite picture.
 - Directions between any two places with a limit on difficulty, step by step, only over connected pistes (downhill) and lifts
   (allowed direction). If there is no way, it says so and why.
@@ -35,8 +35,11 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  784 pistes are matched with 718 official records; where the two disagree the app shows and uses the harder grade.
-- **Lift hours** come from the official records. A lift with unknown hours is used only between 9:00 and 16:00.
+  892 pistes are matched with 812 of the 958 active official records; where the two disagree the app shows and uses the harder grade.
+  The other 146 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
+- **Runs that OpenStreetMap does not have:** 16 official runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano and the
+  aerial photos of the Province of Trento (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. The page of such a run says so.
+- **Lift hours** come from the official records: the ones of the day whenever there is a signal, the stored ones otherwise. For nine lifts without hours there they were read on the operators' pages. A lift with unknown hours is used only between 9:00 and 16:00.
   The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
   or where skiing would miss the last lift or the last pass; the page of the route says which. It is allowed only where the map data says so, with a note to ask the staff.
 - **15:30** is the advice of the [Val di Fassa ski area](https://www.fassa.com/en/ski-lifts-slopes/ski-tours/sellaronda) for crossing the last pass.
@@ -45,6 +48,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Status** is "reported", not "live": the official feed can lag by hours. It is asked for each time and never stored.
   A lift that ran this season, was reported closed and has had no news for 36 hours is shown as "perhaps closed" (after the storm of 25 December one record stayed closed
   while a web search showed the operators' own pages listing the lift as open; those pages refuse automatic requests). Directions use it only where it saves a quarter of an hour, with a note.
+  Runs are the other way round: many were reported closed before the season and never renewed. Run 4 at Arabba is one of them, although the operators
+  (valgardena.it, altabadia.org) showed the Sellaronda open both ways on 28 December. Such a run is used, with a note, only where any other way is up to an hour longer. One reported closed during the season is not used that day.
   The official [live page](https://www.dolomitisuperski.com/en/live-info) blocks automatic requests, so the app links to it.
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
@@ -69,13 +74,15 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 ## Known gaps
 
 - The black link from Monte Pana to the Saslong finish is left out: it is on the operator's map 2025/26 and in OpenStreetMap, but it has no record or status in the official data and was reported not to exist.
-- Official runs that OpenStreetMap does not have, so they are missing here: Stries (44, Cortina), La Ciampinoi (Val Gardena, 515 m),
-  Pre Dai Corf - Gran Risa (17A, Alta Badia), Crazy Horse (18, Plose) and the small slopes of Deutschnofen, Terenten and Antermoia.
-- Hours are unknown for 82 of 468 lifts. Most are practice lifts; the larger ones are mainly in Cortina (Cortina Skyline, Col de Varda, San Marco,
-  Rio Gere - Son Forca, Fedare - Nuvolao), and Cherz I, Piz Seteur 2, Pradel - Rodella and Vigo - Catinaccio. The app says so at the step.
+- Official runs that no open source shows clearly enough to draw them: Variante Tschein (30B, Carezza), Crosspiste Sonnleiten (38b, Sesto), Larici (37, San Martino),
+  Raccordo Monzoni (62, San Pellegrino), Steinermandl II (15, Gitschberg), Daniela (Val Gardena), Sponata - Gardenaccia variante (Alta Badia), Campo scuola Col da Fae (Campitello)
+  and the red link at Passo Gardena past the valley station of lift 42. Links that the operators' maps show at Falzarego (top of lift 2 to run 4) are missing as well: the way given uses the drag lift 3.
+- The run from Croda Rossa on to Padola is left out: the operator says that this link is not open yet and a bus replaces it.
+- Hours are unknown for 69 of 468 lifts. Most are practice lifts; the larger ones are Piz Seteur 2, Fedare - Nuvolao, Croda Negra, Rio Canedo, Castellazzo, Antermoia, Panorama (501),
+  Ra Valles - Cima Tofana, Guggenberg, San Marco, Col de Varda, Berglift and La Loita. The app says so at the step.
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
 - About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
-- The official My Dolomiti app could not be run for a comparison. Runs, lifts, grades and hours were checked against the operator's open data instead.
+- The official My Dolomiti app could not be run for a comparison: it exists only for phones, and its website refuses automatic requests. What was compared instead is listed below.
 - Opening hours were published for 45 of the 103 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
 - Opening dates are known only for 62 huts of the Val di Fassa.
@@ -84,6 +91,10 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 
 - **Routes:** several hundred journeys in and between all areas, at every difficulty, each step checked to start where the last one ends, to go
   downhill on pistes and in the allowed direction on lifts, inside the opening hours.
+- **Second planner:** a second route planner, written separately on the raw map data, was run against this one: 13,398 pairs of places in all twelve areas with two limits of difficulty. It found
+  twelve mistakes (28 December), all corrected and now tests. What is left are different preferences (this app avoids riding a lift down) and practice slopes on their own. Both use the same map data: a mistake in that would not show.
+- **Published tours:** 19 tours and pieces of advice of the operators (Sellaronda, Olympia, Great War, Santa Croce, Marmolada, Fassa, Latemar and others) were compared with the directions, also with the reported closures of the day.
+- **Lifts of South Tyrol:** positions compared with the lift register of the Province of Bolzano; two lifts rebuilt in 2025 (Kameriot, Dolomiti) were moved to their new stations.
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
   Without any fault (a wrong or late instruction, an unnecessary new route): 94 % with a GPS error of up to 12 m, 73 % with 18 to 25 m. Several of the rest are the last 100 m on foot in Cortina, where the arrival is shown too early.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
@@ -99,6 +110,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | What | Source | Licence |
 | --- | --- | --- |
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
+| 16 runs, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015) | CC0, CC BY 4.0 |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
@@ -115,7 +127,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 fetch_osm.py, fetch_official.py, fetch_terrain.py       download
 build_graph.py       ski.json      pistes, lifts, connections, hours
 build_basemap.py, build_terrain.py, build_satellite.py  map tiles
-build_pois.py        pois.json     places
+build_pois.py        pois.json     places (refresh_distances.py after a change of the network)
 build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json

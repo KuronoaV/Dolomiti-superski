@@ -33,7 +33,7 @@ export function buildNet(raw) {
   const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
   const pistes = raw.pistes.map((p, id) => ({
     id, name: twoNames(p.n, p.nm?.it), ref: p.ref, d: Math.max(p.d, p.do || 0), dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
-    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, otherRef: p.r2 || '', edges: [],
+    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, otherRef: p.r2 || '', traced: !!p.x, edges: [],
   }));
   const edges = raw.edges.map(([g, a, b, len, up, down, fl, shape], id) => {
     const p = pistes[g];
@@ -57,5 +57,7 @@ export function buildNet(raw) {
     area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, hours: l.h || [], line: decode(l.g),
   }));
   const links = raw.links.map(([a, b, len, why, limit]) => ({ a, b, len, why, limit }));
-  return { osm: raw.osm, hoursDate: raw.hours, nodes, pistes, edges, lifts, links, areas: raw.areas.map((a) => ({ d: a.d, name: a.n, freeride: !!a.f, ring: decode(a.g) })), regions: Object.entries(raw.regions).map(([id, r]) => ({ id, at: [r.c[0] / 1e5, r.c[1] / 1e5], polygons: r.g.map((p) => p.map(decode)) })), sella: raw.sella };
+  const opens = {}; // first day of the season of every area
+  for (const l of lifts) for (const [a] of l.hours) if (!opens[l.area] || a < opens[l.area]) opens[l.area] = a;
+  return { opens, osm: raw.osm, hoursDate: raw.hours, nodes, pistes, edges, lifts, links, areas: raw.areas.map((a) => ({ d: a.d, name: a.n, freeride: !!a.f, ring: decode(a.g) })), regions: Object.entries(raw.regions).map(([id, r]) => ({ id, at: [r.c[0] / 1e5, r.c[1] / 1e5], polygons: r.g.map((p) => p.map(decode)) })), sella: raw.sella };
 }

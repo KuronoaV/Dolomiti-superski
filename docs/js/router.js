@@ -60,7 +60,7 @@ export function boardTime(lift, date, t) {
 }
 
 /** People come to ski: a lift that takes them down counts as this many extra minutes, so that every way down on skis is preferred. */
-const RIDE_DOWN = 600, SKI_DROP = 40;
+const RIDE_DOWN = 600, SKI_DROP = 40, OLD_CLOSURE = 60;
 const drop = (net, u, v) => net.nodes[u].ele - net.nodes[v].ele;
 /** A leg on a lift that takes people down a slope, not across a valley. */
 export const ridesDown = (net, leg) => leg.k === 'lift' && !leg.l.across && drop(net, leg.u, leg.v) > SKI_DROP;
@@ -156,10 +156,11 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  * opts: max (1 blue, 2 red, 3 black), depart (minutes after midnight), date, useHours, closed (Set of lift ids),
  *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids),
  *       doubt (Set of lift ids that may be closed: only where they save a quarter of an hour),
+ *       doubtPistes (Set of piste ids with an old report "closed": only where any other way takes up to an hour longer),
  *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
 export function findRoute(net, adj, starts, ends, opts = {}) {
-  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, down = false } = opts;
+  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, doubtPistes = null, down = false } = opts;
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste));
@@ -200,6 +201,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
         dt = pisteMinutes(x.e, x.e.len * f, x.rev) + walk(x.before || 0) + walk(x.after || 0);
         if (prefer && !prefer.has(x.e.id)) pen = dt * 2.5 + 0.4;
         if (x.e.unknown && !x.e.connection) pen += 0.5;
+        if (doubtPistes && doubtPistes.has(x.e.piste)) pen += OLD_CLOSURE * x.e.len * f / Math.max(net.pistes[x.e.piste].len, 1);
       } else if (x.k === 'l') {
         const l = x.l;
         if ((closed && closed.has(l.id)) || (pass && !pass.has(l.id)) || (avoidLifts && avoidLifts.has(l.id))) { blocked.add(l.id); continue; }

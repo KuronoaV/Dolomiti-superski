@@ -117,3 +117,15 @@ test('the first page asks for every part of the app at once, not one level after
   walk('app.js');
   assert.deepEqual([...read('index.html').matchAll(/rel="modulepreload" href="js\/([a-z0-9]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
 });
+
+test('runs drawn from the official register and aerial photos: marked, joined to the network, never uphill', () => {
+  const own = net.pistes.filter((p) => p.traced); assert.ok(own.length >= 15, `${own.length}`);
+  for (const p of own) {
+    assert.ok(p.official, `${p.name}: with a record of the operator`); assert.ok(p.d >= 1 && p.name);
+    const e = p.edges.map((i) => net.edges[i]), nodes = new Set(e.flatMap((x) => [x.a, x.b])); assert.ok(e.reduce((s, x) => s + x.up, 0) <= 15, `${p.name} climbs`);
+    const joined = net.links.some((l) => nodes.has(l.a) !== nodes.has(l.b)) || net.edges.some((x) => x.piste !== p.id && (nodes.has(x.a) || nodes.has(x.b))); assert.ok(joined, `${p.name} is on its own`);
+  }
+});
+test('passes are crossed only at the pass: not in the ski areas beyond the last ridge', () => {
+  for (const p of PASSES) for (const [lon, lat] of p.line) assert.ok(lat > 46.43 && lon > 11.6, p.id);
+});

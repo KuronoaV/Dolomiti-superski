@@ -67,7 +67,7 @@ const ROUTES = [
   // Cortina, and over Lagazuoi to Alta Badia
   ['Cortina → Rifugio Faloria', T('Cortina'), H('Faloria'), 3], ['Cortina → 5 Torri', T('Cortina'), lift('5 Torri'), 2], ['5 Torri → Rifugio Lagazuoi', lift('5 Torri'), H('Lagazuoi'), 2], ['Passo Falzarego → Armentarola', find('hamlet', 'Passo Falzarego'), find('hamlet', 'Armentarola'), 2], ['Cortina → Corvara', T('Cortina'), T('Corvara'), 2],
   // 3 Zinnen Dolomites
-  ['Versciaco → Sesto', T('Versciaco di Sotto'), T('Sesto'), 3], ['Sesto → Versciaco', T('Sesto'), T('Versciaco di Sotto'), 3], ['Moso → Padola', T('Moso'), T('Padola'), 2],
+  ['Versciaco → Sesto', T('Versciaco di Sotto'), T('Sesto'), 3], ['Sesto → Versciaco', T('Sesto'), T('Versciaco di Sotto'), 3],
   // Civetta
   ['Alleghe → Pecol', T('Alleghe'), T('Pecol'), 2], ['Pecol → Alleghe', T('Pecol'), T('Alleghe'), 3], ['Pescul → Palafavera', T('Pescul'), T('Palafavera'), 2], ['Alleghe → Pescul', T('Alleghe'), T('Pescul'), 2],
   // Alpe Lusia and San Pellegrino
@@ -252,4 +252,31 @@ test('the way down is on skis, a lift goes down only where no piste does', () =>
 test('the lifts with the name of a village belong to it', () => {
   for (const [n, lift] of [['Alba', 'Alba – Ciampac'], ['Pozza', 'Pozza - Buffaure'], ['Cortina', 'Cortina - Colfiere']]) { const l = net.lifts.find((x) => x.name === lift); assert.ok(l, lift); assert.ok(endsFor(net, findHomes(index).find((h) => h.n === n).i).some((e) => e.n === l.a), `${n}: ${lift}`); }
 });
+test('the ski link to Padola is not open yet: no direction leads over it', () => { assert.equal(planRoute(net, adj, T('Moso'), T('Padola'), { max: 3, date: DAY, min: 540 }).reason, 'none'); });
 test('no direction leads over a run that is reported not to exist', () => { assert.ok(!net.pistes.some((p) => /Monte Pana-Saslong/.test(p.name))); });
+
+// Mistakes found on 2026-12-28 by comparing 13,000 pairs with a second planner, written separately on the raw map data. Minutes: what the right way needs at most.
+const at = (type, name, lat, lon) => index.filter((i) => i.type === type && i.name.includes(name)).sort((a, b) => metres(...a.p, lon, lat) - metres(...b.p, lon, lat))[0];
+const FOUND = [
+  ['a red connector does not take the black of the run beside it', T('Compatsch'), at('lift', 'Mont Sëuc', 46.5724, 11.6702), 2, 130],
+  ['a run counts as reached where one joins it just below the top', at('lift', 'Corno Bianco', 46.34853, 11.4531), at('piste', 'Corno Bianco', 46.35247, 11.44794), 3, 15],
+  ['the same for a long run', T('Arabba'), at('piste', 'La Vizza', 46.5165, 11.885), 3, 48],
+  ['Buffaure, start of 4', T('Canazei'), at('piste', 'Baby Buffaure', 46.429, 11.72254), 2, 115],
+  ['Catores, valley station', T('Selva'), at('lift', 'Catores', 46.59384, 11.72777), 2, 90], ['Catores, on to Fermeda', at('lift', 'Catores', 46.59384, 11.72777), at('lift', 'Fermeda', 46.58664, 11.74007), 2, 40],
+  ['Pista del Lupo', T('Selva'), at('piste', 'Pista del Lupo', 46.55615, 11.77369), 2, 30], ['Col Raiser - Plan de Tieja', T('Santa Cristina'), at('piste', 'Plan de Tieja', 46.5655, 11.7362), 2, 48],
+  ['Bruggerleite', T('Moso'), at('piste', 'Bruggerleite', 46.69146, 12.37053), 3, 15], ['Baby chairlift in Alleghe', T('Alleghe'), at('lift', 'Baby', 46.41258, 12.04453), 3, 30],
+  ['a run that is also a toboggan track', at('lift', 'Heinrich', 46.68526, 12.36691), at('lift', 'Rotwand', 46.68135, 12.36489), 3, 20],
+  ['the red run 11 beside the black 11a', T('Versciaco di Sotto'), at('lift', 'Helmjet', 46.697, 12.357), 2, 60], ['Crep de Mont to Pralongià', at('lift', 'Crep de Mont', 46.53604, 11.88715), at('lift', 'Pralongi', 46.5395, 11.9012), 3, 25],
+  ['San Martino from the side of Ces', at('piste', 'Rekord-Coston', 46.2655, 11.7704), T('San Martino di Castrozza'), 3, 40],
+];
+for (const [name, from, to, max, most] of FOUND) test(`second planner: ${name}`, () => { const r = planRoute(net, adj, from, to, { max, date: DAY, min: 600 }); connected(r, max, name); arrives(r, to, name); assert.ok(r.arrive - r.depart <= most, `${Math.round(r.arrive - r.depart)} minutes`); });
+
+test('an old closure of a run is a last resort, not a wall', () => {
+  const run = net.pistes.filter((p) => p.official === '6_1762759405').map((p) => p.id), o = { max: 2, date: DAY, min: 540 }; assert.ok(run.length); // 4 Pordoi at Arabba
+  const on = (r) => r.legs.some((l) => l.k === 'piste' && run.includes(l.piste));
+  for (const dir of ['cw', 'ccw']) { const r = planSellaronda(net, adj, dir, T('Selva'), T('Selva'), { ...o, doubtPistes: new Set(run) }); connected(r, 2, dir); assert.ok(on(r), dir); }
+  assert.equal(planSellaronda(net, adj, 'ccw', T('Selva'), T('Selva'), { ...o, closedPistes: new Set(run) }).ok, false); // closed for certain: not used
+});
+test('too late in the day is not "not in service on this date"', () => {
+  const r = planRoute(net, adj, T('Selva'), T('Arabba'), { max: 2, date: DAY, min: 16 * 60 }); assert.equal(r.reason, 'hours');
+});

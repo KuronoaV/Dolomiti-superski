@@ -41,14 +41,36 @@ for e in raw["elements"]:
 REMOVED = {1597387738, 172645946, 1061407840,
            49246982, 325826330, 325826331, 49248801, 474485949, 921667478, 921667479,  # Palma (Zoldo): lift and runs are not on the operator's list (skicivetta.com, read 2026-12-28)
            1239280934,  # "Verbindung Monte Pana-Saslong": black on the operator's map 2025/26, but without a record or a status, and reported not to exist: left out until it is confirmed
+           1463179197,  # "II - Popera" on to Padola: the operator says that this ski link is not open yet and a bus replaces it (dreizinnen.com, read 2026-12-27)
            48468607}  # Plose "Trainingspiste - CAI": neither on the operator's map for 2026/27 nor in its list of slopes
 # corrections from the operators' maps (altabadia.org November 2026, carezza.it 2025/26)
 TAGS = {919755858: {"piste:difficulty": "intermediate"}, 919755859: {"piste:difficulty": "intermediate"},  # run 5 is red from Piz Arlara down to 4½
         48800393: {"ref": "9A"}, 923054907: {"ref": "9A"}, 1249133105: {"ref": "9A"},  # Pralongià - Saraghes - Armentarola, not 9B
         211193217: {"name": "Verbindung Masarè Hütte"},  # 44A is the red run below it
+        1365100229: {"oneway": "no"},  # flat link between Crep de Mont and Pralongià, 113 m
+        539304866: {"name": "11 - Kristlerhang"}, 777529479: {"name": "11 - Kristlerhang"},  # the red run 11, not the black 11a beside it
+        767865776: {"name": "Stries", "ref": "44"}, 99343073: {"name": "Stries", "ref": "44"},  # 96 Taiarezze is a run of Auronzo (map of Cortina)
+        1151320643: {"name": "Ra Stradèla", "ref": "52"}, 32212854: {"name": "Raccordo Nuvolau", "ref": "91"},  # map of Cortina
         394926966: {"ref": "405"}, 1011504751: {"ref": "31bis"}}  # Nani Land; "31bsi"
 for i, tags in TAGS.items():
     if i in WAY: WAY[i]["tags"].update(tags)
+# Official runs that OpenStreetMap does not have, traced by us from the open run register of the Province of Bolzano or from official aerial photos.
+# Each was checked against the operator's record (length, heights, colour) and the printed map; see the note of each entry.
+TRACED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra_runs.json")))
+for k, r in enumerate(TRACED):
+    nid0 = 90_000_000_000_000 + k * 10_000
+    for j, p in enumerate(r["path"]):
+        NODE[nid0 + j] = tuple(p)
+    r["way"] = 9_000_000_000_000 + k
+    WAY[r["way"]] = dict(type="way", id=r["way"], nodes=[nid0 + j for j in range(len(r["path"]))],
+                         tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], "name": r["name"], **({"piste:ref": r["ref"]} if r["ref"] else {})})
+TRACED_WAYS = {r["way"]: r for r in TRACED}
+# Lifts rebuilt in 2025: stations as in the lift register of the Province of Bolzano (the other 214 lifts of the register agree with the map, compared on 2026-12-28)
+STATIONS = {(231657362, -1): (12.170044, 46.700802),  # Kameriot, 749 m
+            (1580244395, 0): (11.981056, 46.747637)}  # Dolomiti (305), 1343 m
+for k, ((w, end), p) in enumerate(STATIONS.items()):
+    NODE[91_000_000_000_000 + k] = p
+    if w in WAY: WAY[w]["nodes"][end] = 91_000_000_000_000 + k
 WAY = {i: w for i, w in WAY.items() if i not in REMOVED and len(w["nodes"]) > 1 and all(inside(NODE[n]) for n in w["nodes"])}
 ELE = {}
 
@@ -114,6 +136,9 @@ for i in dss:
     v, m = station(i, "valleystationpoint"), station(i, "mountainstationpoint")
     sched = []
     for o in i.get("OperationSchedule") or []:
+        early = str(int(o["Start"][:4]) - 1) + o["Start"][4:]
+        if o["Start"] > o["Stop"] and early < o["Stop"] and early[5:7] in ("11", "12"):  # "4 December 2027 to 29 March 2027": the year of the start is one too high
+            report["start of the season one year too late, corrected"].append((i["Shortname"], o["Start"][:10], o["Stop"][:10])); o = {**o, "Start": early}
         for h in o.get("OperationScheduleTime") or []:
             # some records carry last season's dates or empty hours: those count as "hours unknown"
             if o["Start"] < o["Stop"] and o["Stop"][:10] >= SEASON[0] and o["Start"][:10] <= SEASON[1] and h["Start"] < h["End"]:
@@ -299,6 +324,28 @@ for i, o in enumerate(off):
     if i not in usedo:
         report["official lift not found in OSM"].append((o["region"], o["num"], o["name"], o["v"] and [round(c, 4) for c in o["v"]], o["m"] and [round(c, 4) for c in o["m"]], o["active"]))
 
+# Hours that the open data lacks, from the operators' own pages for winter 2026/27, each read on 2026-12-28. Where a page gives no first or last day, those of the
+# neighbouring lift of the same operator are used. A record with hours always comes first. Left unknown: lifts whose pages give no hours or no dates for this winter.
+HOURS = {
+    "5_466": [("2026-12-04", "2027-01-30", "08:45", "16:30"), ("2027-01-31", "2027-04-04", "08:45", "17:00")],  # Pradel - Rodella, valdifassalift.it
+    "1_793997110": [("2026-12-18", "2027-04-04", "08:30", "16:30")],  # Cortina Skyline, both parts, cortinadelicious.it and serviziampezzo.it
+    "1_224": [("2026-12-04", "2027-04-05", "08:00", "16:30")],  # Tofana Express, impianticortina.it
+    "1_247": [("2026-12-22", "2027-04-04", "08:30", "15:50")],  # Rio Gere - Son Forca, last ride, faloriacristallo.it; last day as Padeon above it
+    "1_218": [("2026-12-05", "2027-04-04", "09:00", "16:30")],  # Averau (Potor - Nuvolao), 5torri.it; days as 5 Torri
+    "11_663": [("2026-12-04", "2027-04-04", "08:30", "16:00")],  # Campigol, fassa.com
+    "6_517": [("2026-12-04", "2027-04-04", "08:45", "16:10")],  # Cherz (31), valgardena.it; the lift beside it has the same hours
+    "2_286": [("2026-12-19", "2027-03-07", "09:00", "16:20")],  # Riepen, kronplatzevents.com
+    "2_1458323": [("2026-12-05", "2027-03-14", "09:30", "16:00")],  # Pichl Gsies, kronplatzevents.com and kronplatz.com
+}
+byhand = set()
+for l in LIFTS:
+    o = l.get("off")
+    if o and o["id"] in HOURS and (not o["sched"] or o["id"] in byhand):
+        o["sched"] = HOURS[o["id"]]; byhand.add(o["id"])
+for i in HOURS.keys() - byhand:
+    report["hours by hand no longer needed"].append(i)
+report["hours from the operators' pages"] = sorted(byhand)
+
 # ---------------------------------------------------------------- pistes
 relroute = {1819421: "cw", 1819422: "ccw", 15536053: "cwalt"}
 inroute = {m["ref"] for r in relroute for m in REL[r]["members"] if m["type"] == "way"}
@@ -308,6 +355,8 @@ for w in WAY.values():
     if "aerialway" in t:  # never ski along a lift line, whatever else is tagged
         continue
     pt = t.get("piste:type")
+    if pt and "downhill" in pt.split(";"):  # "downhill;sled": a run that is also a toboggan track
+        pt = "downhill"
     if w["id"] in reltags and pt in (None, "downhill"):
         for k, v in reltags[w["id"]].items():
             t.setdefault(k, v)
@@ -428,6 +477,19 @@ MANUAL = [
     ((11.97700, 46.78810), (11.97811, 46.79024), 2, False),
     # Jochtal (1375 m) and Schilling (1372 m) start next to each other (records lift 10_736, 10_741)
     ((11.62105, 46.85056), (11.62240, 46.85058), 0, True),
+    # Stations beside a run that starts or ends a few steps away: found by comparing with a second, independent planner on 2026-12-28, each checked on the map
+    ((11.72277, 46.42892), (11.72271, 46.42907), 0, False), ((11.72277, 46.42892), (11.72254, 46.42900), 0, False),  # Buffaure: end of 2A, start of 4
+    ((11.72788, 46.59356), (11.72777, 46.59384), 0, False), ((11.72529, 46.59928), (11.72505, 46.59885), 0, False),  # Catores: Curona to the lift, lift to Monte Fermeda
+    ((11.77424, 46.55650), (11.77369, 46.55615), 0, False), ((11.77425, 46.55655), (11.77369, 46.55615), 0, False),  # Risaccia I and II: Pista del Lupo
+    ((11.73679, 46.56558), (11.73620, 46.56550), 0, True),  # Gardena Ronda Express: Col Raiser - Plan de Tieja
+    ((12.37053, 46.69146), (12.37051, 46.69159), 0, False),  # Moso: the flat first metres of Bruggerleite
+    ((12.04438, 46.41223), (12.04453, 46.41258), 0, False),  # Alleghe: Baby chairlift
+    ((11.88715, 46.53604), (11.88748, 46.53589), 0, False),  # Crep de Mont: to the flat way to Pralongià
+    ((11.82188, 46.27188), (11.82151, 46.27167), 0, False),  # Rosetta: Col Verde
+    ((11.90531, 46.58436), (11.90530, 46.58413), 0, False),  # Col d'Altin
+    ((12.22329, 46.46473), (12.22404, 46.46547), 0, False), ((12.22291, 46.46449), (12.22329, 46.46473), 0, False),  # San Vito: end of Bianca and Tambres to San Marco
+    ((11.65967, 46.81428), (11.65921, 46.81407), 0, False), ((11.66044, 46.81445), (11.65967, 46.81428), 0, False),  # Brunner Huber to Pobist
+    ((11.58933, 46.44467), (11.58942, 46.44538), 0, False),  # Frommeralm: Nani Lift to the cable car to Tires
 ]
 MANUAL_LIMIT = {}
 known = pistenodes | set(lift_nodes)
@@ -766,6 +828,7 @@ for g in groups:
     number_apart(g)
 # pairs checked one by one against number, name, length, height and position of both records (official id -> OpenStreetMap ways)
 HAND = {w: o for o, ws in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "slope_links.json"))).items() for w in ws}
+HAND.update({r["way"]: r["off"] for r in TRACED if r["off"]})
 for gi, g in enumerate(groups):
     if g["free"] or g["foot"] or not gline[gi]:
         continue
@@ -901,6 +964,7 @@ for g in groups:
     if "off" in g: x["off"] = g["off"]
     if "do" in g: x["do"] = g["do"]
     if "refosm" in g: x["r2"] = g["refosm"]
+    if any(w in TRACED_WAYS for w in g["ways"]): x["x"] = 1
     groups_out.append(x)
 areas_out = [dict(d=a["d"], n=a["name"], f=1 if a["free"] else 0, g=shape(a["nodes"])) for a in AREAS]
 # one soft outline and one label point per ski area, for the far view

@@ -8,7 +8,7 @@ import { Tracker } from '../docs/js/guide.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { missedLift, passCheck } from '../docs/js/tour.js';
-import { parse, url, doubtful } from '../docs/js/status.js';
+import { parse, url, doubtful, oldRunReport, hoursOf } from '../docs/js/status.js';
 import { boardTime } from '../docs/js/router.js';
 
 test('English and Italian have the same texts and placeholders', () => {
@@ -65,9 +65,20 @@ test('GPS progress: follows, tolerates noise and gaps, notices leaving the route
 test('reported status: old or withdrawn records are not used', () => {
   const now = Date.parse('2026-12-28T10:00:00Z'), rec = (Id, IsOpen, LastChange, Active = true) => ({ Id: `urn:odhactivitypoi:dss:lift:${Id}`, IsOpen, LastChange, Active });
   const a = parse([rec('4_1', true, '2026-12-28T08:00:00Z'), rec('4_2', false, '2026-12-27T08:00:00Z'), rec('4_3', false, '2026-11-18T08:00:00Z', false)], now);
+  assert.equal(parse([rec('4_1', true, '2026-12-28T08:00:00Z'), { Id: 'urn:odhactivitypoi:dss:snowpark:4_1', IsOpen: false, LastChange: '2026-12-28T09:00:00Z', Active: true }], now).by.get('4_1').open, true); // snow parks reuse the numbers of lifts
   assert.equal(a.stale, false); assert.equal(a.by.get('4_1').open, true); assert.equal(a.by.get('4_2').open, false); assert.equal(a.by.has('4_3'), false);
   assert.equal(parse([rec('4_1', true, '2026-12-20T08:00:00Z')], now).stale, true); assert.equal(parse([], now).stale, true);
   const u = new URL(url('lifts')); assert.equal(u.host, 'tourism.opendatahub.com'); assert.ok(!/lat|lon|key|token/i.test(u.search));
+});
+
+test('the hours of the day come with the reports; last season and empty hours are not used', () => {
+  const now = Date.parse('2026-12-28T10:00:00Z'), s = (Start, Stop, ...h) => ({ Start: `${Start}T00:00:00`, Stop: `${Stop}T00:00:00`, OperationScheduleTime: h.map(([a, b]) => ({ Start: `${a}:00`, End: `${b}:00` })) }), of = (...x) => hoursOf({ OperationSchedule: x }, now);
+  assert.deepEqual(of(s('2026-12-04', '2027-04-04', ['08:30', '16:30'])), [['2026-12-04', '2027-04-04', '08:30', '16:30']]);
+  assert.deepEqual(of(s('2025-12-04', '2026-04-07', ['08:45', '16:30']), s('2026-06-27', '2026-09-20', ['09:00', '17:00'])), []); // last winter, last summer
+  assert.deepEqual(of(s('2026-12-19', '2027-03-07', ['00:00', '00:00']), s('2026-12-05', '2027-03-14')), []);
+  assert.deepEqual(of(s('2027-12-04', '2027-03-29', ['08:30', '16:00'])), [['2026-12-04', '2027-03-29', '08:30', '16:00']]); // the year of the start is one too high
+  assert.deepEqual(hoursOf({}, now), []);
+  assert.match(url('lifts'), /OperationSchedule/); assert.doesNotMatch(url('slopes'), /OperationSchedule/);
 });
 
 test('a closure that nobody has renewed for days is a doubt, a lift that never opened stays closed', () => {
@@ -79,6 +90,13 @@ test('a closure that nobody has renewed for days is a doubt, a lift that never o
   // Directions use such a lift only where it saves a quarter of an hour.
   const from = find('town', 'Selva'), to = find('town', 'Corvara'), o = { max: 3, date: DAY, min: 600 }, a = planRoute(net, adj, from, to, o), used = new Set(a.legs.filter((l) => l.k === 'lift').map((l) => l.l.id)), b = planRoute(net, adj, from, to, { ...o, doubt: used }), c = planRoute(net, adj, from, to, { ...o, closed: used });
   assert.ok(b.ok && (!c.ok || b.arrive <= c.arrive + 1e-6));
+});
+test('a run reported closed before the season began is a doubt, one closed while it runs is closed', () => {
+  const now = Date.parse('2026-12-28T09:00:00Z'), r = (open, changed) => ({ open, changed: Date.parse(changed) }), start = '2026-12-04';
+  assert.equal(oldRunReport(r(false, '2026-11-24T16:23:00Z'), start, now), true); // run 4 at Arabba: the Sellaronda was open both ways
+  assert.equal(oldRunReport(r(false, '2026-12-22T12:20:00Z'), start, now), false); // closed in the middle of the season
+  assert.equal(oldRunReport(r(false, '2026-12-27T20:00:00Z'), '2026-12-27', now), false); // yesterday evening
+  assert.equal(oldRunReport(r(true, '2026-11-24T16:23:00Z'), start, now), false); assert.equal(oldRunReport(r(false, '2026-11-24T16:23:00Z'), undefined, now), false); assert.equal(oldRunReport(null, start, now), false);
 });
 
 test('every script can be read by a browser, and every text it asks for exists', async () => {

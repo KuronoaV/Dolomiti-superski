@@ -10,7 +10,7 @@ import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
-import { status, plan, closedNow, inDoubt, ringHome, checkHome } from './plans.js';
+import { status, plan, closedNow, inDoubt, runInDoubt, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks } from './eat.js';
@@ -92,7 +92,9 @@ PAGES.place = ({ i, back }) => {
     if (p.dOfficial && p.dOsm && p.dOfficial !== p.dOsm) body.push(box('caution', 'warn', t('diffConflict', { a: t(`d${p.dOsm}`), b: t(`d${p.dOfficial}`), c: t(`d${p.d}`) })));
     if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
     if (p.otherRef) body.push(quiet(t('otherRef', { n: p.otherRef })));
-    body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(r.changed) }))}. ${t('statusFrom')}`)) : box('', 'info', t('repUnknown'), t('openInfo')),
+    if (p.traced) body.push(quiet(t('traced')));
+    const old = r && runInDoubt(p, r);
+    body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : `${cap(t('changed', { t: niceStamp(r.changed) }))}. ${t('statusFrom')}`), { id: 'pisteStatus' }) : box('', 'info', t('repUnknown'), t('openInfo')),
       facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
   } else {
     const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
@@ -164,7 +166,7 @@ function passBox(p, label = 'lastPass') {
 const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
 PAGES.route = () => {
   const r = S.route; if (!r) return { title: '', body: [] };
-  const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, doubts = [...new Set(r.steps.filter((s) => s.k === 'lift' && c.doubt.has(s.lift)).map((s) => s.lift))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
+  const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, doubts = [...new Set(r.legs.filter((l) => (l.k === 'lift' && c.doubt.has(l.l.id)) || (l.k === 'piste' && c.doubtPistes.has(l.piste))).map((l) => (l.k === 'lift' ? liftName(l.l) : pisteName(pisteOf(l.piste)))))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
   const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
   return {
     title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, back: () => open(r.tour ? 'sellaronda' : 'directions'), body: [
@@ -172,7 +174,7 @@ PAGES.route = () => {
       S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
-      doubts.length ? box('caution', 'warn', '', t('doubtRoute', { n: doubts.map((i) => liftName(liftOf(i))).join(', ') }), { id: 'doubt' }) : null,
+      doubts.length ? box('caution', 'warn', '', t('doubtRoute', { n: doubts.join(', ') }), { id: 'doubt' }) : null,
       r.byLift && box(r.byLift.why === 'time' ? 'caution' : '', LIFT_ICON[downLifts(r)[0].type] || 'chair', '', t({ time: 'downTime', harder: 'downHarder', none: 'downNone' }[r.byLift.why], { n: downLifts(r).map(liftName).join(', '), c: r.byLift.needs && t(`d${r.byLift.needs}`) }), { id: 'byLift' }),
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
       r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
