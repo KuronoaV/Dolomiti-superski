@@ -7,7 +7,7 @@ import { planTour, tourLifts, findHomes, DEADLINE, CAUTION } from './tour.js';
 import { loadJson, photoIndex } from './store.js';
 import { t, setLang, getLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
-import { open, close, redraw, toast, setDock, events, isOpen } from './sheet.js';
+import { open, close, redraw, toast, setDock, room, events, isOpen } from './sheet.js';
 import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute } from './pages.js';
@@ -23,7 +23,7 @@ const ui = $('ui');
 ui.append(h('div', { id: 'top' }, h('div', { id: 'bar' }), h('div', { id: 'notes', style: 'display:grid;gap:8px' })), h('div', { id: 'left' }), h('div', { id: 'side' }), h('div', { id: 'dock' }));
 
 function side() {
-  const three = !!S.map?.is3d, key = [three, S.photo, S.follow, S.gps, S.mapState, getLang(), !!S.nav, S.compassOn].join();
+  const three = !!S.map?.is3d, key = [three, S.photo, S.follow, S.gps, S.mapState, getLang(), !!S.nav].join();
   fill($('side'), key, () => [
     h('div', { class: 'glass stack' },
       h('button', { id: 'btnPhoto', class: S.photo ? 'on' : '', 'aria-label': t(S.photo ? 'toMap' : 'toPhoto'), 'aria-pressed': String(S.photo), onclick: togglePhoto }, svg('photo', 30)),
@@ -82,7 +82,7 @@ function tapLocate() {
   if (S.nav) { centre(); return; }
   stopGps(); toast(t('gpsOff'), 2500);
 }
-function centre() { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500); else S.map.fly([S.pos.lon, S.pos.lat], 14.6, 0); }
+function centre() { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500); else S.map.fly([S.pos.lon, S.pos.lat], 14.6, room()); }
 function resumeRoute() {
   const r = S.resume; S.resume = null; startGps();
   if (r.tour) { S.dir = r.tour; S.srFrom = { type: 'gps' }; open('sellaronda'); } else { S.to = item(r.type, r.id); S.from = { type: 'gps' }; S.when = null; open('directions'); }
@@ -144,8 +144,11 @@ async function start() {
       return r.ok ? r.legs.flatMap((l) => l.line || []) : [];
     };
     const towns = new Map(findHomes(S.index).map((x, i) => [x.i.id, i]));
+    // opens on the area where the day ends, otherwise on the Sellaronda; zooming out shows all twelve areas
+    const cw = loop('cw'), home = homeItem(), seen = home ? S.net.lifts.filter((l) => l.area === home.area).flatMap((l) => l.line) : cw, xs = seen.map((c) => c[0]), ys = seen.map((c) => c[1]);
     S.map = new SkiMap($('map'), {
-      net: S.net, pois: S.pois, loops: { cw: loop('cw'), ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: photo ? photo.max : 0,
+      start: seen.length ? [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] : null,
+      net: S.net, pois: S.pois, loops: { cw, ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: photo ? photo.max : 0,
       onPick: (hit) => { if (isOpen('route', 'navlist')) return; if (hit) showItem(item(hit.type, hit.id), { fly: false }); else if (S.sheet) close(); },
       onMode: () => side(), onMoveByUser: touched,
       onReady: () => { S.mapState = 'ready'; applyPass(); offLifts(); if (saved.get('photo') && photo) { S.photo = true; S.map.setPhoto(true); } drawPosition(); if (S.route) S.map.setRoute(S.route); document.documentElement.dataset.map = 'ready'; render(); },

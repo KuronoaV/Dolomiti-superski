@@ -8,7 +8,7 @@ import { t, setLang, getLang, cap } from './i18n.js';
 import { h, svg, dist, mb } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
-import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow } from './sheet.js';
+import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room } from './sheet.js';
 import { startGps } from './gps.js';
 import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
@@ -33,7 +33,7 @@ PAGES.search = (arg) => {
     const kinds = chip < 0 ? null : CHIPS[chip][1], idle = !query.trim() && !kinds;
     let found = idle ? homePlaces().map((x) => ({ ...x.i, dist: null })) : search(S.index, query, { near, kinds: kinds || undefined, limit: 50 });
     if (arg && arg.home) found = found.filter((i) => i.kind !== 'piste');
-    const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && near ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
+    const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && S.pos && !stale() ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), sub: t('gpsPrivate'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
     list.replaceChildren(...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
@@ -50,8 +50,7 @@ export function showItem(i, { fly = true, back = null } = {}) {
   if (!S.map) return;
   const lines = linesOf(i); S.map.setPicked(lines);
   if (!fly) return;
-  const low = Math.min(innerHeight * 0.64, 620);
-  if (lines) S.map.fit(lines.flat(), low + 30); else S.map.fly(i.p, i.kind === 'town' ? 13.4 : 15.4, low);
+  if (lines) S.map.fit(lines.flat(), room()); else S.map.fly(i.p, i.kind === 'town' ? 13.4 : 15.4, room());
 }
 
 // ---------------------------------------------------------------- one place
@@ -132,7 +131,7 @@ async function find(kind, page, job) {
 export function showRoute() {
   const r = S.route; if (!r) return;
   S.follow = false; S.map?.setPicked(null); S.map?.setCurrent(null); S.map?.setRoute(r); open('route'); app.routeShown();
-  S.map?.fit(r.legs.flatMap((l) => l.line || []), Math.min(innerHeight * 0.64, 620) + 20, 90);
+  S.map?.fit(r.legs.flatMap((l) => l.line || []), room());
 }
 PAGES.directions = () => ({
   title: t('directions'), body: [
@@ -165,7 +164,7 @@ PAGES.route = () => {
       avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
       r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
       head(t('steps')),
-      h('div', { id: 'steps' }, cells(r.steps.map((s) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => { if (s.line.length > 1) { S.sheet.big = false; redraw(); S.map?.setCurrent(s); S.map?.fit(s.line, Math.min(innerHeight * 0.64, 620) + 20, 90); } } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false }))),
+      h('div', { id: 'steps' }, cells(r.steps.map((s) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => { if (s.line.length > 1) { S.sheet.big = false; redraw(); S.map?.setCurrent(s); S.map?.fit(s.line, room()); } } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false }))),
       box('', 'info', '', `${t('checkOpen')} ${t('signsFirst')}`),
       quiet(t('timesSlow'), ' ', r.useHours ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : t('offSeason'), r.useHours && r.noHours.length ? ` ${t('someHoursUnknown', { n: r.noHours.map((i) => liftName(liftOf(i))).join(', ') })}` : '')],
     foot: [btn('', t('preview'), () => { S.sheet.big = !S.sheet.big; redraw(); }, 'list', { id: 'allSteps', style: 'width:auto;flex:none' }), btn('main', t('start'), startNav, 'located', { id: 'startNav' })],
@@ -279,7 +278,7 @@ PAGES.areas = () => {
   const sum = new Map(AREAS.map((a) => [a, { l: 0, m: 0 }]));
   for (const l of S.net.lifts) if (sum.has(l.area)) sum.get(l.area).l++;
   for (const p of S.net.pistes) if (sum.has(p.area) && !p.freeride && !p.foot) sum.get(p.area).m += p.len;
-  return { title: t('areas'), back: () => open('menu'), body: [cells(AREAS.map((a) => row({ sign: plainSign('peaks'), title: areaName(a), sub: t('areaFacts', { l: sum.get(a).l, k: Math.round(sum.get(a).m / 1000) }), onclick: () => { close(); const r = S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)); const ls = S.net.lifts.filter((l) => l.area === a).flatMap((l) => l.line); S.map?.fit(ls.length ? ls : r, 160, 120); } }))), quiet(t('nrNone'))] };
+  return { title: t('areas'), back: () => open('menu'), body: [cells(AREAS.map((a) => row({ sign: plainSign('peaks'), title: areaName(a), sub: t('areaFacts', { l: sum.get(a).l, k: Math.round(sum.get(a).m / 1000) }), onclick: () => { close(); const r = S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)); const ls = S.net.lifts.filter((l) => l.area === a).flatMap((l) => l.line); S.map?.fit(ls.length ? ls : r, room()); } }))), quiet(t('areasNote'))] };
 };
 PAGES.legend = () => {
   const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('img', { src: iconUrl(n), width: 38, height: 38, alt: '' }), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));

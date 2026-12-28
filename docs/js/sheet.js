@@ -46,7 +46,16 @@ function drag(head, el, { grow, shrink }) {
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
-  root.style.setProperty('--dock', innerWidth >= 640 && innerHeight <= 540 ? '0px' : `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`);
+  root.style.setProperty('--dock', sideways() ? '0px' : `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`);
+  const r = room(); root.toggleAttribute('data-tight', innerHeight - r.top - r.bottom < 190);
+}
+const sideways = () => innerWidth >= 640 && innerHeight <= 540;
+/** What the controls cover on each side of the map, so that routes and places are drawn where they can be seen. */
+export function room() {
+  const at = (id) => { const e = $(id), r = e && e.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
+  const sheet = $('sheet'), card = at('navCard') || at('top'), low = at('navbar') || at('dock');
+  if (sideways()) return { top: 26, bottom: 26, left: Math.max(sheet ? sheet.offsetWidth : 0, card ? card.width : 0) + 28, right: 90 };
+  return { top: (card ? card.bottom : 0) + 26, bottom: (sheet ? sheet.offsetHeight + 8 : low ? innerHeight - low.top : 0) + 24, left: 34, right: 78 };
 }
 addEventListener('resize', () => setDock());
 
@@ -70,5 +79,7 @@ export const chipRow = (id, options, now, pick) => h('div', { class: 'chips', id
 export function toast(msg, ms = 5000) {
   $('toast')?.remove();
   const el = h('div', { id: 'toast', class: 'glass bar', role: 'status' }, msg); $('ui').append(el);
+  const r = room(), tall = document.documentElement.dataset.sheet === 'tall';
+  if (sideways()) Object.assign(el.style, { left: `${r.left - 8}px`, right: '90px', top: '10px' }); else if (tall) el.style.bottom = 'calc(var(--b) + 24px)'; else el.style.top = `${r.top - 16}px`;
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }

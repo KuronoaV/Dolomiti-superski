@@ -48,10 +48,11 @@ run('Sellaronda: both directions, finish of the day, last pass and 15:30', { at:
 
 run('tilting with two fingers gives 3D, back down gives 2D, the button does both', {}, async (app, p) => {
   if (process.env.BROWSER === 'webkit') return; // touch events cannot be faked there
-  await app.open(); const pitch = () => app.state('(S) => S.map.map.getPitch()'); assert.equal(await pitch(), 0);
+  await app.open(); const pitch = () => app.state('(S) => S.map.map.getPitch()'), flat = async (yes) => { for (let i = 0; i < 40 && (Math.round(await pitch()) === 0) !== yes; i++) await p.waitForTimeout(250); return Math.round(await pitch()); };
+  assert.equal(await pitch(), 0);
   await twoFingers(p, app.context, -260); assert.ok(await pitch() > 15, String(await pitch())); assert.equal(await p.getAttribute('#btn3d', 'aria-pressed'), 'true'); assert.ok(await app.state('(S) => !!S.map.map.getTerrain()'));
-  await twoFingers(p, app.context, 300); await p.waitForTimeout(700); assert.equal(Math.round(await pitch()), 0); assert.equal(await p.getAttribute('#btn3d', 'aria-pressed'), 'false');
-  await p.click('#btn3d'); await p.waitForTimeout(1500); assert.ok(await pitch() > 50); await p.click('#btn3d'); await p.waitForTimeout(900); assert.equal(Math.round(await pitch()), 0);
+  await twoFingers(p, app.context, 300); assert.equal(await flat(true), 0); assert.equal(await p.getAttribute('#btn3d', 'aria-pressed'), 'false');
+  await p.click('#btn3d'); await p.waitForTimeout(400); for (let i = 0; i < 40 && await pitch() < 50; i++) await p.waitForTimeout(250); assert.ok(await pitch() > 50); await p.click('#btn3d'); assert.equal(await flat(true), 0);
 });
 
 run('satellite pictures, places to eat, language', { here: SELVA }, async (app, p) => {

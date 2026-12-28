@@ -26,11 +26,11 @@ const LABELS = ['lift-name', 'piste-no', 'huts', 'food', 'food-far', 'toilets', 
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
-  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, pad = {}, onPick, onMode, onMoveByUser, onReady }) {
+  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, onPick, onMode, onMoveByUser, onReady }) {
     Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
       container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
-      bounds: [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 90, bottom: 110, left: 4, right: 4, ...pad } },
+      bounds: start || [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 90, bottom: 110, left: 12, right: 12 } },
       minZoom: 7.4, maxZoom: 18, maxPitch: 72, maxBounds: [[10.7, 45.75], [13.2, 47.35]], attributionControl: false, pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
       touchPitch: true, cooperativeGestures: false, dragRotate: true, fadeDuration: 150, maxTileCacheZoomLevels: 3, localIdeographFontFamily: false, renderWorldCopies: false,
     });
@@ -109,23 +109,25 @@ export class SkiMap {
     if (regions) this.#set('regionNames', fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank }))));
   }
 
-  fit(coords, bottom = 320, top = 120) {
+  /** room: pixels covered by controls on each side { top, bottom, left, right } */
+  fit(coords, room = {}) {
     if (!coords.length) return;
-    const b = new ml.LngLatBounds(); coords.forEach((c) => b.extend(c));
-    const h = this.map.getContainer().clientHeight; this.tracking = false;
-    this.map.fitBounds(b, { padding: { top: Math.min(top, h * 0.25), bottom: Math.min(bottom, h * 0.55), left: 30, right: 66 }, maxZoom: 15, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
+    const b = new ml.LngLatBounds(); coords.forEach((c) => b.extend(c)); this.tracking = false;
+    const { clientHeight: h, clientWidth: w } = this.map.getContainer(), { top = 90, bottom = 110, left = 30, right = 76 } = room;
+    const v = Math.min(1, (h * 0.86) / (top + bottom)), u = Math.min(1, (w * 0.8) / (left + right)); // always leave some room for the picture itself
+    this.map.fitBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom: 15, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
-  fly(p, zoom = 14.5, bottom = 0) { this.tracking = false; this.map.easeTo({ center: p, zoom: Math.max(this.map.getZoom(), zoom), offset: [0, -bottom / 2], duration: 700 }); }
+  fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}) { this.tracking = false; this.map.easeTo({ center: p, zoom: Math.max(this.map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2], duration: 700 }); }
   center() { const c = this.map.getCenter(); return [c.lng, c.lat]; }
   zoomBy(d) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250 }); }
   north() { this.map.easeTo({ bearing: 0, duration: 400 }); }
 
   /** Navigation camera: keeps the skier in the lower part of the free space, the way ahead pointing up. */
-  track(p, { bearing = null, zoom = null, top = 0, bottom = 0, ms = 950 } = {}) {
+  track(p, { bearing = null, zoom = null, top = 0, bottom = 0, left = 0, right = 0, ms = 950 } = {}) {
     const map = this.map, h = map.getContainer().clientHeight; this.tracking = true;
     if (this.is3d) this.#terrain(true);
     const free = h - top - bottom, y = top + free * (bearing === null ? 0.5 : 0.68) - h / 2;
-    map.easeTo({ center: p, bearing: bearing ?? map.getBearing(), pitch: this.is3d ? 58 : 0, zoom: zoom ?? map.getZoom(), offset: [0, y], duration: ms, easing: (t) => t, essential: true });
+    map.easeTo({ center: p, bearing: bearing ?? map.getBearing(), pitch: this.is3d ? 58 : 0, zoom: zoom ?? map.getZoom(), offset: [(left - right) / 2, y], duration: ms, easing: (t) => t, essential: true });
   }
 
   /** pos: { lon, lat, accuracy, heading, stale } or null. Drawn only, never kept. */

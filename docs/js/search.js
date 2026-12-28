@@ -55,5 +55,12 @@ export function search(items, text, { near = null, kinds = null, limit = 30 } = 
     out.push({ i, d, s: s * 10 + (q ? RANK[i.kind] ?? 5 : 0) + (q ? Math.min(d / 8000, 6) + (i.kind === 'town' ? Math.min((i.near || 0) / 1000, 3) : 0) : d) });
   }
   out.sort((a, b) => a.s - b.s || a.i.name.localeCompare(b.i.name));
-  return out.slice(0, limit).map((o) => ({ ...o.i, dist: near ? o.d : null }));
+  // One piste mapped in several parts with the same name is one result: the longest part stands for it.
+  const same = new Map(), hidden = new Set();
+  for (const o of out) if (o.i.kind === 'piste') {
+    const k = `${o.i.name}|${o.i.ref}|${o.i.d}|${o.i.area}`, first = same.get(k);
+    if (!first) { same.set(k, o); continue; }
+    if (metres(...first.i.p, ...o.i.p) < 2500) { hidden.add(o); if (o.i.len > first.i.len) first.i = o.i; }
+  }
+  return out.filter((o) => !hidden.has(o)).slice(0, limit).map((o) => ({ ...o.i, dist: near ? o.d : null }));
 }

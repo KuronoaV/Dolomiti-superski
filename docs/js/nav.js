@@ -6,7 +6,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
-import { open, close, toast, setDock, redraw, isOpen, btn, cells, row, quiet, PAGES } from './sheet.js';
+import { open, close, toast, setDock, room, redraw, isOpen, btn, cells, row, quiet, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
 import { options, placeOf, afterHome, status } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -50,7 +50,7 @@ export function goStep(i, byHand = true) {
   if (byHand) { n.byHand = Date.now(); n.view = n.tracker.jump(i); n.view.joined = true; n.since = rome().min; hush(); for (const k of [...n.said]) if (+k.replace(/\D/g, '') >= i) n.said.delete(k); }
   n.step = i; S.map?.setRoute(n.route, i); current();
   const s = n.route.steps[i];
-  if (byHand && s.line.length > 1 && !(S.follow && live())) S.map?.fit(s.line, 220, 260);
+  if (byHand && s.line.length > 1 && !(S.follow && live())) S.map?.fit(s.line, room());
   show(true); nav.changed();
 }
 
@@ -83,8 +83,7 @@ export function camera(ms = 1000) {
   const v = n.view, here = [S.pos.lon, S.pos.lat], ahead = v.joined && !v.lost && !v.off ? n.tracker.ahead : null, s = n.route.steps[n.step];
   const bearing = ahead && ahead.bearing !== null && s.k !== 'reach' ? ahead.bearing : S.pos.course;
   const zoom = s.k === 'lift' ? 14.6 : s.k === 'reach' && !v.joined ? 14.8 : v.left < 350 ? 16.2 : 15.5;
-  const top = $('nav')?.getBoundingClientRect().bottom || 0, bar = $('navbar'), bottom = bar ? innerHeight - bar.getBoundingClientRect().top : 0;
-  S.map.track(here, { bearing: bearing ?? null, zoom, top, bottom, ms });
+  S.map.track(here, { bearing: bearing ?? null, zoom, ms, ...room() });
 }
 
 /** Minutes behind (+) or ahead (-) of the plan. A plan for another time is shown as planned. */
