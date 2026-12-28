@@ -1,5 +1,5 @@
 // Where ski passes are sold next to the lifts: opening hours, what is sold, and the nearest ones. What is not published is said to be unknown.
-import { S, placeName, areaShort, stale, kindIcon, homeItem, today, niceDate, rome, hm, nextDay } from './core.js';
+import { S, placeName, areaShort, stale, kindIcon, plainSign, homeItem, today, niceDate, rome, hm, nextDay } from './core.js';
 import { metres } from './net.js';
 import { openNow, openSpans } from './time.js';
 import { t, cap } from './i18n.js';
@@ -50,4 +50,4 @@ PAGES.offices = (arg = {}) => {
   limit = 20; draw();
   return { title: t('officesT'), sub: t('officesS'), back: arg.back ? () => open(arg.back.name, arg.back.arg) : null, body: [quiet(t(gps ? 'eatFromYou' : 'eatFromMap')), list, more, cells(linkRow(SHOP, t('buyOnline'), host(SHOP))), quiet(t('officesNote'))] };
 };
-export const officesRow = (back) => row({ sign: h('span', { class: 'sign plain' }, kindIcon({ kind: 'tickets' })), title: t('officesT'), sub: t('officesS'), attrs: { id: 'toOffices' }, onclick: () => open('offices', { back }) });
+export const officesRow = (back) => row({ sign: plainSign('pin'), title: t('officesT'), sub: t('officesS'), attrs: { id: 'toOffices' }, onclick: () => open('offices', { back }) });
