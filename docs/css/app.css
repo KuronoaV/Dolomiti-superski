@@ -50,6 +50,7 @@ button:active, a.btn:active { transform: scale(.965); }
 .glass.on { --fill: rgb(0 82 172 / .7); --full: #005eb8; } .glass:is(.late, .sos) { --fill: rgb(200 0 30 / .7); --full: #b3001b; }
 .glass.night { --fill: rgb(0 60 134 / .66); --full: #003f80; }
 .glass.caution { --fill: rgb(255 221 130 / .7); --full: #ffe08c; }
+:root:not([data-photo]) .glass:is(#toast, .note:not(.caution, .late)) { --fill: rgb(255 249 235 / .58); } /* a sentence read in passing, over whatever the map shows */
 /* The values are written out: some versions of Safari draw no blur at all when they come from a variable (WebKit bugs 289800, 297620). */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .glass { background: var(--fill); -webkit-backdrop-filter: blur(8px) saturate(1.55) brightness(1.05); backdrop-filter: blur(8px) saturate(1.55) brightness(1.05); }
@@ -223,7 +224,6 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 @media (min-width: 640px) and (max-height: 540px) {
   #top, #dock, #navbar { right: auto; margin: 0; width: min(430px, 52vw); } #sheet, #nav { right: auto; margin: 0; width: min(460px, 56vw); } #sheet.part { max-height: calc(100% - var(--t) - 14px); } :root { --dock: 0px; } #left { left: auto; right: calc(var(--r) + 84px); } #side .zoom { display: none; } #nav { max-height: calc(100% - var(--t) - var(--low, 112px) - 14px); }
   #notes, #navWarn { position: fixed; top: calc(var(--t) + 8px); right: calc(var(--r) + 8px); left: calc(var(--l) + min(430px, 52vw) + 20px); max-height: calc(100% - var(--t) - 16px); overflow: hidden auto; } #navWarn, :root[data-sheet] #notes { left: calc(var(--l) + min(460px, 56vw) + 20px); }
-  #nav:not(:has(#navWarn > *)) > #toast { position: fixed; top: calc(var(--t) + 8px); right: calc(var(--r) + 8px); left: calc(var(--l) + min(460px, 56vw) + 20px); }
   #dock::before, #navbar::before { left: -36px; right: -36px; -webkit-mask-image: linear-gradient(to top, #000 62%, transparent), linear-gradient(90deg, transparent, #000 36px calc(100% - 36px), transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to top, #000 62%, transparent), linear-gradient(90deg, transparent, #000 36px calc(100% - 36px), transparent); mask-composite: intersect; }
   .tabs button { min-height: 56px; } .card { padding: 10px 13px; } .card .turn, .sign.xl { width: 62px; height: 62px; }
 }

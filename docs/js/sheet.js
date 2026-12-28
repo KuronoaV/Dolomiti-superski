@@ -70,6 +70,7 @@ export function showRow(el, row, above = 0) { const b = el.querySelector('.body'
 /** Buttons at the side stand above whatever is at the bottom of the screen. */
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
+  if (el) place();
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
   // A passing message moves no button.
   const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(), msg = $('toast'); return b && b.height ? b.top + e.scrollHeight - (msg && e.contains(msg) ? msg.offsetHeight + 8 : 0) : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
@@ -115,15 +116,20 @@ export const seg = (id, options, now, pick, cls = '') => h('div', { class: `seg 
 export const toggle = (id, on, label, sub, pick) => h('button', { class: 'switch', id, role: 'switch', 'aria-checked': String(!!on), onclick: () => pick(!on) }, h('span', { class: 't' }, label, sub && h('small', {}, sub)), h('i', {}));
 export const chipRow = (id, options, now, pick) => h('div', { class: 'chips', id, role: 'group' }, options.map(([value, label, icon]) => h('button', { 'aria-pressed': String(Array.isArray(now) ? now.includes(value) : now === value), 'data-value': value, onclick: () => pick(value) }, icon && svg(icon, 22), label)));
 
-export function toast(msg, ms = 5000) {
-  $('toast')?.remove();
-  const el = h('div', { id: 'toast', class: 'glass' }, msg), tall = document.documentElement.dataset.sheet === 'tall', foot = $('sheet')?.querySelector('footer');
-  // Below the guidance card or the search bar and the warnings, and moving with them: never on top of what has to be read.
-  (sideways() || tall ? $('ui') : $('nav') || $('top')).append(el);
-  if (sideways()) { // between the card and the bar on the left; if there is no room, on the right below the warnings
+/** A passing message stands below the guidance card or the search bar and the warnings, and moves with them: never on top of what has to be read. */
+function place(fresh) {
+  const el = $('toast'); if (!el) return;
+  const low = sideways(), over = document.documentElement.dataset.sheet === 'tall' && (fresh || el.parentElement === $('ui')), foot = $('sheet')?.querySelector('footer'), home = low || over ? $('ui') : $('nav') || $('top');
+  if (el.parentElement !== home) home.append(el);
+  el.removeAttribute('style');
+  if (low) { // between the card and the bar on the left; if there is no room, on the right below the warnings
     const box = (e) => e?.getBoundingClientRect(), bar = box($('navbar') || $('dock')), card = box($('navCard') || $('bar')), under = Math.max(2, ...[...document.querySelectorAll('#navWarn > *, #notes > *')].map((e) => box(e).bottom));
     el.style.maxWidth = 'min(430px, 52vw)';
     Object.assign(el.style, !S.sheet && bar.top - card.bottom > el.offsetHeight + 16 ? { left: `${bar.left}px`, right: 'auto', bottom: `${innerHeight - bar.top + 8}px` } : { left: `${room().left - 8}px`, right: '90px', top: `${under + 8}px`, maxWidth: '' });
-  } else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
+  } else if (over) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
+}
+export function toast(msg, ms = 5000) {
+  $('toast')?.remove();
+  const el = h('div', { id: 'toast', class: 'glass' }, msg); $('top').append(el); place(true);
   announce(msg); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }

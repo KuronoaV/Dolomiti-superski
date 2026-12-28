@@ -59,6 +59,14 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
   test('no 3D graphics: the buttons say why', T, () => with_({ here: ARABBA, init: '{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; }' }, async (app, p) => {
     await p.goto(app.srv.url); await p.waitForSelector('#notes .caution'); await p.click('#btn3d'); assert.match(await p.textContent('#toast'), /cannot draw the map/); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok'));
   }));
+  test('a short message moves out of the way of a page that opens or closes, and ends with the guidance', T, () => with_({ width: 844, height: 390 }, async (app, p) => {
+    const say = () => app.state('async () => { const s = await import(new URL("js/sheet.js", document.baseURI).href); s.toast("One short message of the usual length, in two lines.", 20000); }');
+    const apart = (sel) => p.evaluate((sel) => { const a = document.getElementById('toast').getBoundingClientRect(), b = document.querySelector(sel).getBoundingClientRect(); return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }, sel);
+    await app.open(); await say(); await p.click('#btnMenu'); assert.ok(await apart('#sheet'), 'sideways, beside the page'); await p.click('#btnClose'); assert.ok(await apart('#dock') && await apart('#bar'), 'sideways, page closed');
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(100); assert.ok(await apart('#dock') && await apart('#bar'), 'turned upright');
+    await p.click('#btnMenu'); await say(); await p.click('#btnClose'); assert.ok(await apart('#dock') && await apart('#bar'), 'upright, page closed');
+    await app.plan('Selva', 'Corvara'); await app.start(); await say(); await p.click('#navEnd'); assert.equal(await p.$('#toast'), null); assert.ok(await p.isVisible('#resume'));
+  }));
   test('pocket mode says what the card says and always shows the button that unlocks; no short message covers the warning', { timeout: 150000 }, async () => {
     for (const [width, height] of [[320, 568], [667, 375]]) await with_({ at: '2026-12-28T14:21:00Z', width, height }, async (app, p) => {
       await app.open(); const here = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name === "Dantercëpies I"), q = S.net.nodes[l.a]; return { lon: q.lon, lat: q.lat }; }');
