@@ -93,8 +93,12 @@ async function hints(note, awake, first) {
 }
 /** The guidance for the way just planned. */
 function set() { begin(S.route, S.routeTo, exact() && !aloft() ? here() : S.routeAt); if (live() && aloft()) sit(S.ride, `${t('stayOn', { l: S.ride.lift.name || liftName(S.ride.lift) })}.`); }
-/** On a lift: until its next station nothing else counts. */
-function sit(ride, words) { const n = S.nav, q = S.net.nodes[ride.node]; n.on = { ...ride, off: 0, left: metres(...here(), q.lon, q.lat) }; n.said.add('go0'); speak(`${words} ${spokenStep(n.route.steps[0])}`); }
+/** On a lift: until its next station nothing else counts. stay: at a middle station, and the way goes on with the same lift. */
+function sit(ride, words) {
+  const n = S.nav, q = S.net.nodes[ride.node], s = n.route.steps[0]; n.on = { ...ride, off: 0, left: metres(...here(), q.lon, q.lat), stay: s.k === 'lift' && s.lift === ride.lift.id, seenAt: S.posAt };
+  n.said.add('go0'); speak(n.on.stay ? `${t('stayIn', { l: ride.lift.name || liftName(ride.lift) })}.` : `${words} ${spokenStep(s)}`);
+}
+const onText = (on) => t(on.stay ? 'stayIn' : 'stayOn', { l: liftName(on.lift) });
 function begin(route, to, from = here()) {
   const end = to.type === 'poi' ? to.p : null;
   S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end }), step: 0, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), userAt: 0, weakAt: null, on: null, done: null };
@@ -156,8 +160,10 @@ function aboard(n) {
   if (!n.on) return false;
   const q = S.net.nodes[n.on.node]; n.on.left = metres(...here(), q.lon, q.lat);
   n.on.off = project(n.on.lift.line, ...here()).d > Math.max(70, S.pos.accuracy) ? n.on.off + 1 : 0;
-  if (n.on.left > 60 && n.on.off < 4) return true;
-  n.on = null; n.said.delete('go0'); n.view = n.tracker.jump(0);
+  if (S.ride?.lift === n.on.lift || S.pos.accuracy > 30) n.on.seenAt = S.posAt; // 40 seconds without any sign of a ride: it was none, or it is over
+  const passed = S.ride?.lift === n.on.lift && S.ride.node !== n.on.node; // the phone slept through the middle station
+  if (n.on.left > 60 && n.on.off < 4 && !passed && S.posAt - n.on.seenAt < 40000) return true;
+  if (!n.on.stay) n.said.delete('go0'); n.on = null; n.view = n.tracker.jump(0);
   return false;
 }
 /** The next lift of the route, if its last ride is over by the clock, or if it is reported closed (then without a time). */
@@ -284,7 +290,7 @@ function card() {
   const big = (sign, far, what, sub) => h('div', { class: 'main' }, sign, h('div', { class: 'words' }, far && h('div', { class: 'far', id: 'navFar' }, far), h('div', { class: 'what', id: 'navText' }, what), sub && h('div', { class: 'sub' }, sub)));
   const now = (y, extra) => h('button', { class: 'now', onclick: () => open('navlist') }, y.sign, h('span', {}, h('em', {}, `${extra} `), y.name || y.title), svg('next', 20));
   if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), itemName(n.to)), h('div', { class: 'steer' }, h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
-  if (n.on) return [big(h('span', { class: 'sign lift xl' }, svg(LIFT_ICON[n.on.lift.type] || 'chair', 48)), dist(n.on.left), t('stayOn', { l: liftName(n.on.lift) })), now(stepText(s, 's'), `${t('thenT')}:`)];
+  if (n.on) return [big(h('span', { class: 'sign lift xl' }, svg(LIFT_ICON[n.on.lift.type] || 'chair', 48)), dist(n.on.left), onText(n.on)), !n.on.stay && now(stepText(s, 's'), `${t('thenT')}:`)];
   if (n.finding && v.lost) return [big(h('span', { class: 'turn' }, svg('refresh', 46)), null, t('offRoute'))];
   if (v.lost && n.no) return [big(h('span', { class: 'turn' }, svg('warn', 46)), null, t(n.no.reason === 'near' ? 'arriveAt' : 'noWayHere'), failText(n.no, true).text), h('div', { class: 'steer' }, h('button', { id: 'recalc', onclick: () => reroute(true) }, svg('refresh', 24), t('recalc')), h('button', { onclick: () => open('sos') }, svg('phone', 24), t('sos')))];
   // Nobody is told to take a lift that has closed for the day.
@@ -358,7 +364,7 @@ function pocketText() {
   // The same instruction as on the card: at the bottom of a lift it is that lift, not what comes after it, and never one that has closed.
   const shut = shutLift(), atLift = s.k === 'lift' && !v.riding && v.m < 45;
   const far = n.done || n.no || shut || atLift ? '' : n.on ? dist(n.on.left) : on ? dist(v.left) : '';
-  const what = n.done ? t('arrived') : n.on ? t('stayOn', { l: liftName(n.on.lift) }) : n.no ? t('noWayHere') : n.finding ? t('offRoute') : shut ? `${stepText(steps[shut.i]).name}: ${shut.to === null ? t('repClosed') : t('shutSince', { t: hm(shut.to) })}` : x && on && !atLift ? stepText(x).title : stepText(s).title;
+  const what = n.done ? t('arrived') : n.on ? onText(n.on) : n.no ? t('noWayHere') : n.finding ? t('offRoute') : shut ? `${stepText(steps[shut.i]).name}: ${shut.to === null ? t('repClosed') : t('shutSince', { t: hm(shut.to) })}` : x && on && !atLift ? stepText(x).title : stepText(s).title;
   fill($('pocketText'), [far, what, arrive, w && w.head].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('span', {}, h('b', {}, w.head), w.text && h('small', {}, w.text))), arrive && h('p', {}, arrive)]);
 }
 function pocket() {

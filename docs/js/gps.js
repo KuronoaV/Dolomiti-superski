@@ -35,7 +35,7 @@ export function draw() { if (S.map && S.pos) S.map.setPosition({ ...S.pos, headi
 export async function needPosition() {
   if (S.pos && !stale()) return true;
   startGps();
-  for (let i = 0; i < 60 && !S.pos && S.gps !== 'off'; i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < (S.pos ? 20 : 60) && (!S.pos || stale()) && S.gps !== 'off'; i++) await new Promise((r) => setTimeout(r, 250));
   return !!S.pos;
 }
 

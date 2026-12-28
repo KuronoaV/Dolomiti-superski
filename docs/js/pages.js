@@ -52,7 +52,7 @@ export function showItem(i, { fly = true, back = null } = {}) {
   if (!S.map) return;
   const lines = linesOf(i); S.map.setPicked(lines);
   if (!fly) return;
-  if (lines) S.map.fit(lines.flat(), room()); else S.map.fly(i.p, i.kind === 'town' ? 13.4 : 15.4, room());
+  if (lines) S.map.fit(lines.flat(), room()); else S.map.fly(i.p, i.kind === 'town' ? 13.4 : 15.7, room());
 }
 
 // ---------------------------------------------------------------- one place
@@ -304,7 +304,7 @@ PAGES.menu = () => ({
     !standalone && cells(row({ sign: plainSign('phone2'), title: t('install'), sub: t('installWhy'), attrs: { id: 'toInstall' }, onclick: () => open('install', { menu: true }) })), head(t('offline')), offlineBox(),
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), officesRow({ name: 'menu' }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
-    cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
+    cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about', { menu: true }) })),
     box('caution', 'warn', '', t('closing')), box('', 'info', '', t('avalanche')), link('https://bollettini.aineva.it/', t('avalancheLink'))],
 });
 PAGES.areas = () => {
@@ -318,9 +318,9 @@ PAGES.legend = () => {
   return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
     h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
 };
-PAGES.about = () => {
+PAGES.about = (arg = {}) => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), li = (...x) => h('li', { class: 'pad' }, x);
-  return { title: t('aboutT'), body: [box('', 'info', t('notOfficial'), `${t('introPlan')} ${t('signsFirst')}`), box('good', 'locate', '', t('gpsPrivate')), quiet(t('dataDates', { o: niceDate(S.net.osm), h: niceDate(S.net.hoursDate) })), head(t('credits')),
+  return { title: t('aboutT'), back: arg.menu && (() => open('menu')), body: [box('', 'info', t('notOfficial'), `${t('introPlan')} ${t('signsFirst')}`), box('good', 'locate', '', t('gpsPrivate')), quiet(t('dataDates', { o: niceDate(S.net.osm), h: niceDate(S.net.hoursDate) })), head(t('credits')),
     h('ul', { class: 'cells small' }, li('© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'), li('Dolomiti Superski / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'), li('LTS (Landesverband der Tourismusorganisationen Südtirols) / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'),
       li(a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': © Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0); Copernicus DEM © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
       li('Contains modified Copernicus Sentinel data 2026. ', t('photoNote')), li(a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), Noto Sans (SIL OFL 1.1)')), quiet(t('priceRule'))] };

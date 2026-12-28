@@ -168,14 +168,28 @@ export function ridingLift(net, trail) {
     if (x.d > near || y.d > near) continue;
     const up = (y.t - x.t) * len;
     if (Math.abs(up) < m * 0.8 || (up < 0 && !l.two)) continue; // straight along the cable, not across it
-    if (up < 0) continue; // going down below a cable is skiing, not riding
+    if (up < 0 && !l.across) continue; // going down below a cable is skiing, not riding; only the nearly flat lifts carry people both ways
     if (!best || x.d + y.d < best.d) {
       const stops = [...l.mid, l.b], at = (k) => project(l.line, net.nodes[k].lon, net.nodes[k].lat).t;
-      const node = stops.find((k) => at(k) > y.t + 0.01) ?? l.b;
-      best = { d: x.d + y.d, lift: l, node, left: Math.max(0, at(node) - y.t) * l.min };
+      const node = up < 0 ? l.a : stops.find((k) => at(k) > y.t + 0.01) ?? l.b;
+      best = { d: x.d + y.d, lift: l, node, left: Math.abs(at(node) - y.t) * l.min };
     }
   }
   return best && { lift: best.lift, node: best.node, left: best.left };
+}
+
+/**
+ * With every new position: the lift somebody sits on, or null. ride: what this said the last time.
+ * Pistes and queues lie beside cables too: a ride has to move, begins only 60 m after the station, and outlasts a stop only when it was seen for 20 seconds.
+ */
+export function seated(net, ride, trail) {
+  const b = trail[trail.length - 1]; if (!b) return null;
+  const far = (x) => { const q = net.nodes[x.node]; return metres(q.lon, q.lat, ...b.p) > 60; }, r = ridingLift(net, trail), long = !!ride && ride.seen - ride.since >= 20000;
+  if (r && far(r)) {
+    const t = project(r.lift.line, ...b.p).t, gone = (r.node === r.lift.a ? 1 - t : t) * r.lift.len, a = trail.filter((q) => b.time - q.time >= 4000).pop(), same = ride?.lift === r.lift;
+    if (gone > 60 && ((same && long) || (a && metres(...a.p, ...b.p) / (b.time - a.time) * 1000 > 1))) return { ...r, p: b.p, since: same ? ride.since : b.time, seen: b.time };
+  }
+  return long && far(ride) && metres(...b.p, ...ride.p) <= Math.max(40, (b.acc || 0) * 2) ? ride : null;
 }
 
 /**

@@ -7,7 +7,7 @@ import { metres } from '../docs/js/net.js';
 import { project } from '../docs/js/router.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { findHomes } from '../docs/js/tour.js';
-import { Tracker, prompt, ridingLift, turnTo, turnBetween, headingAt, MAX_ACCURACY } from '../docs/js/guide.js';
+import { Tracker, prompt, ridingLift, seated, turnTo, turnBetween, headingAt, MAX_ACCURACY } from '../docs/js/guide.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i;
 const CABINS = new Set(['gondola', 'cable_car', 'funicular', 'mixed_lift']);
@@ -125,4 +125,16 @@ test('nobody who skis beside or under a cable is taken for a passenger of the li
     }
   }
   assert.ok(km > 900 && wrong / km < 0.002, `${wrong.toFixed(2)} of ${Math.round(km)} km`);
+});
+
+test('round the Sellaronda both ways: every ride is noticed, and hardly ever a wrong one in a queue or on a piste', () => {
+  for (const dir of ['cw', 'ccw']) {
+    const r = planSellaronda(net, adj, dir, T('Selva'), T('Selva'), { max: 2, date: DAY, min: 540 }); assert.ok(r.ok); let trail = [], ride = null, run = 0, longest = 0, wrong = 0, all = 0, rides = 0, seen = 0;
+    for (const f of drive(r.steps, { seed: 5, noise: 5 })) {
+      const s = r.steps[f.step], sits = s.k === 'lift' && f.from > 0, p = [f.lon, f.lat]; trail = trail.filter((q) => f.time - q.time < 20000); trail.push({ p, time: f.time, acc: f.accuracy }); ride = seated(net, ride, trail); all++;
+      if (!sits && ride) { wrong++; run++; longest = Math.max(longest, run); } else run = 0;
+      if (sits && f.from > 120 && f.to > 100) { rides++; if (ride?.lift.id === s.lift) seen++; }
+    }
+    assert.ok(wrong / all < 0.002 && longest < 15, `${dir}: ${wrong} of ${all} s wrong, longest ${longest} s`); assert.ok(seen / rides > 0.93, `${dir}: ${Math.round(seen / rides * 100)} % of the rides`);
+  }
 });

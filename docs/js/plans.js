@@ -6,7 +6,7 @@ import { RING } from './tour.js';
 import { rome } from './time.js';
 import { Status } from './status.js';
 import { needPosition, settle } from './gps.js';
-import { ridingLift } from './guide.js';
+import { seated } from './guide.js';
 
 export const status = new Status(() => status.changed());
 status.changed = () => {};
@@ -24,11 +24,8 @@ export function closedNow(date) {
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
 export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);
 
-/** With every new position: is this person sitting on a lift? One that has stopped for a while still counts, until its next station is there. */
-export function checkRide() {
-  const p = [S.pos.lon, S.pos.lat], r = S.net && ridingLift(S.net, S.trail), far = (x) => { const q = S.net.nodes[x.node]; return metres(...p, q.lon, q.lat) > 60; };
-  if (r && far(r)) S.ride = { ...r, p }; else if (S.ride && (!far(S.ride) || metres(...p, ...S.ride.p) > Math.max(40, S.pos.accuracy * 2))) S.ride = null;
-}
+/** With every new position: is this person sitting on a lift? */
+export function checkRide() { S.ride = S.net ? seated(S.net, S.ride, S.trail) : null; }
 /** Where a way from "my position" begins, and in how many minutes. Nobody can get off in the air: on a lift it is the next station. */
 function fromHere() {
   const ride = S.pos && !stale() ? S.ride : null, q = ride && S.net.nodes[ride.node];

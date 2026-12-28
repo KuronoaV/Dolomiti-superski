@@ -120,6 +120,25 @@ test('sitting on a lift: the way begins at its next station, and nobody is told 
   const asked = await app.run([up(0.43, t0 + 53000), up(0.4325, t0 + 54000)]); assert.match(asked.at(-1).text, /You are on Dantercëpies I.*next station/); assert.notEqual(await app.state('(S) => S.nav.route.steps[0].k'), 'reach');
   const top = await app.run(Array.from({ length: 30 }, (_, i) => up(Math.min(1, 0.93 + i * 0.0025), t0 + (300 + i) * 1000))); assert.doesNotMatch(top.at(-1).text, /You are on Dantercëpies I:/); assert.ok(!all(top).some((x) => /walk|off the route/i.test(x)), all(top).join(' | '));
 }));
+/** Positions along the cable of a lift, one a second: from the share f0 of the way at v metres a second (negative = the other way round). */
+const cable = (app, name, f0, v, n, t0) => app.state(`(S, a) => {
+  const l = S.net.lifts.find((x) => x.name.startsWith(a.name)), line = l.line, m = (p, q) => Math.hypot((q[0] - p[0]) * 76500, (q[1] - p[1]) * 111195), at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + m(line[i - 1], line[i]));
+  return Array.from({ length: a.n }, (_, k) => { const x = Math.max(0, Math.min(at.at(-1), a.f0 * at.at(-1) + a.v * k)); let i = 1; while (i < line.length - 1 && at[i] < x) i++; const f = (x - at[i - 1]) / (at[i] - at[i - 1] || 1); return { time: a.t0 + k * 1000, lon: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * f, lat: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * f, accuracy: 6, speed: Math.abs(a.v) }; });
+}`, { name, f0, v, n, t0 });
+const switchOn = async (app, f) => { await app.page.evaluate((x) => { window.__here = x; }, f); await app.state('async () => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.startGps(true); }'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); };
+test('in the queue beside another cable nobody is told to sit on that lift', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => { // skied down to Corvara along the first metres of the Boè, now waiting
+  const in_ = await cable(app, 'Boè', 0.05, -8, 14, at('09:00:00')); await switchOn(app, in_[0]); await app.run(in_); const end = in_.at(-1); await app.run(still([end.lon, end.lat], at('09:00:14'), 25)); assert.equal(await app.state('(S) => S.ride'), null);
+  const by = await cable(app, 'Boè', 0, 9, 11, at('09:01:00')); await app.run(by); await app.run(still([by.at(-1).lon, by.at(-1).lat], at('09:01:11'), 8)); assert.equal(await app.state('(S) => S.ride'), null, 'the first metres beside a cable are no ride');
+}));
+test('a nearly flat gondola the other way round is a ride too', T, () => with_({ at: '2026-12-28T09:30:00Z' }, async (app, p) => {
+  const f = await cable(app, 'Borest', 0.8, -4, 26, at('09:30:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Arabba');
+  assert.match(await p.textContent('#fromLift'), /Borest/); assert.ok(!await app.state('(S) => S.route.steps.slice(0, 1).some((s) => s.k === "reach" && s.len > 150)')); const n = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name.startsWith("Borest")); return S.ride.node === l.a; }'); assert.ok(n);
+}));
+test('a gondola with a middle station: stay on, also after the phone slept through it', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
+  const name = 'Kronplatz I /', f = await cable(app, name, 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'San Vigilio'); await p.click('#startNav'); await p.waitForSelector('#navCard');
+  const a = await app.run(await cable(app, name, 0.13, 5, 6, at('09:20:40'))); assert.match(a.at(-1).text, /You are on Kronplatz I.*stay on at the next station/); assert.ok(!all(a).some((x) => /get off|Take the gondola Kronplatz I\b(?!I)/.test(x)), all(a).join(' | '));
+  const b = await app.run(await cable(app, name, 0.8, 5, 25, at('09:27:10'))); assert.doesNotMatch(b.at(-1).text, /You are on/); assert.ok(!all(b).some((x) => /Take the gondola Kronplatz I\b(?! ?I)/.test(x)), all(b).join(' | '));
+}));
 test('two searches at once: only the newest one changes the screen', T, () => with_({}, async (app) => {
   const r = await app.state(`async (S) => {
     const { plan } = await import(new URL('js/plans.js', document.baseURI).href), n = S.net.nodes, at = (x) => { const l = S.net.lifts.find((y) => y.name === x), q = n[l.a]; return { type: 'poi', kind: 'station', p: [q.lon, q.lat] }; };
@@ -131,7 +150,10 @@ test('position refused: the message that names the settings stays', T, () => wit
   await app.plan('Selva', 'Corvara'); await app.start(); await p.click('#navList'); await p.click('#recalc'); await p.waitForTimeout(700); assert.match(await p.textContent('#toast'), /Allow location for this site/);
 }));
 test('a hint that lies under the list of steps comes again', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
-  const text = () => p.evaluate(() => { const e = document.getElementById('toast'); return e && e.getClientRects().length ? e.textContent : ''; }); await app.plan('Selva', 'Corvara'); await app.start(); assert.match(await app.until(text, Boolean), /screen off/); await p.click('#navList'); await app.until(text, (x) => !x); // now it lies under the list
+  const text = () => p.evaluate(() => { const e = document.getElementById('toast'); return e && e.getClientRects().length ? e.textContent : ''; }); await app.plan('Selva', 'Corvara'); await app.start();
+  // Inside the page and at once: on a slow computer the hint would otherwise have been on the screen long enough to be read.
+  const hint = await p.evaluate(() => new Promise((r) => { const look = setInterval(() => { const e = document.getElementById('toast'); if (e && e.getClientRects().length) { clearInterval(look); const x = e.textContent; document.getElementById('navList').click(); r(x); } }, 20); }));
+  assert.match(hint, /screen off/); await app.until(text, (x) => !x); // now it lies under the list
   await app.until(() => p.$('#toast'), (x) => !x); await p.click('#btnClose'); assert.match(await app.until(text, Boolean), /screen off/);
 }));
 test('hints at the start wait for the answer to a tap, and "new route" is answered even during a search', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
