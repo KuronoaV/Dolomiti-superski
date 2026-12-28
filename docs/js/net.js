@@ -38,6 +38,8 @@ export function buildNet(raw) {
       // Difficulty used for limits: unknown and steep counts as black, unknown and gentle as blue.
       limit: p.d || (fl & 24 ? D_BLUE : D_BLACK), unknown: !p.d, line: decode(shape),
     };
+    const xs = e.line.map((c) => c[0]), ys = e.line.map((c) => c[1]);
+    e.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     p.edges.push(id);
     return e;
   });

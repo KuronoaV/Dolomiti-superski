@@ -108,11 +108,11 @@ export function project(line, lon, lat) {
 
 /** Where a person at a position can enter the network. */
 export function locate(net, lon, lat, { reach = START_SEARCH, liftReach = LIFT_REACH } = {}) {
-  const on = [];
+  const on = [], dy = reach / 111000, dx = dy / Math.cos(lat * Math.PI / 180);
   for (const e of net.edges) {
     if (!usable(e)) continue;
-    const A = net.nodes[e.a];
-    if (Math.abs(A.lat - lat) > 0.03 || Math.abs(A.lon - lon) > 0.045) continue;
+    const b = e.box; // of the whole line: some pistes are 7 km without a junction
+    if (lon < b[0] - dx || lon > b[2] + dx || lat < b[1] - dy || lat > b[3] + dy) continue;
     const p = project(e.line, lon, lat);
     if (p.d <= reach) on.push({ kind: 'edge', e, t: p.t, d: p.d, p: p.p });
   }
@@ -130,13 +130,14 @@ export function locate(net, lon, lat, { reach = START_SEARCH, liftReach = LIFT_R
 /**
  * Entry points for a position: the piste one stands on, the lift station next to one, or a walk to a nearby base station.
  * wide: also offer base stations further away; used for towns and as a second attempt when the first finds no route.
+ * around: every piste within reach, not only the closest; for places beside a slope that leads nowhere.
  */
-export function startsFrom(net, lon, lat, { wide = false } = {}) {
+export function startsFrom(net, lon, lat, { wide = false, around = false } = {}) {
   const { edges, stations } = locate(net, lon, lat);
   const out = [];
   const close = edges.length ? edges[0].d : Infinity, near = stations.length ? stations[0].d : Infinity;
   // Standing on or beside a piste: only pistes about as close as the closest one, never one across a gully.
-  for (const x of edges) if (x.d <= Math.max(30, close + 15) && x.d <= 120) out.push(x);
+  for (const x of edges) if (around || (x.d <= Math.max(30, close + 15) && x.d <= 120)) out.push(x);
   for (const x of stations) if (x.d <= (wide ? LIFT_REACH : 90)) out.push(x);
   if (!out.length) for (const x of stations) if (x.d <= Math.min(near * 1.6 + 100, LIFT_REACH)) out.push(x);
   if (!out.length && close <= START_SEARCH) out.push(edges[0]);

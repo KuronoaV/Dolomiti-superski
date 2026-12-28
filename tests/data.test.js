@@ -97,5 +97,9 @@ test('search: accents, languages, numbers, kinds', () => {
   assert.ok(search(index, 'pista gran risa').some((i) => i.kind === 'piste' && /Gran Risa/i.test(i.name)));
   assert.ok(search(index, 'comici', { kinds: ['hut'] }).length);
   assert.equal(search(index, 'zzzzqq').length, 0);
+  for (const [q, want] of [['Sankt Ulrich', /Ortisei/], ['s cassiano', /Cassiano/], ['Pedraces', /Badia/], ['Alpe di Siusi', /Compatsch/]]) assert.match(search(index, q)[0].name, want, q); // San, St., Sankt; names people use
+  for (const [q, want] of [['corvarra', /Corvara/], ['sasslong', /Saslong/], ['viel del pan', /dal Pan/], ['alpe lusia', /Lusia/], ['wolkenstien', /Selva/]]) { const r = search(index, q); assert.ok(r.like, q); assert.match(r[0].name, want, q); } // typed with cold hands
+  for (const q of ['corvara', 'comici', '34', 'wc', '']) assert.ok(!search(index, q).like, q);
+  const me = [11.874, 46.55]; for (const [q, k] of [['wc', 'toilets'], ['bagno', 'toilets'], ['rifugio', 'hut'], ['farmacia', 'pharmacy']]) { const r = search(index, q, { near: me }); assert.ok(r.length && r.every((i) => i.kind === k) && r[0].dist <= r[r.length - 1].dist, q); }
   const near = search(index, '', { near: [11.874, 46.55], kinds: ['toilets'] }); assert.ok(near.length && near[0].dist <= near[near.length - 1].dist);
 });

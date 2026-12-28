@@ -1,7 +1,14 @@
 // Search over towns, lifts, pistes, huts and services, in all mapped languages, accents ignored.
 import { metres } from './net.js';
 
-export const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+/** San, Santa, St., Sankt: all the same word. */
+const saint = (s) => s.replace(/\b(sankt|sanct|santa|santo|sant|san|st)\b(?= .)/g, 's');
+/** Words that may be missing or different in the name on the map ("Alpe Lusia" is there as "Passo Lusia"). */
+const SMALL = /^(di|de|del|della|dei|delle|dal|da|d|la|il|le|lo|i|al|alla|in|im|am|the|of|val|valle|alpe|alp|monte|mont|passo|pass|rifugio|rif|hutte|hut|baita|malga|utia|ristorante|restaurant|bar|hotel|albergo|gasthof)$/;
+/** Typing only one of these means: the nearest ones. */
+const KINDS = [[/^(wc|toilets?|toilettes?|bagn[oi]|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt)$/, ['doctor', 'clinic']],
+  [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|huts?|hutten?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']]];
 const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3 };
 
 export function buildIndex(net, pois) {
@@ -16,16 +23,47 @@ export function buildIndex(net, pois) {
     const top = p.edges.map((i) => net.nodes[net.edges[i].a]).sort((a, b) => b.ele - a.ele)[0];
     items.push({ type: 'piste', kind: 'piste', id: p.id, name: p.name, ref: p.ref, area: p.area, d: p.d, len: p.len, other: p.otherRef, p: [top.lon, top.lat], z: top.ele, alt: Object.values(p.names) });
   }
-  pois.forEach((o, id) => items.push({ type: 'poi', kind: o.k, id, name: o.n, area: o.a, p: o.p, z: o.z, alt: Object.values(o.nm || {}), near: o.d, poi: o }));
+  pois.forEach((o, id) => items.push({ type: 'poi', kind: o.k, id, name: o.n, area: o.a, p: o.p, z: o.z, alt: Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/)), near: o.d, poi: o }));
   for (const i of items) {
-    i.keys = [...new Set([i.name, ...i.alt].filter(Boolean).map(fold))];
+    i.keys = [...new Set([i.name, ...i.alt].filter(Boolean).map(fold).flatMap((k) => [k, saint(k)]))];
     i.num = fold(i.ref).replace(/^0+(?=\d)/, ''); i.num2 = fold(i.other); // the number on older maps
   }
   return items;
 }
 
-export function search(items, text, { near = null, kinds = null, limit = 30 } = {}) {
+/** Fewest typing mistakes that turn w into the beginning of v (as Levenshtein); gives up above max. */
+function slips(w, v, max) {
+  if (v.startsWith(w)) return 0;
+  let row = Array.from({ length: v.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= w.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= v.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (w[i - 1] === v[j - 1] ? 0 : 1));
+    if (Math.min(...next) > max) return Infinity;
+    row = next;
+  }
+  return Math.min(...row);
+}
+/** How far a name is from what was typed when nothing fits exactly: small words may be missing, longer words may have a mistake or two. */
+function likeness(k, words) {
+  const own = k.split(' '); let sum = 0, big = 0;
+  for (const w of words) {
+    const max = w.length < 4 ? 0 : w.length < 8 ? 1 : 2; let best = Infinity;
+    for (const v of own) { const s = slips(w, v, max); if (s < best) best = s; if (!s) break; }
+    if (best <= max) { sum += best; if (w.length > 3 && !SMALL.test(w)) big++; } else if (w.length < 4 || SMALL.test(w)) sum += 0.5; else return Infinity;
+  }
+  return big ? sum : Infinity;
+}
+
+/** The result has like: true when nothing fits exactly and these are only similar names. */
+export function search(items, text, opts = {}) {
+  const exact = find(items, text, opts, false);
+  if (exact.length || !fold(text)) return exact;
+  const similar = find(items, text, opts, true); similar.like = similar.length > 0;
+  return similar;
+}
+function find(items, text, { near = null, kinds = null, limit = 30 }, loose) {
   let q = fold(text);
+  const kind = KINDS.find(([re]) => re.test(q)); if (kind && (!kinds || kinds.some((k) => kind[1].includes(k)))) { q = ''; kinds = kinds ? kinds.filter((k) => kind[1].includes(k)) : kind[1]; }
   let wantLift = false, wantPiste = false;
   const words = q.split(' ').filter((w) => {
     if (/^(lift|impianto|seggiovia|funivia|cabinovia|skilift)$/.test(w)) { wantLift = true; return false; }
@@ -33,7 +71,7 @@ export function search(items, text, { near = null, kinds = null, limit = 30 } = 
     return w;
   });
   q = words.join(' ');
-  const out = [];
+  const q2 = saint(q), forms = q2 === q ? [[q, words]] : [[q, words], [q2, q2.split(' ')]], out = [];
   for (const i of items) {
     if (kinds && !kinds.includes(i.kind)) continue;
     if (wantLift && i.kind !== 'lift') continue;
@@ -43,7 +81,7 @@ export function search(items, text, { near = null, kinds = null, limit = 30 } = 
       s = Infinity;
       const num = q.replace(/^0+(?=\d)/, '');
       if (i.num && i.num === num) s = 0; else if (i.num2 && i.num2 === num) s = 1;
-      for (const k of i.keys) {
+      if (loose) { for (const k of i.keys) s = Math.min(s, likeness(k, words)); } else for (const k of i.keys) for (const [q, words] of forms) {
         if (k === q) s = Math.min(s, 0);
         else if (k.startsWith(q)) s = Math.min(s, 1);
         else if (words.every((w) => (' ' + k).includes(' ' + w))) s = Math.min(s, 2);

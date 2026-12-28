@@ -47,7 +47,7 @@ function connected(r, max, what) {
 function arrives(r, to, what) {
   const line = [...r.legs].reverse().find((l) => l.line)?.line, e = line[line.length - 1];
   const targets = to.type === 'lift' ? [net.nodes[net.lifts[to.id].a]].map((n) => [n.lon, n.lat]) : to.type === 'piste' ? net.pistes[to.id].edges.map((i) => net.edges[i].line[0]) : [to.p];
-  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.kind === 'town' || to.kind === 'hamlet' ? 1300 : 260;
+  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.kind === 'town' || to.kind === 'hamlet' ? 1300 : 310;
   assert.ok(d <= max, `${what}: ends ${d.toFixed()} m away`);
 }
 
@@ -173,6 +173,18 @@ test('limits are explained, not relaxed', () => {
 
 test('short walks are reported as walks', () => {
   const r = planRoute(net, adj, T('Canazei'), T('Alba'), { max: 3, date: DAY, min: 540 }); assert.equal(r.reason, 'near'); assert.ok(r.distance > 300 && r.distance < 3000);
+});
+
+test('every hut, restaurant and bar beside a piste can be reached', () => {
+  const o = { max: 3, date: DAY, min: 570, quiet: true }, lifts = index.filter((i) => i.type === 'lift'), none = [];
+  for (const i of index.filter((x) => ['hut', 'food', 'bar'].includes(x.kind) && x.near <= 200)) {
+    const near = lifts.filter((l) => metres(...l.p, ...i.p) < 12000).sort((a, b) => metres(...a.p, ...i.p) - metres(...b.p, ...i.p));
+    const r = near.map((l) => () => planRoute(net, adj, l, i, o)).reduce((x, f) => (x && (x.ok || x.reason === 'near') ? x : f()), null);
+    if (!r || !(r.ok || r.reason === 'near')) none.push(i.name); else if (r.ok) { connected(r, 3, i.name); arrives(r, i, i.name); }
+  }
+  assert.deepEqual(none, ['Alpen Cafè']); // beside the practice carpet of a village without pistes
+  for (const [a, b] of [['Badia', 'Heiligkreuz-Hospitz'], ['Ortisei', 'Edlweiss Hütte']]) { const x = T(a), y = index.find((i) => i.name === b); for (const [f, t] of [[x, y], [y, x]]) connected(planRoute(net, adj, f, t, o), 3, `${f.name} → ${t.name}`); } // the slope next to these is on its own
+  assert.ok(planRoute(net, adj, lift('Falzarego - Lagazuoi'), index.find((i) => i.name === 'Capanna Alpina'), o).ok, 'beside a run of 7 km without a junction');
 });
 
 test('closed lifts and pistes are avoided', () => {

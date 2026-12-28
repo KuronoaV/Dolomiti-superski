@@ -35,7 +35,8 @@ PAGES.search = (arg) => {
     if (arg && arg.home) found = found.filter((i) => i.kind !== 'piste');
     const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && S.pos && !stale() ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), sub: t('gpsPrivate'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
-    list.replaceChildren(...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
+    if (!choose && !kinds && /^(sella ?ronda|sella ?r|giro|tour|ronda)/.test(fold(query))) rows.unshift(row({ sign: plainSign('loop'), title: t('sellaronda'), sub: t('showRoute'), attrs: { id: 'toSr' }, onclick: () => open('sellaronda') }));
+    list.replaceChildren(...(found.like ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
   const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
   const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === chip))); fill(); });

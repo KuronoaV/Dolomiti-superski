@@ -34,7 +34,7 @@ exports.launch = async (opts = {}) => {
     page, context, errors, requests, srv,
     ready: () => page.waitForSelector('html[data-map=ready]', { timeout: 60000 }),
     /** Opens the page; `intro` leaves the first notice on the screen. */
-    async open({ intro = false } = {}) { await page.goto(srv.url); await page.waitForSelector('#introOk:visible, #tabRoute:visible'); if (!intro && await page.$('#introOk')) { await page.click('#introOk'); await app.ready(); if (await page.$('#sheet')) await page.click('#btnClose'); } await app.ready(); },
+    async open({ intro = false } = {}) { await page.goto(srv.url); await page.waitForSelector('#introOk:visible, #tabRoute:visible'); if (!intro && !await page.evaluate(() => localStorage.getItem('ski.intro'))) { await page.click('#introOk'); await app.ready(); if (await page.$('#sheet')) await page.click('#btnClose'); } await app.ready(); },
     /** Chooses a place for the field with this id. */
     async pick(id, text) { await page.click(id); await page.fill('#q', text); await page.waitForTimeout(120); await page.click('#results li:first-child button'); },
     state: (fn, arg) => page.evaluate(`(async () => { const { S } = await import(new URL('js/core.js', document.baseURI).href); return (${fn})(S, ${JSON.stringify(arg ?? null)}); })()`),

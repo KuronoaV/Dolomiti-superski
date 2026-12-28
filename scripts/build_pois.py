@@ -108,6 +108,10 @@ UNRELATED = re.compile(r"psych|psico|sozial|sociale|soziel|wasserrettung|school|
 PRACTICE = re.compile(r"^(ambulatorio( (medico|comunale))?|studio medico.*|studi medici.*|.*guardia medica.*|distretto.*|.*sprengel.*|gemeinschaftspraxis.*)$", re.I)
 PERSON = re.compile(r"\b(dr|dott|dottor|dottoressa)\b\.?", re.I)
 
+# names people use for a place that the map keeps elsewhere: a quarter, the municipality, the plateau, the mountain whose cable car starts there
+ALSO = {("Badia - Abtei", "badia"): "Pedraces; Pedratsches", ("Compatsch", "gardena"): "Alpe di Siusi; Seiser Alm", ("San Martino di Castrozza", "sanmartino"): "Primiero",
+        ("St. Magdalena - Santa Maddalena", "pusteria"): "Funes; Villnöß", ("Pecol", "civetta"): "Val di Zoldo; Zoldo Alto", ("Malga Ciapela", "arabba"): "Marmolada"}
+
 out, dropped = [], collections.Counter()
 for p, t in els:
     k = kind(t)
@@ -137,6 +141,7 @@ for p, t in els:
     rec = dict(k=k, n=name, p=[round(p[0], 5), round(p[1], 5)], z=round(z), a=st[1], d=round(near))
     nm = {} if personal else {x.split(":")[1]: t[x] for x in ("name:it", "name:de", "name:lld", "name:en") if t.get(x) and t[x] != name}
     if t.get("alt_name") and not personal: nm["alt"] = t["alt_name"]
+    if (name, st[1]) in ALSO and k in ("town", "hamlet"): nm["alt"] = "; ".join(x for x in (nm.get("alt"), ALSO[name, st[1]]) if x)
     if nm: rec["nm"] = nm
     if k == "toilets" and t.get("access") in ("customers", "permissive"): rec["c"] = 1
     if k == "toilets" and t.get("fee") == "yes": rec["fee"] = 1

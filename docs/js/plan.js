@@ -45,8 +45,16 @@ export function planRoute(net, adj, from, to, opts) {
   const ends = endsFor(net, to);
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
-  const attempt = (o) => { for (const s of sets) if (s.length) { const r = findRoute(net, adj, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, ...o }); if (r.ok) return r; } return null; };
-  const r = attempt({});
+  let way = [sets, ends];
+  const attempt = (o) => { for (const s of way[0]) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, pass, ...o }); if (r.ok) return r; } return null; };
+  const anyhow = { max: 3, useHours: false, closed: null, closedPistes: null, pass: null };
+  let r = attempt({});
+  if (!r && !attempt(anyhow)) {
+    // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
+    const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
+    const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
+    if (other) r = attempt({}); else way = [sets, ends];
+  }
   if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date }, max);
   if (opts.quiet) return { ok: false, reason: 'none' };
   // Explain the failure instead of silently relaxing a limit: one limit at a time first, then all together.
