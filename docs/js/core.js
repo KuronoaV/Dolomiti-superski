@@ -1,4 +1,5 @@
 // What all screens share: state, preferences, names. Positions live in memory only: they are never written to storage and never sent.
+import { metres } from './net.js';
 import { liftWindow } from './router.js';
 import { fold } from './search.js';
 import { findHomes } from './tour.js';
@@ -57,7 +58,23 @@ export function itemName(i) {
   if (i.type === 'piste') return pisteName(pisteOf(i.id));
   return placeName(S.pois[i.id]) || cap(t(i.kind));
 }
+/** For a place without a name of its own (toilets, defibrillators): the closest thing that has one. */
+function beside(i) {
+  if (i.by !== undefined) return i.by;
+  let d = 400; i.by = null;
+  for (const x of S.index) {
+    if (!x.name || !['lift', 'hut', 'food', 'bar', 'town', 'hamlet'].includes(x.kind)) continue;
+    const top = x.kind === 'lift' ? S.net.nodes[liftOf(x.id).b] : null, m = Math.min(metres(...i.p, ...x.p), top ? metres(...i.p, top.lon, top.lat) : Infinity);
+    if (m < d) { d = m; i.by = x; }
+  }
+  return i.by;
+}
 export function itemSub(i) {
+  if (i.type === 'poi' && !placeName(S.pois[i.id])) { // the title already says what it is
+    const by = beside(S.index.find((x) => x.type === 'poi' && x.id === i.id) || i);
+    if (by) return cap(t('beside', { n: itemName(by) }));
+    if (i.area && i.area !== 'other') return areaName(i.area);
+  }
   const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.kind)];
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
   return cap(bits.join(', '));
@@ -65,7 +82,7 @@ export function itemSub(i) {
 export const item = (type, id) => S.index.find((i) => i.type === type && i.id === id) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
 
 /** What is known about a place to eat, or null. */
-export const eatOf = (o) => (o && o.e && S.eat && S.eat.places[o.e]) || null;
+export const eatOf = (o) => (o && o.e !== undefined && S.eat && S.eat.places[o.e]) || null;
 
 // ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position
 export const homePlaces = () => findHomes(S.index);

@@ -8,14 +8,14 @@ const NEXT = (() => {
   for (const [p, b] of files) list[p] = [crypto.createHash('sha256').update(b).digest('hex').slice(0, 12), b.length];
   files.set('sw.js', Buffer.from(sw.replace(json, JSON.stringify(list)))); return files;
 })();
-async function with_(job) {
+async function with_(job, opts = {}) {
   const st = { next: false, fail: () => false }, extra = (req, res, u) => {
     const p = decodeURIComponent(u.pathname.slice(BASE.length)); if (st.dead) { req.socket.destroy(); return true; }
     if (st.fail(p, u)) { res.writeHead(500); res.end(); return true; }
     if (!st.next || !NEXT.has(p)) return false;
     res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(NEXT.get(p)); return true;
   };
-  const app = await launch({ at: '2026-12-28T09:00:00Z', worker: true, prefs: { intro: 1 }, extra }); app.st = st;
+  const app = await launch({ at: '2026-12-28T09:00:00Z', worker: true, prefs: { intro: 1 }, extra, ...opts }); app.st = st;
   app.version = () => app.page.evaluate(() => globalThis.__V || 1);
   app.offline = () => app.state('async () => { const { offline } = await import(new URL("js/pages.js", document.baseURI).href); await offline.check(); return { state: offline.map.state, missing: offline.map.missing.length, error: offline.map.error }; }');
   app.active = () => app.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 });
@@ -54,12 +54,13 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
     await p.click('#btnPhoto'); await p.waitForFunction(() => /satellite pictures need/.test(document.getElementById('toast')?.textContent), null, { timeout: 30000 }); assert.equal(await app.state('(S) => S.photo'), false);
     await p.click('#notes .caution'); assert.ok(await p.isVisible('#download'));
   }));
-  test('graphics memory taken away in 3D: the map comes back flat and complete', { ...T, skip: webkit && 'cannot be provoked there' }, () => with_(async (app, p) => {
+  // a small screen: without a graphics card every picture of the 3D map takes seconds
+  test('graphics memory taken away in 3D: the map comes back flat and complete', { timeout: 240000, skip: webkit && 'cannot be provoked there' }, () => with_(async (app, p) => {
     await app.open(); await app.state('(S) => S.map.map.jumpTo({ center: [11.87, 46.55], zoom: 13 })'); await p.waitForTimeout(1500); await p.click('#btn3d'); await p.waitForTimeout(2500);
     const shown = '(S) => S.map.map.queryRenderedFeatures({ layers: ["piste"] }).length'; assert.ok(await app.state(shown) > 5);
     await app.state('(S) => { window.__x = S.map.map.painter.context.gl.getExtension("WEBGL_lose_context"); window.__x.loseContext(); }'); await p.waitForTimeout(1200); await p.evaluate(() => window.__x.restoreContext());
     const flat = [false, true, false, 'ready'], now = () => app.state('(S) => [S.map.is3d, S.map.map.getPitch() < 1, !!S.map.map.getTerrain(), S.mapState]');
     assert.deepEqual(await app.until(now, (v) => String(v) === String(flat)), flat); await p.waitForTimeout(1000); assert.deepEqual(await now(), flat); assert.ok(await app.until(() => app.state(shown), (n) => n > 5) > 5);
-    await p.screenshot({ path: process.env.SHOT || '/dev/null', type: 'png' }).catch(() => {}); assert.deepEqual(app.errors, []);
-  }));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); assert.deepEqual(app.errors, []);
+  }, { width: 320, height: 568 }));
 });

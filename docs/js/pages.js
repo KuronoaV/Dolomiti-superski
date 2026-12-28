@@ -89,7 +89,7 @@ PAGES.place = ({ i, back }) => {
     body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), `${t('changed', { t: niceStamp(r.changed) })}. ${t('statusFrom')}`) : box('', 'info', t('repUnknown'), t('openInfo')),
       facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
   } else {
-    const o = S.pois[i.id], food = eatOf(o); names = Object.values(o.nm || {});
+    const o = S.pois[i.id], food = eatOf(o); names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const where = [o.z ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet'].includes(o.k) ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
     if (food) body.push(eatDetails(o));
     body.push(goTiles(i, tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));

@@ -23,6 +23,14 @@ run('search, a hut, directions with a difficulty limit, step list', { here: SELV
   await p.click('#btnClose'); assert.ok(await p.isVisible('#backroute')); await p.click('#backroute'); assert.ok(await p.isVisible('#startNav'));
 });
 
+run('search: a typing mistake, toilets by the word, the first place of the food list', { here: SELVA, locale: 'it-IT' }, async (app, p) => {
+  await app.open(); await p.click('#btnGps'); await p.waitForFunction(() => window.__fix); await p.click('#btnSearch');
+  await p.fill('#q', 'corvarra'); await p.waitForSelector('#similar'); assert.match(await text(p, '#results li:nth-child(2)'), /Corvara/);
+  await p.fill('#q', 'wc'); await p.waitForFunction(() => !document.querySelector('#similar')); assert.match(await text(p, '#results'), /Servizi igienici ?Vicino a /);
+  await p.fill('#q', 'malga panna'); await p.waitForTimeout(150); await p.click('#results button'); assert.match(await text(p, '#eatRating'), /Michelin/);
+  await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'sellaronda'); await p.click('#toSr'); assert.ok(await p.isVisible('#dir'));
+});
+
 run('no route: the reason is said, and the limit is not silently changed', {}, async (app, p) => {
   await app.open(); await p.click('#tabRoute'); await app.pick('#from', 'Moena'); await app.pick('#to', 'Canazei'); await p.click('#find'); await p.waitForSelector('#noRoute');
   assert.match(await text(p, '#noRoute'), /not connected by pistes and lifts/);
