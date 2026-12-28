@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), { launch, relay } = require('./helpers.cjs');
 const ANNA = { lon: 11.75106, lat: 46.53199, ele: 2190.4 }, BRUNO = { lon: 11.84434, lat: 46.48815, ele: 2100 }, AT = '2026-12-28T09:00Z', PREFS = { intro: 1, lang: 'en' };
 const text = (a, s) => a.page.$eval(s, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
-const pals = (a) => a.page.$$eval('.pal', (l) => l.map((e) => `${e.querySelector('strong').textContent}, ${e.querySelector('small').textContent}${e.classList.contains('old') ? ', old' : ''}`));
+const pals = (a) => a.page.$$eval('.pal', (l) => l.map((e) => `${[...e.querySelectorAll('i')].map((x) => `${x.children[0].textContent}, ${x.children[1].textContent}`).join(' + ')}${e.classList.contains('old') ? ', old' : ''}`));
 const move = (a, f, at) => a.page.evaluate(([f, at]) => { if (at) window.__clock(at); window.__fix(f); }, [f, at && Date.parse(at)]);
 async function group(a, name) { await a.page.click('#btnFriends'); await a.page.fill('#myName', name); await a.page.click('#newGroup'); await a.page.waitForSelector('#shareOk'); return (await text(a, '#groupCode')).trim(); }
 
@@ -120,5 +120,21 @@ test('the tracker: one tap without a destination, figures and the way done on th
     await a.page.click('#trackClear'); assert.deepEqual(await line(), []); assert.match(await text(a, '#topSpeed'), /5\d/); await a.page.click('#btnClose');
     // From the page of directions, with the position already on: stopping leaves it on.
     await a.page.click('#btnGps'); await a.run([{ ...fixes[0], time: fixes.at(-1).time + 60000 }]); await a.page.click('#tabRoute'); await a.page.click('#toTrack'); await a.page.waitForSelector('#trkStop'); assert.equal(await a.page.$('#sheet'), null); await a.page.click('#trkStop'); assert.equal(await a.state('(S) => [S.gps, !!S.track].join()'), 'on,false'); assert.deepEqual(a.errors, []);
+  } finally { await a.close(); }
+});
+
+test('a friend stands exactly on the place at every zoom: nothing is moved aside, no line, one mark for friends who are together', async () => {
+  const a = await launch({ at: '2026-12-28T10:00Z', here: { lon: 11.7600, lat: 46.5560, ele: 1600 }, prefs: { intro: 1 } });
+  try {
+    await a.open(); await a.page.click('#btnGps'); await a.page.waitForSelector('.me'); await a.page.click('#btnClose').catch(() => {});
+    const put = (list) => a.state((_, l) => { window.tapped = null; S.map.setFriends(l.map(([id, p]) => ({ id, name: id, p, old: false, text: 'now', color: '#8a1c1c' })), (ids) => { window.tapped = ids; }); }, list);
+    const at = (zoom, c) => a.state(async (_, [z, p]) => { const m = S.map.map; m.jumpTo({ center: p, zoom: z, pitch: 0, bearing: 0 }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return [...document.querySelectorAll('.pal')].map((e) => { const r = e.getBoundingClientRect(), names = [...e.querySelectorAll('strong')].map((x) => x.textContent), f = S.map.friends.find((x) => x.name === names[0]), q = m.project(f.p), o = m.getContainer().getBoundingClientRect(); return { names, off: Math.hypot(r.left + r.width / 2 - o.left - q.x, r.bottom - o.top - q.y) }; }); }, [zoom, c]);
+    // 10 m from here, as two people at the same table
+    await put([['Carla', [11.76013, 46.5560]]]); for (const z of [9, 10.5, 12, 14, 16, 17.5]) { const [x] = await at(z, [11.7600, 46.5560]); assert.ok(x.off < 1.5, `zoom ${z}: ${x.off} px away from the place`); }
+    assert.equal(await a.page.evaluate(() => getComputedStyle(document.querySelector('.pal b'), '::before').content), 'none', 'no line');
+    // two friends 300 m apart: one mark from far, with both names; two from close by
+    await put([['Carla', [11.7601, 46.5560]], ['Dario', [11.7640, 46.5560]]]); assert.deepEqual((await at(10, [11.762, 46.556])).map((x) => x.names), [['Carla', 'Dario']]); await a.page.evaluate(() => document.querySelector('.pal').click()); assert.deepEqual(await a.page.evaluate(() => window.tapped), ['Carla', 'Dario']);
+    const near = await at(16, [11.762, 46.556]); assert.deepEqual(near.map((x) => x.names), [['Carla'], ['Dario']]); assert.ok(near.every((x) => x.off < 1.5)); a.clean?.(); assert.deepEqual(a.errors, []);
   } finally { await a.close(); }
 });

@@ -96,10 +96,15 @@ export async function stop() {
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
 export function resume() { const g = group(); if (!g?.until) return; if (Date.now() < g.until) { begin(true); toast(t('shareGoes', { t: clock(g.until) }), 6000); } else keep({ ...g, until: 0 }); }
 
+/** A mark on the map was tapped. Several in one: closer, until each has its own, or the list if they really stand together. */
+function tapped(ids) {
+  if (ids.length === 1) return open('friend', { id: ids[0] }); const at = S.map.friends.filter((f) => ids.includes(f.id)).map((f) => f.p);
+  if (at.some((p) => metres(p, at[0]) > 40)) { close(); S.map.fit(at, room(), 17); } else open('friends');
+}
 export function show() {
   const all = [...friends.list.values()].filter((f) => f.p).map((f) => ({ id: f.id, name: f.name, p: f.p, old: old(f), text: ago(f.time), color: colorOf(f.id) })), x = friends.spot;
   if (x) all.push({ id: 'spot', name: x.name, p: x.p, old: old(x), text: spotTime(x), color: '#0b2f6b' });
-  S.map?.setFriends(all, (id) => open('friend', { id })); friends.changed(); redraw('friends', 'friend');
+  S.map?.setFriends(all, tapped); friends.changed(); redraw('friends', 'friend');
 }
 
 // ---------------------------------------------------------------- messages that go out by hand

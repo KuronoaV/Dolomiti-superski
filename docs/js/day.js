@@ -43,19 +43,20 @@ export function untrack(still = false) {
 }
 /** The figures on the map while it runs. */
 export function tracker(stop) {
-  const x = now(), old = !S.pos || Date.now() - S.posAt > 20000, v = old ? null : x.now ?? S.pos.speed, speed = Number.isFinite(v) && v >= 0 ? String(kmh(v)) : '–', parts = !S.pos ? [t('waitGps')] : [x.top ? `max ${kmh(x.top)}` : '', dist(x.dist)].filter(Boolean), sub = parts.join(', ');
+  const x = now(), old = !S.pos || Date.now() - S.posAt > 20000, v = old ? null : x.now ?? S.pos.speed, speed = Number.isFinite(v) && v >= 0 ? String(kmh(v)) : '–', parts = !S.pos ? [t('waitGps')] : [x.top ? `max ${kmh(x.top)}` : '', way(x)].filter(Boolean), sub = parts.join(', ');
   return [[speed, sub].join(), () => h('div', { class: 'glass trk' },
     h('button', { id: 'trkOpen', 'aria-label': `${t('day')}: ${speed} km/h, ${sub}`, onclick: () => open('day') }, h('b', {}, speed, h('span', {}, ' km/h')), h('small', {}, parts.map((p) => h('span', {}, p)))),
     h('button', { class: 'round', id: 'trkPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 24)), h('button', { class: 'round stop', id: 'trkStop', 'aria-label': t('trackStop'), onclick: stop }, svg('stop', 24)))];
 }
 export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} km/h` : ''; };
+const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
 
 PAGES.day = (arg = {}) => {
   const x = now(), any = x.top || x.dist || x.lifts, live = S.gps === 'on' && x.now !== null;
   return { title: t('day'), sub: t('dayS'), back: arg.menu ? () => open('menu') : null, body: [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
-    facts([[t('nowT'), live ? `${kmh(x.now)} km/h` : ''], [t('skied'), any ? dist(x.dist) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
+    facts([[t('nowT'), live ? `${kmh(x.now)} km/h` : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),

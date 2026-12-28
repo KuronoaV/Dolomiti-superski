@@ -25,7 +25,6 @@ const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
 const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 // Where the mark of a friend may stand, the nearest first: beside, below and above the place.
-const PLACES = [0, 76, -76, 152, -152].flatMap((y) => Array.from({ length: 41 }, (_, i) => [(i % 2 ? 1 : -1) * Math.ceil(i / 2) * 10, y])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
   constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onStyle = () => {}, onReady, onLost = () => {}, onGap = () => {} }) {
@@ -133,12 +132,12 @@ export class SkiMap {
   }
 
   /** room: pixels covered by controls on each side { top, bottom, left, right } */
-  fit(coords, room = {}) {
+  fit(coords, room = {}, maxZoom = 15) {
     if (!coords.length) return;
     const b = new ml.LngLatBounds(); coords.forEach((c) => b.extend(c)); this.tracking = false;
     const { clientHeight: h, clientWidth: w } = this.map.getContainer(), { top = 90, bottom = 110, left = 30, right = 76 } = room;
     const v = Math.min(1, (h * 0.86) / (top + bottom)), u = Math.min(1, (w * 0.8) / (left + right)); // always leave some room for the picture itself
-    this.map.fitBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom: 15, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
+    this.map.fitBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
   fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}) { const map = this.map; this.tracking = false; this.#ease(p, { bearing: map.getBearing(), pitch: map.getPitch(), zoom: Math.max(map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2] }, { duration: 700 }); }
   /** Standing still, in a queue for example: when nothing would visibly move, nothing is drawn and the battery is left alone. */
@@ -180,31 +179,40 @@ export class SkiMap {
     for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI; ring.push([pos.lon + Math.cos(a) * r / kx, pos.lat + Math.sin(a) * r / 111195]); }
     this.#set('accuracy', fc(r > 12 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []));
   }
-  /** Friends who share their position: { id, name, p, old, text, color }. Drawn only, never kept. */
+  /** Friends who share their position: { id, name, p, old, text, color }. Drawn only, never kept. onTap(ids): one, or several who stand too close together to be told apart at this zoom. */
   setFriends(list, onTap) {
-    if (!this.crew) { this.crew = new Map(); this.map.on('moveend', () => this.#spread()); } const now = new Set(list.map((f) => f.id));
-    for (const [k, m] of this.crew) if (!now.has(k)) { m.remove(); this.crew.delete(k); }
-    for (const f of list) {
-      let m = this.crew.get(f.id);
-      if (!m) {
-        const el = document.createElement('button'); el.append(document.createElement('b'), document.createElement('span')); el.lastChild.append(document.createElement('strong'), document.createElement('small'));
-        el.addEventListener('click', (e) => { e.stopPropagation(); onTap(f.id); });
-        m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: 1 }).setLngLat(f.p).addTo(this.map); this.crew.set(f.id, m);
-      }
-      const el = m.getElement(), [dot, tag] = el.children; m.setLngLat(f.p); el.classList.add('pal'); el.classList.toggle('old', f.old); el.setAttribute('aria-label', `${f.name}, ${f.text}`);
-      dot.textContent = [...f.name][0].toUpperCase(); dot.style.background = f.old ? '' : f.color; tag.firstChild.textContent = f.name; tag.lastChild.textContent = f.text;
-    }
-    this.#spread();
+    if (!this.crew) { this.crew = new Map(); this.map.on('zoom', () => this.#gather()); this.map.on('moveend', () => this.#gather(true)); }
+    this.friends = list; this.onFriend = onTap; this.#gather(true);
   }
-  /** Friends at the same place, a hut for example, stand side by side and not on one's own dot: every name can be read and tapped. */
-  #spread() {
-    const taken = this.marker ? [{ x: this.map.project(this.marker.getLngLat()).x, y: this.map.project(this.marker.getLngLat()).y - 18, w: 34, h: 34 }] : []; // the mark of a friend reaches further down than up
-    for (const m of this.crew.values()) {
-      const q = this.map.project(m.getLngLat()), w = Math.max(44, m.getElement().lastChild.offsetWidth) + 4, h = 74;
-      const [dx, dy] = PLACES.find(([x, y]) => !taken.some((o) => Math.abs(o.x - q.x - x) < (o.w + w) / 2 && Math.abs(o.y - q.y - y) < (o.h + h) / 2)) || [0, 0];
-      taken.push({ x: q.x + dx, y: q.y + dy, w, h }); m.setOffset([dx, dy]);
-      const line = m.getElement().firstChild.style; line.setProperty('--off', `${Math.round(Math.hypot(dx, dy))}px`); line.setProperty('--to', `${Math.atan2(-dy, -dx)}rad`); // a thin line to the place itself
+  /** The tip of every mark stands exactly on the place, at every zoom: nothing is moved aside. Friends whose marks would cover each other share one, with all their names. */
+  #gather(sides = false) {
+    const packs = [], at = (p) => this.map.project(p);
+    for (const f of this.friends) { const q = at(f.p), pack = packs.find((x) => Math.abs(x.q.x - q.x) < 40 && Math.abs(x.q.y - q.y) < 40); if (pack) pack.all.push(f); else packs.push({ q, all: [f] }); }
+    const now = new Set(packs.map((x) => x.all[0].id)); let fresh = sides;
+    for (const [k, m] of this.crew) if (!now.has(k)) { m.remove(); this.crew.delete(k); fresh = true; }
+    for (const { all } of packs) {
+      const f = all[0]; let m = this.crew.get(f.id);
+      if (!m) {
+        const el = document.createElement('button'); el.className = 'pal'; el.append(document.createElement('b'), document.createElement('span'));
+        el.addEventListener('click', (e) => { e.stopPropagation(); this.onFriend(m.ids); });
+        m = new ml.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: 1 }).setLngLat(f.p).addTo(this.map); this.crew.set(f.id, m);
+      }
+      m.setLngLat(f.p); m.ids = all.map((x) => x.id); const key = all.map((x) => [x.id, x.name, x.text, x.old].join('|')).join('||'); if (m.key === key) continue; m.key = key; fresh = true;
+      const el = m.getElement(), [dot, tag] = el.children, many = all.length > 1, made = (n, text) => { const e = document.createElement(n); e.textContent = text; return e; };
+      el.classList.toggle('many', many); el.classList.toggle('old', all.every((x) => x.old)); el.setAttribute('aria-label', all.map((x) => `${x.name}, ${x.text}`).join('; ')); el.style.setProperty('--pal', many ? '#0b2f6b' : f.color);
+      dot.textContent = many ? all.length : [...f.name][0].toUpperCase(); const most = all.length > 4 ? 3 : 4, rows = all.slice(0, most).map((x) => { const r = document.createElement('i'); r.append(made('strong', x.name), made('small', x.text)); return r; }); if (all.length > most) rows.push(made('small', `+${all.length - most}`)); tag.replaceChildren(...rows);
     }
+    if (fresh) this.#names(packs);
+  }
+  /** The name stands beside the mark: on the right, on the left if there is no room, and nowhere if it would cover another mark. */
+  #names(packs) {
+    const wide = this.map.getContainer().clientWidth, taken = packs.map(({ q }) => ({ l: q.x - 19, r: q.x + 19, t: q.y - 48, b: q.y })); if (this.marker) { const q = this.map.project(this.marker.getLngLat()); taken.push({ l: q.x - 15, r: q.x + 15, t: q.y - 15, b: q.y + 15 }); }
+    const found = packs.map(({ q, all }, i) => {
+      const el = this.crew.get(all[0].id).getElement(), { offsetWidth: w, offsetHeight: h } = el.lastChild, box = (left) => ({ l: left ? q.x - 22 - w : q.x + 22, r: left ? q.x - 22 : q.x + 22 + w, t: q.y - 29 - h / 2, b: q.y - 29 + h / 2 });
+      const side = [false, true].find((left) => { const o = box(left); return o.l > 4 && o.r < wide - 4 && !taken.some((x, k) => k !== i && o.l < x.r && o.r > x.l && o.t < x.b && o.b > x.t); });
+      if (side !== undefined) taken.push(box(side)); return [el, side];
+    });
+    for (const [el, side] of found) { el.classList.toggle('left', side === true); el.classList.toggle('bare', side === undefined); }
   }
   inArea(p) { return p[0] > BOUNDS[0] && p[0] < BOUNDS[2] && p[1] > BOUNDS[1] && p[1] < BOUNDS[3]; }
 }
