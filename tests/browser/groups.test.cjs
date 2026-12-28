@@ -85,3 +85,13 @@ test('in a hurry and with a bad signal: two taps, the own code typed in, letters
     const later = await open(hub, 'Bruno', { at: '2026-12-28T09:05Z', prefs: { group: store.group, post: store.post } }); all.push(later); assert.equal(await sees(a, ''), ''); assert.equal(await later.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); alive(a, later);
   } finally { await end(all); }
 });
+
+test('whoever joins says so, also when the name of the group arrives, or the own name is changed, while the note is being made', async () => {
+  const hub = relay(), all = [], slow = () => { const real = crypto.subtle.encrypt.bind(crypto.subtle); crypto.subtle.encrypt = async (a, k, data) => { if (data.byteLength === 448) await new Promise((r) => setTimeout(r, 2500)); return real(a, k, data); }; }; // a note about the group takes long, as on an old phone
+  const said = async (code) => { const { openRoom, unseal, readCode } = await import('../../docs/js/relay.js'), { door } = await openRoom(readCode(code), 'x', '2026-12-28'), last = new Map(); for (const { e } of hub.log) if (e.tags[0][1] === door.room) { const n = await unseal(door, e.pubkey, e.content); if (n?.h) last.set(e.pubkey, n.n); } return [...last.values()].sort().join(); };
+  try {
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno', { init: slow })])) && all, code = await found(a, 'Ski'); await a.until(() => said(code), (x) => x === 'Anna'); await join(b, code);
+    assert.match(await b.until(() => text(b, '#sheetTitle'), (x) => /Ski/.test(x)), /^Ski/); assert.equal((await kept(b)).said, undefined, 'the title is here before the note has gone out'); assert.equal(await a.until(() => said(code), (x) => /Bruno/.test(x), 12000), 'Anna,Bruno');
+    await to(b, '#otherCode'); await to(a, '#btnClose'); const c = await open(hub, 'Carla', { init: slow }); all.push(c); await join(c, code); await to(c, '#editName'); await c.page.fill('#newName', 'Carlotta'); await to(c, '#saveName'); assert.equal(await a.until(() => said(code), (x) => /Carlotta/.test(x), 15000), 'Anna,Bruno,Carlotta'); alive(a, b, c);
+  } finally { await end(all); }
+});

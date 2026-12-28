@@ -86,7 +86,7 @@ export async function begin({ again = false, hop = false } = {}) {
   try {
     const room = await enterRoom(g); if (mine !== turn) return; // switched off again in the meantime
     const own = lines = new Lines(room, { note: (from, n, made, door) => (door ? atDoor(room, from, n, made) : heard(room, from, n, made)), state: () => { if (lines === own) show(); } }); own.me = g.me + g.code;
-    await own.start(); if (lines !== own) return; own.mark = await mark(room); if (lines !== own) return; greet(room); await send();
+    await own.start(); if (lines !== own) return; own.mark = await mark(room); if (lines !== own) return; greet(room).catch(() => { /* said with the next start */ }); await send();
   } catch { if (mine !== turn) return; lines = null; friends.state = 'off'; toast(t('shareFail'), 7000); show(); }
 }
 /** The last position is replaced by an empty note on every relay. Without signal that is done as soon as there is some, while the app is open. */
@@ -124,11 +124,14 @@ if (saved.get('post')) setTimeout(mail, 3000);
 const holds = (g, room) => ({ r: g.r, g: g.title || '', k: room.id });
 /** Once a day, and after a change of name: who I am, and for the administrator what holds for the group. Both would otherwise be forgotten by the relays after a month. */
 async function greet(room) {
-  const g = group(); if (!g || g.code !== room.code) return; const out = [];
-  if (g.said?.n !== g.name || now() - g.said.t > DAY) out.push(await hello(room, g.name));
-  if (g.adm && !(now() - g.told < DAY)) out.push(await charter(room, g.adm, holds(g, room)));
-  const x = group(); if (!out.length || x?.code !== room.code || x.name !== g.name || x.title !== g.title) return;
-  keep({ ...x, said: { t: now(), n: g.name }, ...(g.adm && { told: now(), boss: room.id, crew: Object.fromEntries(Object.entries(x.crew || {}).filter(([, c]) => now() - c.t < SEASON)) }) }); mail(out);
+  for (;;) {
+    const g = group(); if (!g || g.code !== room.code) return; const out = [];
+    if (g.said?.n !== g.name || now() - g.said.t > DAY) out.push(await hello(room, g.name));
+    if (g.adm && !(now() - g.told < DAY)) out.push(await charter(room, g.adm, holds(g, room)));
+    const x = group(); if (!out.length || x?.code !== room.code) return;
+    if (x.name !== g.name || (g.adm && (x.title !== g.title || x.r !== g.r))) continue; // changed while the note was being made: once more, with what holds now
+    keep({ ...x, said: { t: now(), n: g.name }, ...(g.adm && { told: now(), boss: room.id, crew: Object.fromEntries(Object.entries(x.crew || {}).filter(([, c]) => now() - c.t < SEASON)) }) }); mail(out); return;
+  }
 }
 /** A note that lies at the door. */
 async function atDoor(room, from, n, made) {
@@ -189,7 +192,7 @@ const endAll = () => decide(async () => {
 });
 async function setName(name) {
   const g = group(); if (!g || g.name === name) return; keep({ ...g, name }); show(); if (sharing()) send();
-  if (g.said) try { await greet(lines?.room || await enterRoom(g)); } catch { /* said with the next start */ }
+  if (g.said || sharing()) try { await greet(lines?.room || await enterRoom(g)); } catch { /* said with the next start */ }
 }
 /** Gone from the group: the others do not wait for this phone any more. */
 async function depart(g) { if (g?.said) try { mail([await hello(await enterRoom(g), null)]); } catch { /* forgotten after a month */ } }
