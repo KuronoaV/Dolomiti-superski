@@ -207,7 +207,7 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       pistes: geo(f.pistes), numbers: geo(f.numbers), fields: geo(f.fields), lifts: geo(f.lifts), liftNames: geo(f.liftNames), stations: geo(f.stations),
       loops: geo(fc([line(loops.cw, { dir: 'cw' }), line(loops.ccw, { dir: 'ccw' })])),
       regions: geo(fc(regions.flatMap((r) => r.polygons.map((p) => area(p, { id: r.id }))))), regionNames: geo(fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank })))),
-      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()),
+      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()),
     },
     sky: { 'sky-color': '#6fa8e2', 'horizon-color': '#e4eefa', 'fog-color': '#eaf1f8', 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
     layers: [
@@ -248,6 +248,9 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       { id: 'lift', type: 'line', source: 'lifts', filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 13]], paint: { 'line-color': liftColor, 'line-width': zoomed(8, 0.7, 10, 1.1, 12, 1.9, 13, 2.5, 16, 4.2) } },
       { id: 'lift-way', type: 'symbol', source: 'lifts', minzoom: 13.2, filter: ['!', ['get', 'minor']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['case', dull, 'arrow-off', ['get', 'two'], 'both', 'arrow-lift'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(13.2, 0.8, 16, 1.2) } },
       { id: 'station', type: 'circle', source: 'stations', minzoom: 12, filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 14]], paint: { 'circle-radius': zoomed(12, 2.4, 14, 4, 17, 6.6), 'circle-color': liftColor } },
+
+      { id: 'trace-case', type: 'line', source: 'trace', layout: ROUND, paint: { 'line-color': '#0d2347', 'line-width': zoomed(8, 2.6, 11, 4, 13, 5.6, 16, 8) } },
+      { id: 'trace', type: 'line', source: 'trace', layout: ROUND, paint: { 'line-color': '#ffe9a3', 'line-width': zoomed(8, 1.2, 11, 2, 13, 3, 16, 4.6) } },
 
       { id: 'veil', type: 'fill', source: 'veil', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } },
       { id: 'veil-line', type: 'line', source: 'veilLine', layout: ROUND, paint: { 'line-color': '#1d6fe0', 'line-width': zoomed(8, 1.6, 13, 2.6), 'line-dasharray': [2.4, 1.8] } },

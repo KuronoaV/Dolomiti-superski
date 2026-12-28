@@ -28,7 +28,7 @@ versions "Add to Home screen"), then the same download.
 - Reported lift status with the time of the last update, never shown when it is old.
 - Friends on the map: a group with a code, no account. Everybody who shares sees the others with the time of their position, and gets directions to them.
   Or one message with the place where one is now, for any messenger.
-- My day: top speed, distance, descent and lifts from the GPS, worked out on the phone.
+- Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, distance, descent and lifts, worked out on the phone.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -89,6 +89,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Without a signal at that moment the empty note goes out as soon as there is one. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
   The phone keeps the code and the name until the skier leaves the group, never a position.
 - **Top speed** counts only when it is held for about two seconds, agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
+  The line that the tracker draws stays in memory and is gone when the app is closed; it can also be taken off by hand.
 - **Opening hours and reviews from Google Maps** may not be copied into another app, and Google's interface needs a key with a bill. Every place therefore has a button that opens its page there.
   The hours shown in the app are the ones in OpenStreetMap, with the year somebody last changed or checked the place.
 
@@ -122,7 +123,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
   Without any fault (a wrong or late instruction, an unnecessary new route): 94 % with a GPS error of up to 12 m, 73 % with 18 to 25 m. Several of the rest are the last 100 m on foot in Cortina, where the arrival is shown too early.
 - **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening; and by hand through the four real relays with made-up places.
-- **Top speed:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
+- **Top speed and tracker:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on simulated iPhones with iOS 18.6 and 26.2), every word on it
   has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.

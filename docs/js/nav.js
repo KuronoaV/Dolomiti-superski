@@ -111,7 +111,7 @@ export function endNav() {
   if (S.nav.done) saved.set('dest', null); else S.resume = saved.get('dest');
   const reading = S.nav.done && !isOpen('navlist'); // it ends by itself after the arrival: leave an open page alone
   hush(); unpocket(); $('toast')?.remove(); S.nav = null; S.route = null; S.homeAfter = null;
-  S.map?.setRoute(null); S.map?.setCurrent(null); keepAwake(false); $('nav')?.remove(); $('navbar')?.remove(); delete document.documentElement.dataset.nav; S.map?.north();
+  S.map?.setRoute(null); S.map?.setCurrent(null); keepAwake(!!S.track); $('nav')?.remove(); $('navbar')?.remove(); delete document.documentElement.dataset.nav; S.map?.north();
   if (!reading) close(); setDock(); nav.ended();
 }
 
@@ -386,7 +386,7 @@ export function pocket() {
   $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', { id: 'pocketNote' }, t(!S.nav ? 'pocketPlain' : S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
-function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(false); else if (S.follow) camera(0); }
+function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0); }
 
 /** The map was moved by hand: give it back after a while without touching. */
 export function released() { const n = S.nav; if (n && !S.follow && live() && Date.now() - n.userAt > 15000 && !S.sheet) { S.follow = true; camera(); nav.changed(); } }

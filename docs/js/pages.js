@@ -18,7 +18,7 @@ import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './o
 import { Offline } from './offline.js';
 
 /** set by app.js */
-export const app = { changed() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false };
+export const app = { changed() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
@@ -153,7 +153,7 @@ PAGES.directions = () => (S.to ||= homeItem(), {
     cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('fromQ'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
       row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: chooseTo }),
       S.to && S.from.type !== 'gps' && row({ sign: plainSign('swap'), title: t('swap'), more: false, onclick: () => { [S.from, S.to] = [S.to, S.from]; S.fail = null; redraw(); } })),
-    S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow()), box('', 'info', '', t('checkOpen'))],
+    S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow(), !S.track && row({ sign: plainSign('play'), title: t('trackGo'), sub: t('trackGoS'), attrs: { id: 'toTrack' }, onclick: () => app.track() })), box('', 'info', '', t('checkOpen'))],
   foot: btn('main', t(busy ? 'finding' : S.to ? 'find' : 'toFirst'), () => { if (!S.to) { chooseTo(); return; } saved.set('max', S.max); find('route', 'directions', { from: S.from, to: S.to }); }, S.to ? 'go' : 'flag', { id: 'find', disabled: busy }), // never a dead button: it always does the next thing
 });
 
@@ -323,7 +323,7 @@ PAGES.areas = () => {
 };
 PAGES.legend = () => {
   const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('span', { class: 'sign pic' }, h('img', { src: iconUrl(n), alt: '' })), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
-  return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
+  return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(h('span', { style: 'display:block;width:54px;height:8px;border-radius:4px;box-sizing:border-box;background:#ffe9a3;border:2px solid #0d2347' }), t('lgTrace')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
     h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
 };
 PAGES.about = (arg = {}) => {

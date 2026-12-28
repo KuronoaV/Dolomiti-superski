@@ -47,7 +47,7 @@ test('the app talks to named hosts only, stores no position, and sends one only 
   const keys = [...new Set([...all.matchAll(/saved\.set\('([\w-]+)'/g)].map((m) => m[1]))].sort();
   assert.deepEqual(keys.filter((k) => !['day', 'dest', 'group', 'home', 'intro', 'lang', 'mapIs', 'mapTry', 'max', 'offline', 'pass', 'photo', 'shut', 'solid', 'voice'].includes(k)), []);
   assert.ok((all.match(/localStorage/g) || []).length <= 3, 'one wrapper only');
-  for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|\bkeep\(\{|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|coords|latitude|longitude|\bp: \[/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
+  for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|\bkeep\(\{|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|S\.trail|trace\.lines|coords|latitude|longitude|\bp: \[/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
 });
 
 test('every author in the history is the tool or the anonymous address of the platform', () => {

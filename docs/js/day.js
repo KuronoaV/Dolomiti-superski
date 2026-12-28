@@ -1,17 +1,18 @@
 // My day: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of today are kept.
-import { S, saved, today, rome, hm, plainSign } from './core.js';
+import { S, $, saved, today, rome, hm, plainSign } from './core.js';
 import { locate } from './router.js';
 import { cabinDown } from './guide.js';
 import { t } from './i18n.js';
-import { h, dist } from './ui.js';
-import { PAGES, open, redraw, btn, box, quiet, facts, cells, row, isOpen } from './sheet.js';
-import { startGps } from './gps.js';
-import { Tally, kmh } from './tally.js';
+import { h, svg, dist } from './ui.js';
+import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen } from './sheet.js';
+import { startGps, stopGps, keepAwake } from './gps.js';
+import { Tally, Trace, kmh } from './tally.js';
 import { pocket } from './nav.js';
 
 let sure = 0, down = null, tally = null, date = null, wrote = 0, drew = 0;
+const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
 if (saved.get('day') && saved.get('day').date !== today()) saved.set('day', null); // only today's
-function now() { if (!tally || date !== today()) { date = today(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
+function now() { if (!tally || date !== today()) { if (tally) trace.clear(); date = today(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
 /** The piste under the skis, with its height there. */
 function piste(p) {
   const x = locate(S.net, ...p, { reach: 45, liftReach: 0 }).edges[0]; if (!x) return null;
@@ -22,10 +23,31 @@ export function counted() {
   const p = [S.pos.lon, S.pos.lat], x = now(), c = S.ride ? null : cabinDown(S.net, S.trail);
   if (c) down = { lift: c, since: down?.lift === c && S.posAt - down.seen < 30000 ? down.since : S.trail[0].time, seen: S.posAt };
   x.add({ p, time: S.posAt, acc: S.pos.accuracy, speed: S.pos.speed }, S.ride || (down && S.posAt - down.seen < 8000 ? down : null), () => piste(p));
+  if (S.track) { if (trace.add({ p, time: S.posAt, acc: S.pos.accuracy })) dirty = true; if (dirty) drawTrace(); }
   if (Date.now() - wrote > 20000) keep();
   if (isOpen('day') && Date.now() - drew > 1500) { drew = Date.now(); redraw('day'); }
 }
 export function keep() { if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); saved.set('day', { date, ...tally.figures() }); }
+// ---------------------------------------------------------------- the tracker: position, speed and the way done, without a destination
+export const day = { changed() {} };
+export function drawTrace(force = false) { if (!S.map || (!force && (Date.now() - drawn < 2500 || $('pocket')))) return; drawn = Date.now(); dirty = false; S.map.setTrace(trace.lines); }
+export function track() {
+  if (S.track) return; mine = S.gps === 'off'; startGps(true); if (S.gps === 'off') return;
+  S.track = { since: Date.now() }; trace.cut();
+  keepAwake(true).then((on) => { if (S.track) toast(t(on ? 'trackOn' : 'screenOffPlain'), 8000); }); day.changed();
+}
+/** still: somebody else needs the position (friends). */
+export function untrack(still = false) {
+  if (!S.track) return; S.track = null; trace.cut(); drawTrace(true); keep(); keepAwake(!!S.nav || !!$('pocket'));
+  if (mine && !still && !S.nav) stopGps(); day.changed();
+}
+/** The figures on the map while it runs. */
+export function tracker(stop) {
+  const x = now(), old = !S.pos || Date.now() - S.posAt > 20000, v = old ? null : x.now ?? S.pos.speed, speed = Number.isFinite(v) && v >= 0 ? String(kmh(v)) : '–', parts = !S.pos ? [t('waitGps')] : [x.top ? `max ${kmh(x.top)}` : '', dist(x.dist)].filter(Boolean), sub = parts.join(', ');
+  return [[speed, sub].join(), () => h('div', { class: 'glass trk' },
+    h('button', { id: 'trkOpen', 'aria-label': `${t('day')}: ${speed} km/h, ${sub}`, onclick: () => open('day') }, h('b', {}, speed, h('span', {}, ' km/h')), h('small', {}, parts.map((p) => h('span', {}, p)))),
+    h('button', { class: 'round', id: 'trkPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 24)), h('button', { class: 'round stop', id: 'trkStop', 'aria-label': t('trackStop'), onclick: stop }, svg('stop', 24)))];
+}
 export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} km/h` : ''; };
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
 
@@ -34,8 +56,9 @@ PAGES.day = (arg = {}) => {
   return { title: t('day'), sub: t('dayS'), back: arg.menu ? () => open('menu') : null, body: [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
     facts([[t('nowT'), live ? `${kmh(x.now)} km/h` : ''], [t('skied'), any ? dist(x.dist) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
-    S.gps === 'off' ? btn('main', t('dayGo'), () => { startGps(); redraw(); }, 'locate', { id: 'dayGo' }) : !any && box('', 'info', '', t('dayWait')),
+    S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
+    !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),
-    box('caution', 'warn', '', t('daySafe')), quiet(t('dayHow')),
-    any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); saved.set('day', null); redraw(); }, 'undo', { id: 'dayReset' })] };
+    box('caution', 'warn', '', t('daySafe')), quiet(t('dayHow')), quiet(t('trackNote')),
+    any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); saved.set('day', null); trace.clear(); drawTrace(true); redraw(); }, 'undo', { id: 'dayReset' })] };
 };

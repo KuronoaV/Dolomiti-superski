@@ -88,14 +88,37 @@ test('a slow first position: the page follows, and a message goes out with a sec
   } finally { await a.close(); }
 });
 
+/** One run of 1100 m with a known top speed, then a stop. */
+async function descent(a) {
+  const line = await a.state('(S) => S.net.edges.find((e) => !e.freeride && !e.foot && e.len > 1200 && S.net.nodes[e.a].ele - S.net.nodes[e.b].ele > 200).line');
+  return a.page.evaluate(async (line) => { const { metres } = await import(new URL('js/net.js', document.baseURI).href), out = []; let m = 0, i = 1, before = 0; const at = [0]; for (let k = 1; k < line.length; k++) at.push(at[k - 1] + metres(...line[k - 1], ...line[k])); for (let s = 0; m < Math.min(1100, at.at(-1) - 5); s++) { while (at[i] < m) i++; const f = (m - at[i - 1]) / (at[i] - at[i - 1]), v = 5 + 10 * Math.sin(Math.PI * m / 1200); out.push({ lon: line[i - 1][0] + f * (line[i][0] - line[i - 1][0]), lat: line[i - 1][1] + f * (line[i][1] - line[i - 1][1]), accuracy: 5, speed: v, time: Date.parse('2026-12-28T09:01:00Z') + s * 1000 }); m += v; } const z = out.at(-1); for (let s = 1; s < 40; s++) out.push({ ...z, speed: 0, time: z.time + s * 1000 }); return out; }, line);
+}
 test('my day: the top speed of a run, kept as numbers only; the dark screen for the pocket', async () => {
   const a = await launch({ at: AT, here: null, prefs: PREFS });
   try {
-    await a.open(); await a.page.click('#btnMenu'); await a.page.click('#menuDay'); await a.page.click('#dayGo');
-    const line = await a.state('(S) => S.net.edges.find((e) => !e.freeride && !e.foot && e.len > 1200 && S.net.nodes[e.a].ele - S.net.nodes[e.b].ele > 200).line'), fixes = await a.page.evaluate(async (line) => { const { metres } = await import(new URL('js/net.js', document.baseURI).href), out = []; let m = 0, i = 1, before = 0; const at = [0]; for (let k = 1; k < line.length; k++) at.push(at[k - 1] + metres(...line[k - 1], ...line[k])); for (let s = 0; m < Math.min(1100, at.at(-1) - 5); s++) { while (at[i] < m) i++; const f = (m - at[i - 1]) / (at[i] - at[i - 1]), v = 5 + 10 * Math.sin(Math.PI * m / 1200); out.push({ lon: line[i - 1][0] + f * (line[i][0] - line[i - 1][0]), lat: line[i - 1][1] + f * (line[i][1] - line[i - 1][1]), accuracy: 5, speed: v, time: Date.parse('2026-12-28T09:01:00Z') + s * 1000 }); m += v; } const z = out.at(-1); for (let s = 1; s < 40; s++) out.push({ ...z, speed: 0, time: z.time + s * 1000 }); return out; }, line);
+    await a.open(); await a.page.click('#btnMenu'); await a.page.click('#menuDay'); await a.page.click('#dayGo'); await a.page.waitForSelector('#sheet', { state: 'detached' }); await a.page.click('#trkOpen');
+    const fixes = await descent(a);
     await a.run(fixes); await a.page.waitForTimeout(200); const top = await a.until(() => text(a, '#topSpeed'), (x) => /\d/.test(x)); assert.ok(/^5[1-4] km\/h$/.test(top), top); assert.match(await text(a, '#sheet .facts'), /1\.\d km/);
     const kept = JSON.parse(await a.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return localStorage.getItem('ski.day'); })); assert.deepEqual(Object.keys(kept).sort(), ['date', 'dist', 'down', 'lifts', 'ski', 'top', 'topAt']); assert.ok(Object.entries(kept).every(([k, v]) => k === 'date' || typeof v === 'number'));
     await a.page.click('#pocketDay'); await a.page.waitForSelector('#pocket'); assert.match(await text(a, '#pocketText'), /10:0\d.*Recording my day.*5\d km\/h/); const box = await a.page.locator('#pocketOff').boundingBox(); await a.page.mouse.move(box.x + 60, box.y + 30); await a.page.mouse.down(); await a.page.waitForTimeout(1100); await a.page.mouse.up(); await a.page.waitForSelector('#pocket', { state: 'detached' });
     await a.page.click('#btnMenu'); await a.page.click('#menuDay'); await a.page.click('#dayReset'); assert.match(await text(a, '#topSpeed'), /5\d/); await a.page.click('#dayReset'); assert.equal(await text(a, '#topSpeed'), '–'); assert.equal(await a.page.evaluate(() => localStorage.getItem('ski.day')), null); assert.deepEqual(a.errors, []);
+  } finally { await a.close(); }
+});
+
+test('the tracker: one tap without a destination, figures and the way done on the map, nothing of it stored', async () => {
+  const a = await launch({ at: AT, here: null, prefs: PREFS, relay: null }), line = () => a.state('async (S) => { const d = await S.map.map.getSource("trace").getData(); return d.features.map((f) => f.geometry.coordinates.length); }');
+  try {
+    await a.open(); assert.equal(await a.state('(S) => S.gps'), 'off'); await a.page.click('#btnTrack'); await a.page.waitForSelector('#trkStop'); assert.match(await text(a, '#trkOpen'), /–.*km\/h/); assert.equal(await a.page.$('#btnTrack'), null);
+    const fixes = await descent(a); await a.run(fixes.slice(0, 60)); assert.match(await text(a, '#trkOpen'), /^(3\d|4\d|5\d) km\/h/); assert.equal(await a.state('(S) => S.follow'), true);
+    assert.ok(await a.page.$('#tabSos'), 'SOS stays'); await a.run(fixes.slice(60)); assert.match(await a.until(() => text(a, '#trkOpen'), (x) => /max/.test(x)), /^0 km\/h ?max 5[1-4] ?1\.\d km$/); assert.ok((await a.until(line, (x) => x[0] > 40))[0] > 40);
+    // Directions may start and end while it runs: the tracker goes on. The dark screen too.
+    await a.page.click('#trkPocket'); await a.page.waitForSelector('#pocket'); assert.match(await text(a, '#pocketText'), /Recording my day.*5\d km\/h/); const box = await a.page.locator('#pocketOff').boundingBox(); await a.page.mouse.move(box.x + 60, box.y + 30); await a.page.mouse.down(); await a.page.waitForTimeout(1100); await a.page.mouse.up(); await a.page.waitForSelector('#pocket', { state: 'detached' });
+    await a.page.click('#tabRoute'); assert.equal(await a.page.$('#toTrack'), null); await a.page.click('#btnClose');
+    // Nothing of the way is kept: only the numbers of the day.
+    const kept = await a.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return Object.entries(localStorage).map(([k, v]) => `${k} ${v}`).join('\n'); }), p = fixes[30]; assert.ok(!kept.includes(String(p.lat).slice(0, 6)) && !kept.includes(String(p.lon).slice(0, 6)), kept); assert.ok(!/trace|track/i.test(kept)); assert.ok(a.requests.every((u) => !u.includes(String(p.lat).slice(0, 6))));
+    await a.page.click('#trkStop'); assert.match(await text(a, '#sheet'), /My day.*5[1-4] km\/h/); assert.equal(await a.state('(S) => [S.gps, !!S.track, S.pos].join()'), 'off,false,'); assert.equal((await line()).length, 1, 'the line stays until it is taken away');
+    await a.page.click('#trackClear'); assert.deepEqual(await line(), []); assert.match(await text(a, '#topSpeed'), /5\d/); await a.page.click('#btnClose');
+    // From the page of directions, with the position already on: stopping leaves it on.
+    await a.page.click('#btnGps'); await a.run([{ ...fixes[0], time: fixes.at(-1).time + 60000 }]); await a.page.click('#tabRoute'); await a.page.click('#toTrack'); await a.page.waitForSelector('#trkStop'); assert.equal(await a.page.$('#sheet'), null); await a.page.click('#trkStop'); assert.equal(await a.state('(S) => [S.gps, !!S.track].join()'), 'on,false'); assert.deepEqual(a.errors, []);
   } finally { await a.close(); }
 });

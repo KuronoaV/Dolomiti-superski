@@ -124,6 +124,8 @@ export class SkiMap {
     this.#set('current', fc(step && step.line && step.line.length > 1 ? [line(step.line)] : []));
     this.#set('turn', fc(next && next.line && next.line.length ? [point(next.line[0], { icon: next.icon })] : []));
   }
+  /** The way done today: drawn only, never kept. */
+  setTrace(lines) { this.#set('trace', fc(lines.filter((l) => l.length > 1).map((l) => line(l)))); }
   setPicked(lines) { this.#set('picked', fc((lines || []).map((l) => line(l)))); }
   setLang(lang, regions) {
     this.#set('places', placeFeatures(this.pois, lang, this.towns));

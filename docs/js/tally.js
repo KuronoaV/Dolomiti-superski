@@ -48,3 +48,27 @@ export class Tally {
   }
   #settle(time) { for (const w of this.wait) if (time - w.time >= HOLD && w.v > this.top) { this.top = w.v; this.topAt = w.time; } this.wait = this.wait.filter((w) => time - w.time < HOLD); }
 }
+
+/** The way done, for the map: only in memory, gone when the app is closed. Lines of [lon, lat]; a new line begins where the phone knew nothing for a while, so that no straight line is drawn across a mountain. */
+export class Trace {
+  constructor() { this.lines = []; this.last = null; this.odd = null; this.open = false; }
+  cut() { this.open = false; this.last = this.odd = null; }
+  clear() { this.lines = []; this.cut(); }
+  /** Returns true when the line has changed. */
+  add({ p, time, acc }) {
+    if (acc > 40) return false;
+    if (this.last && time > this.last.time) {
+      const m = metres(...this.last.p, ...p), secs = (time - this.last.time) / 1000;
+      if (m < Math.max(8, acc)) { if (secs > 20) this.last = { ...this.last, time: time - 5000 }; return false; } // standing: no scribble
+      if (m / secs > 45) { // a jump: believed only when the next position agrees with it
+        if (!this.odd || metres(...this.odd.p, ...p) / Math.max(1, (time - this.odd.time) / 1000) > 45) { this.odd = { p, time }; return false; }
+        this.cut();
+      } else if (secs > 40 && m > 150) this.cut();
+    } else if (this.last) return false;
+    this.odd = null; this.last = { p, time };
+    if (!this.open) { this.lines.push([]); this.open = true; }
+    const l = this.lines[this.lines.length - 1]; l.push(p);
+    if (l.length > 6000) this.lines[this.lines.length - 1] = l.filter((x, i) => i % 2 === 0 || i > l.length - 200); // a very long day: the older part a little coarser
+    return true;
+  }
+}

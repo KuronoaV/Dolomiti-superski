@@ -1,7 +1,7 @@
 // Top speed and figures of the day: checked with a simulated skier whose true values are known.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tally, kmh } from '../docs/js/tally.js';
+import { Tally, Trace, kmh } from '../docs/js/tally.js';
 import { seated, cabinDown } from '../docs/js/guide.js';
 import { locate } from '../docs/js/router.js';
 import { metres } from '../docs/js/net.js';
@@ -64,4 +64,15 @@ test('riding a cabin down is not skiing', () => {
 });
 test('figures of the same day go on after a restart, nonsense from the storage is ignored', () => {
   assert.equal(new Tally({ top: 15, dist: 900, lifts: 3 }).figures().dist, 900); assert.equal(new Tally({ top: 'x', dist: -4 }).figures().top, 0); assert.equal(new Tally(null).figures().lifts, 0);
+});
+
+test('the line of the way done: no scribble while standing, no straight line over a gap or to a wrong position', () => {
+  const x = new Trace(), rnd = dice(4), at = (m, time, off = 0, acc = 6) => ({ p: [11.8 + (off + (rnd() - 0.5) * 4) / 76700, 46.5 - m / 111195], time: time * 1000, acc }), points = () => x.lines.reduce((s, l) => s + l.length, 0), long = () => Math.max(...x.lines.flatMap((l) => l.slice(1).map((p, i) => metres(...l[i], ...p))));
+  for (let s = 0; s < 300; s++) x.add(at(0, s)); assert.ok(points() <= 3, `${points()} points while standing`); // five minutes in a queue
+  for (let s = 0; s < 100; s++) x.add(at(s * 12, 300 + s)); assert.equal(x.lines.length, 1); assert.ok(points() > 60 && points() < 104, `${points()}`); const n = points();
+  x.add(at(1200, 401, 3000)); assert.equal(points(), n, 'a single jump is left out'); for (let s = 0; s < 20; s++) x.add(at(1210 + s * 12, 402 + s)); assert.equal(x.lines.length, 1); assert.ok(long() < 60);
+  x.add(at(1500, 425, 0, 200)); assert.ok(long() < 60, 'a position known to 200 m is no place on a line');
+  for (let s = 0; s < 20; s++) x.add(at(4000 + s * 12, 900 + s)); assert.equal(x.lines.length, 2, 'after minutes without a position a new line begins'); assert.ok(long() < 60);
+  x.cut(); for (let s = 0; s < 20; s++) x.add(at(4300 + s * 12, 960 + s)); assert.equal(x.lines.length, 3, 'stopped and started again');
+  for (let s = 0; s < 20000; s++) x.add(at(5000 + s * 12, 1000 + s)); assert.ok(x.lines.every((l) => l.length <= 6000)); x.clear(); assert.deepEqual(x.lines, []);
 });

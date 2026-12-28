@@ -61,6 +61,7 @@ for (const [name, locale, prefs] of LOOKS.filter(([, , o]) => (GLASS ? !(o.solid
     if (all.some((w) => w.ratio < w.need)) { await p.waitForTimeout(2000); await app.calm(); all = await measure(p); } // a slow computer may still be drawing the page: what is really faint is faint again
     for (const w of all) if (w.ratio < w.need) faint.push(`${page}: "${w.s}" ${w.ratio.toFixed(2)}`); };
   await app.open(); await look('map'); await app.home('Selva'); await p.click('#btnGps'); await p.waitForSelector('#notes .note'); await p.waitForTimeout(1500); await look('late warning');
+  await p.click('#btnTrack'); await p.waitForSelector('#trkStop'); await look('tracker'); await p.click('#trkStop'); await look('my day'); await p.click('#btnClose');
   for (const [tab, page] of [['#tabRoute', 'directions'], ['#tabSr', 'Sellaronda'], ['#tabEat', 'eat'], ['#tabLifts', 'lifts'], ['#tabSos', 'SOS'], ['#btnMenu', 'menu']]) { await p.click(tab); await look(page); if (page === 'eat') { await p.click('#eatList button'); await look('place to eat'); } await p.click('#btnClose'); }
   await app.plan('Selva', 'Corvara', async () => { await p.locator('#day').selectOption({ index: await p.locator('#day option').count() - 1 }); await p.fill('#time', '10:00'); }); await look('route'); assert.deepEqual(faint, []);
 });

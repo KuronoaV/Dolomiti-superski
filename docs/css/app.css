@@ -89,6 +89,10 @@ button:active, a.btn:active { transform: scale(.965); }
 #side, #left { position: fixed; bottom: calc(max(var(--dock), var(--b)) + 14px); display: grid; gap: 10px; justify-items: center; }
 #side { right: calc(var(--r) + 8px); } #left { left: calc(var(--l) + 8px); }
 #side > *, #left > * { border-radius: 30px; }
+#mid { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: calc(100% - var(--l) - var(--r) - 152px); bottom: calc(max(var(--dock), var(--b)) + 14px); } #mid > * { border-radius: 30px; min-height: 60px; max-width: 100%; }
+#btnTrack { display: flex; align-items: center; gap: 7px; padding: 0 20px 0 14px; font-weight: 700; white-space: nowrap; } #btnTrack svg { color: var(--accent); } #btnTrack span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trk { display: flex; align-items: center; gap: 3px; padding: 5px; } #trkOpen { min-width: 0; min-height: 50px; padding: 0 3px 0 13px; text-align: left; line-height: 1.1; font-variant-numeric: tabular-nums; border-radius: 25px; } #trkOpen b { display: block; font-size: var(--f-xl); font-weight: 780; white-space: nowrap; } #trkOpen b span { font-size: var(--f-xs); font-weight: 640; } #trkOpen small { display: flex; flex-wrap: wrap; gap: 0 .65em; height: 1.2em; line-height: 1.2; overflow: hidden; white-space: nowrap; font-size: var(--f-xs); font-weight: 620; letter-spacing: -.015em; } #trkOpen small span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* no room for both: the distance gives way */
+.trk .round { width: 48px; height: 50px; color: var(--accent); } .trk .round.stop { background: var(--blue); color: #fff; box-shadow: var(--lit2); }
 .stack { display: grid; } .stack button { width: 58px; height: 56px; display: grid; place-items: center; font-weight: 720; font-size: var(--f-l); border-radius: 28px; } .stack, .fab:not(.on, .sos), #navbar .round:not(.sos) { color: var(--accent); }
 .stack button + button::after { content: ""; position: absolute; left: 14px; right: 14px; height: 1px; background: var(--line); transform: translateY(-28px); }
 .fab { width: 60px; height: 60px; border-radius: 30px; display: grid; place-items: center; }
@@ -210,7 +214,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .fab.friends i.no { background: #ffe08c; color: var(--ink); } .box.words { display: block; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; } .box.code { justify-content: center; } .box.code .coords { letter-spacing: .04em; } .box.top .speed { display: block; font-size: calc(46 * var(--u)); font-weight: 780; line-height: 1.05; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 
 /* what is on screen while a sheet is open */
-:root[data-sheet] #dock, :root[data-sheet] #left, :root[data-sheet] #side .zoom, :root[data-sheet=tall] #side, :root[data-sheet=tall] #top, :root[data-sheet=tall] #nav, :root[data-sheet=tall] #navbar, :root[data-nav] #dock, :root[data-nav] #top .searchbar, :root[data-nav][data-sheet] #navbar, :root[data-nav] #side .zoom { display: none; }
+:root[data-sheet] #dock, :root[data-sheet] #left, :root[data-sheet] #mid, :root[data-nav] #mid, :root[data-tiny] #mid, :root[data-sheet] #side .zoom, :root[data-sheet=tall] #side, :root[data-sheet=tall] #top, :root[data-sheet=tall] #nav, :root[data-sheet=tall] #navbar, :root[data-nav] #dock, :root[data-nav] #top .searchbar, :root[data-nav][data-sheet] #navbar, :root[data-nav] #side .zoom { display: none; }
 :root[data-nav] #top { display: none; } :root[data-pocket] #map { visibility: hidden; }
 :root[data-short] #btnFriends, :root[data-tight] #side .stack, :root[data-crowd] #side { display: none; }
 /* very little height: the warning stays, what one is on now goes first */
@@ -223,12 +227,14 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* The button that unlocks is always in sight: the words above it give way. */
 #pocketText { overflow: hidden; } @media (max-height: 720px) { #pocket { padding-top: calc(var(--t) + 16px); padding-bottom: calc(var(--b) + 16px); } #pocket small { display: none; } #pocket .far { font-size: calc(54 * var(--u)); } #pocket .what { font-size: calc(27 * var(--u)); margin-top: 6px; } #pocket p, #pocket .box { margin-top: 10px; } #pocket button { height: 72px; } }
 @media (max-height: 700px) { #side .zoom { display: none; } }
+@media (max-width: 370px) { #trkPocket { display: none; } #btnTrack { padding: 0 14px 0 9px; gap: 4px; } }
 @media (max-width: 380px) { .searchbar b { letter-spacing: -.02em; } }
 @media (max-width: 350px) { .seg button { flex-direction: column; flex-wrap: nowrap; } .tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tabs button { font-size: calc(12 * var(--u)); } .sign.xl, .card .turn { width: 64px; height: 64px; } }
 /* sideways: panels on the left, the map stays visible on the right */
 @media (min-width: 640px) and (max-height: 540px) {
-  #top, #dock, #navbar { right: auto; margin: 0; width: min(430px, 52vw); } #sheet, #nav { right: auto; margin: 0; width: min(460px, 56vw); } #sheet.part { max-height: calc(100% - var(--t) - 14px); } :root { --dock: 0px; } #left { left: auto; right: calc(var(--r) + 84px); } #side .zoom { display: none; } #nav { max-height: calc(100% - var(--t) - var(--low, 112px) - 14px); }
+  #top, #dock, #navbar { right: auto; margin: 0; width: min(430px, 52vw); } #sheet, #nav { right: auto; margin: 0; width: min(460px, 56vw); } #sheet.part { max-height: calc(100% - var(--t) - 14px); } :root { --dock: 0px; } #left { left: auto; right: calc(var(--r) + 84px); } #mid { right: calc(var(--r) + 152px); left: calc(var(--l) + min(430px, 52vw) + 14px); max-width: calc(100% - var(--l) - var(--r) - min(430px, 52vw) - 172px); } #side .zoom { display: none; } #nav { max-height: calc(100% - var(--t) - var(--low, 112px) - 14px); }
   #notes, #navWarn { position: fixed; top: calc(var(--t) + 8px); right: calc(var(--r) + 8px); left: calc(var(--l) + min(430px, 52vw) + 20px); max-height: calc(100% - var(--t) - 16px); overflow: hidden auto; } #navWarn, :root[data-sheet] #notes { left: calc(var(--l) + min(460px, 56vw) + 20px); }
   #dock::before, #navbar::before { left: -36px; right: -36px; -webkit-mask-image: linear-gradient(to top, #000 62%, transparent), linear-gradient(90deg, transparent, #000 36px calc(100% - 36px), transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to top, #000 62%, transparent), linear-gradient(90deg, transparent, #000 36px calc(100% - 36px), transparent); mask-composite: intersect; }
   .tabs button { min-height: 56px; } .card { padding: 10px 13px; } .card .turn, .sign.xl { width: 62px; height: 62px; }
 }
+@media (min-width: 640px) and (max-width: 780px) and (max-height: 540px) { #trkPocket { display: none; } #btnTrack { padding: 0 12px 0 8px; gap: 3px; font-size: var(--f-s); } }
