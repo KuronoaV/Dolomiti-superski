@@ -194,6 +194,7 @@ export async function reroute(byHand = false) {
     if (!r.ok) {
       const why = [r.reason, r.needs, ...(r.lifts || [])].join(); n.finding = false; n.no = r; n.noAt = from.p;
       if (byHand || why !== n.why) speak(failText(r, true).text);
+      if (byHand && !n.view.lost) toast(failText(r, true).text, 8000); // still on the old way: its card stays, the answer stands beside it
       n.why = why; show(true); return;
     }
     S.route = r; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here();
