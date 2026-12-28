@@ -312,7 +312,7 @@ PAGES.manage = () => {
 };
 /** Before something that cannot be taken back: what will happen, in one place. */
 PAGES.sure = ({ what, k, n }) => {
-  const act = async () => { if (!await (what === 'end' ? endAll() : newKeys(...(what === 'out' ? [k, n] : [])))) return; if (isOpen('sure')) open('friends'); /* slow relays: another page may be open by now */ confirmed(t(what === 'out' ? 'outDone' : what === 'code' ? 'codeDone' : 'endDone', { n })); };
+  const act = async () => { if (!await (what === 'end' ? endAll() : newKeys(...(what === 'out' ? [k, n] : [])))) return; if (isOpen('sure', 'manage')) open('friends'); /* slow relays: another page may be open by now, and it stays */ confirmed(t(what === 'out' ? 'outDone' : what === 'code' ? 'codeDone' : 'endDone', { n })); };
   return { title: t({ out: 'outQ', code: 'changeCode', end: 'endGroup' }[what], { n }), back: () => open('manage'), body: [box('caution', 'warn', '', `${t({ out: 'outText', code: 'codeText', end: 'endText' }[what], { n })}${what === 'out' && twins(k, n).length ? ` ${t('outTwins', { n, m: twins(k, n).length + 1 })}` : ''}`)], foot: btn('main', t(busy ? 'oneMoment' : { out: 'outYes', code: 'codeYes', end: 'endYes' }[what], { n }), act, what === 'code' ? 'refresh' : 'close', { id: 'doIt', disabled: busy }) };
 };
 const badge = (f) => h('span', { class: `sign friend${old(f) ? ' old' : ''}`, style: `--pal:${colorOf(f.k || f.id)}` }, h('b', {}, [...f.name][0].toUpperCase()));
