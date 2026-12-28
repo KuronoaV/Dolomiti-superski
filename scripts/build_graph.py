@@ -131,6 +131,7 @@ for k, r in enumerate(TRACED):
     WAY[r["way"]] = dict(type="way", id=r["way"], nodes=[spot(p) for p in r["path"]],
                          tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], "name": r["name"], **({"piste:ref": r["ref"]} if r["ref"] else {})})
 TRACED_WAYS = {r["way"]: r for r in TRACED}
+fix.ONLY_OPEN |= {r["way"] for r in TRACED if r.get("only_open")}
 # Lifts rebuilt in 2025: stations as in the lift register of the Province of Bolzano (the other 214 lifts of the register agree with the map, compared on 2026-12-28)
 STATIONS = {(231657362, -1): (12.170044, 46.700802),  # Kameriot, 749 m
             (1580244395, 0): (11.981056, 46.747637)}  # Dolomiti (305), 1343 m
@@ -366,6 +367,9 @@ for li, l in enumerate(LIFTS):
         match(li, next(i for i, o in enumerate(off) if o["id"] == rec))
         report["matched by hand"].append((l["t"]["name"], rec))
 assert len(report["matched by hand"]) == len(BY_HAND), "a hand-made match is no longer needed or no longer fits"
+for li, l in enumerate(LIFTS):
+    if l["way"] in fix.LIFT_RECORDS:
+        usedl.add(li); match(li, next(i for i, o in enumerate(off) if o["id"] == fix.LIFT_RECORDS[l["way"]]))
 # lifts that are nowhere near an official one belong to other resorts and are not part of this map
 allpts = [(p, o["region"]) for o in off for p in (o["v"], o["m"]) if p]
 keep = []
@@ -401,7 +405,7 @@ HOURS = {
     "1_247": [("2026-12-22", "2027-04-04", "08:30", "15:50")],  # Rio Gere - Son Forca, last ride, faloriacristallo.it; last day as Padeon above it
     "1_218": [("2026-12-05", "2027-04-04", "09:00", "16:30")],  # Averau (Potor - Nuvolao), 5torri.it; days as 5 Torri
     "11_663": [("2026-12-04", "2027-04-04", "08:30", "16:00")],  # Campigol, fassa.com
-    "6_517": [("2026-12-04", "2027-04-04", "08:45", "16:10")],  # Cherz (31), valgardena.it; the lift beside it has the same hours
+    "6_517": [("2026-12-04", "2027-04-04", "08:45", "16:10")],  # Cherz, both lifts, valgardena.it
     "2_286": [("2026-12-19", "2027-03-07", "09:00", "16:20")],  # Riepen, kronplatzevents.com
     "2_1458323": [("2026-12-05", "2027-03-14", "09:30", "16:00")],  # Pichl Gsies, kronplatzevents.com and kronplatz.com
 }

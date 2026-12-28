@@ -66,9 +66,11 @@ CUT = {
     773742064: [(12.36626, 46.69470)], 1231999987: [(12.36054, 46.69694)],  # Kristlerhang and the link to Sexten
     774597932: [(11.68407, 46.84629)], 199276091: [(11.80138, 46.35761)], 553528387: [(11.80564, 46.35317)], 1035806384: [(11.70137, 46.34256)],
     1189087341: [(11.77603, 46.28912)],
+    209187035: [(11.76594, 46.54788)],  # Fungeia - Campo Freina
 }
 CUT_OFF = {part(32200060, 1),  # Frara below: drawn over a meadow, the run is the way beside it
            1483774499,  # Cornia above: a forest road; the run shares the start of 42
+           209187035,  # past the lift Fungeia: level, then uphill, never groomed; one takes the lift, as on the Sellaronda
            part(1035806384, 1), 1189087341}  # dead end at Lusia; "Tiri Skiweg", not groomed
 TURNED = {774597932}  # Nesselwiese starts at the lift, its first piece was drawn uphill
 
@@ -236,6 +238,8 @@ run(part(1189087341, 1), ref="10", name="Paradiso II", rec="9_216270")
 run(60638438, ref="31", name="Col Verde", d=1, rec="9_216259")
 run(58178113, ref="24", name="Tognola 3", d=2); run(58178101, 58178115, 209289249, 58178123, ref="23", name="Tognola 1-3", d=1, rec="9_216286")
 run(664691525, ref="5", d=3); run(1004687898, ref="37", name="Larici", d=1, rec="9_1796044513")
+# records that were not linked, or linked with the run in the other direction
+run(1483641409, rec="4_216102"); run(30075930, ref="", rec="3_215710"); run(30075928, rec="3_215709")
 # Plose, Gitschberg
 run(774597932, ref="24", name="Nesselwiese", d=2, rec="10_215936")
 run(103429371, ref="", name="Skiweg", d=1, rec=""); run(678145049, ref="2", d=2, rec="10_215965"); run(678145050, ref="2", d=2)
@@ -244,6 +248,10 @@ LIFT_TAGS = {1030955551: {"ref": "204", "name": "Tappeto Buffaure"}, 394926966: 
 # names on the operators' maps, by official record; "" clears a number on which the sources contradict each other
 LIFT_NAMES = {"7_535": dict(n="Hawaii"), "7_552": dict(n="Rotwandwiesen"), "2_289": dict(n="Terenten"), "7_560": dict(n="Waldheim I"), "7_561": dict(n="Waldheim I/bis"),
               "10_725": dict(n="Lüsen", ref="701"), "8_597": dict(ref=""), "11_661": dict(n="Molino - Le Buse")}
+
+# lifts paired with the record of their neighbour: way: record
+LIFT_RECORDS = {20812392: "6_520", 20812393: "6_517",  # Arabba, Cherz I (4 seats, 928 m) and Cherz II (2 seats, 846 m): the numbers in the two records are crossed, name, seats, length and heights are not
+                58178103: "9_643"}  # San Martino, Coston: the half that goes up from Valcigolera
 
 # ---------------------------------------------------------------- short ways on foot that the map data misses: from, to, difficulty limit (0 = on foot), both directions
 JOINTS = [
@@ -276,10 +284,25 @@ JOINTS = [
     ((12.40951, 46.55164), (12.40950, 46.55173), 0, True),  # Auronzo: Fedo and A. Tomba
     ((12.04116, 46.41318), (12.04080, 46.41298), 0, False),  # Alleghe: Piani di Pezze, to the gondola down to the lake
     ((12.04397, 46.41187), (12.04438, 46.41223), 0, False),  # Alleghe: back to the Baby chairlift
+    # Found on 2026-12-28 by comparing the steps of some 230 journeys with those of the operators' own app, each checked by two readers on aerial photos, heights and printed maps
+    ((11.90672, 46.55344), (11.90630, 46.55373), 0, False),  # Pralongià: from the top of La Brancia across the yard to 19 Roby
+    ((11.88961, 46.53619), (11.88888, 46.53613), 0, False),  # Corvara: from 8 across Strada Planac to the bridge to Crep de Mont
+    ((11.77768, 46.24110), (11.77712, 46.24128), 0, True),  # Tognola: across the square to 25 Rododendro
+    ((11.54122, 46.34220), (11.54086, 46.34238), 0, True), ((11.54106, 46.34191), (11.54086, 46.34238), 0, True),  # Pampeago: Latemar and Monte Agnello face each other at the end of the road
+    ((11.54278, 46.34957), (11.54288, 46.34940), 0, False), ((11.54188, 46.34994), (11.54223, 46.34986), 0, False),  # Pampeago pass: across the yard to the run down to Pampeago
+    ((11.57879, 46.34093), (11.57840, 46.34056), 0, False),  # Gardonè: from the nursery lift to the gondola down
+    ((11.45298, 46.34584), (11.45421, 46.34650), 1, True),  # Passo Oclini: Corno Bianco - Corno Nero, south of the hotel, on the registered ski surface
+    ((11.45131, 46.34889), (11.45150, 46.34761), 2, False),  # Passo Oclini: from 89 down the bowl to the pass
+    ((11.80099, 46.48241), (11.80042, 46.48260), 2, False),  # Belvedere: from the end of Sass Becè to Gherdecia
+    ((11.76369, 46.55770), (11.76375, 46.55794), 0, False),  # Selva: from Larciunei to Mickey Mouse
 ]
 # longer ways on foot with their bends, both directions
 WALKS = [
     [(11.78843, 46.48093), (11.78867, 46.48094), (11.78926, 46.48061), (11.78964, 46.48053), (11.78959, 46.48036)],  # Pecol: stations 101, 102 and 104
     [(11.76316, 46.55324), (11.76341, 46.55300), (11.76345, 46.55277), (11.76346, 46.55247), (11.76348, 46.55210), (11.76368, 46.55211), (11.76368, 46.55207), (11.76365, 46.55193),
      (11.76369, 46.55194), (11.76378, 46.55213), (11.76380, 46.55221), (11.76386, 46.55236), (11.76385, 46.55250), (11.76393, 46.55250)],  # Selva: from the ski way through the village, up the steps by the footbridge, to Costabella
+    [(11.77219, 46.44660), (11.77210, 46.44654), (11.77180, 46.44635), (11.77167, 46.44619), (11.77154, 46.44606), (11.77131, 46.44599), (11.77106, 46.44597), (11.77074, 46.44597),
+     (11.77048, 46.44594), (11.77019, 46.44610)],  # Ciampac: from the cable car along the road to Delle Baite
+    [(11.71328, 46.55123), (11.71310, 46.55139), (11.71296, 46.55149), (11.71292, 46.55160), (11.71283, 46.55173)],  # Monte Pana: from Puntea round the hotel to Cendevaves
+    [(11.76375, 46.55794), (11.76397, 46.55800), (11.76420, 46.55821)],  # Selva: from Mickey Mouse to the way to Cadepunt
 ]

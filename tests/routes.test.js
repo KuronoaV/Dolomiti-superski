@@ -188,7 +188,7 @@ test('every hut, restaurant and bar beside a piste can be reached', () => {
 });
 
 test('runs that are often shut are used only with a report of the day that they are open', () => {
-  const only = net.pistes.filter((p) => p.onlyOpen), o = { max: 3, date: DAY, min: 570 }; assert.deepEqual(only.map((p) => p.official).sort(), ['1_215922', '7_1764755370']);
+  const only = net.pistes.filter((p) => p.onlyOpen), o = { max: 3, date: DAY, min: 570 }; assert.deepEqual(only.map((p) => p.official).sort(), ['1_215922', '1_76378592', '7_1764755370']);
   const to = index.find((i) => i.name === 'Ristorante Patzenfeld'), from = index.find((i) => i.type === 'lift' && i.name === 'Signaue');
   const shut = planRoute(net, adj, from, to, o); assert.equal(shut.ok, false); assert.equal(shut.reason, 'closed');
   const open = planRoute(net, adj, from, to, { ...o, openPistes: new Set(only.map((p) => p.id)) }); connected(open, 3, 'Signaue → Patzenfeld'); assert.ok(open.legs.some((l) => l.e && net.pistes[l.e.piste].onlyOpen));
@@ -311,6 +311,19 @@ const FOUND = [
   ['San Martino from the side of Ces', at('piste', 'Rekord-Coston', 46.2655, 11.7704), T('San Martino di Castrozza'), 3, 40],
 ];
 for (const [name, from, to, max, most] of FOUND) test(`second planner: ${name}`, () => { const r = planRoute(net, adj, from, to, { max, date: DAY, min: 600 }); connected(r, max, name); arrives(r, to, name); assert.ok(r.arrive - r.depart <= most, `${Math.round(r.arrive - r.depart)} minutes`); });
+
+// Joints that our map did not have, found on 2026-12-28 by comparing the steps with those of the operators' own app and then checked on aerial photos and heights.
+const APP = [
+  ['La Brancia to Roby', at('lift', 'La Brancia', 46.5534, 11.9067), at('piste', 'Roby', 46.5537, 11.9063), 2, 25], ['Pralongià valley to Crep de Mont', at('piste', 'La Baita - Pralongi', 46.5362, 11.8896), at('lift', 'Crep de Mont', 46.536, 11.8871), 2, 15],
+  ['Baby Tognola to Rododendro', at('piste', 'Baby Tognola', 46.2411, 11.7777), at('piste', 'Rododendro', 46.2413, 11.7771), 2, 15], ['Monte Agnello to Latemar', at('piste', 'Agnello Canalone', 46.342, 11.541), at('lift', 'Latemar', 46.34238, 11.54086), 2, 12],
+  ['Ciampac to Delle Baite', at('lift', 'Alba – Ciampac', 46.4566, 11.785), at('lift', 'Delle Baite', 46.4461, 11.7702), 2, 25], ['Monte Pana to Cendevaves', at('piste', 'Tschucky', 46.5507, 11.7159), at('lift', 'Cendevaves', 46.5517, 11.7128), 2, 12],
+  ['Nives to Cadepunt', at('lift', 'Nives', 46.557, 11.76), at('lift', 'Cadepunt', 46.5575, 11.764), 2, 20], ['Belvedere to Gherdecia', at('piste', 'Sass Becè', 46.4835, 11.803), at('piste', 'Gherdecia', 46.4826, 11.8004), 2, 15],
+];
+for (const [name, from, to, max, most] of APP) test(`official app: ${name}`, () => { const r = planRoute(net, adj, from, to, { max, date: DAY, min: 600 }); connected(r, max, name); assert.ok(r.arrive - r.depart <= most, `${Math.round(r.arrive - r.depart)} minutes`); });
+test('to Costabella one takes the small lift Fungeia, as on the Sellaronda, and does not push uphill beside it', () => {
+  const r = planRoute(net, adj, at('piste', 'Funtanes', 46.545, 11.768), at('lift', 'Costabella', 46.552, 11.763), { max: 2, date: DAY, min: 600 }); connected(r, 2, 'Fungeia'); assert.ok(r.legs.some((l) => l.k === 'lift' && /Fungeia/.test(l.l.name)));
+});
+test('the two Cherz lifts have their own records, not each other\'s', () => { const l = (n) => net.lifts.find((x) => x.name === n); assert.equal(l('Cherz I').official, '6_520'); assert.equal(l('Cherz II').official, '6_517'); });
 
 test('an old closure of a run is a last resort, not a wall', () => {
   const run = net.pistes.filter((p) => p.official === '6_1762759405').map((p) => p.id), o = { max: 2, date: DAY, min: 540 }; assert.ok(run.length); // 4 Pordoi at Arabba
