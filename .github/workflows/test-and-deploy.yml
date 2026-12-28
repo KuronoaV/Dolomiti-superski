@@ -38,7 +38,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: sudo safaridriver --enable
       - run: node tests/iphone/run.mjs iphone-shots
       - if: always()
         uses: actions/upload-artifact@v4

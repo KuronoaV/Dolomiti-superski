@@ -3,11 +3,12 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const ROOT = path.join(__dirname, '../../docs'), BASE = '/Dolomiti-superski/';
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.md': 'text/markdown' };
 
-/** Starts the server; `state.down = true` makes it unreachable, like a dead mobile network. */
-exports.serve = (port = 0) => new Promise((ok) => {
+/** Starts the server; `state.down = true` makes it unreachable, like a dead mobile network. extra(req, res, url) may answer a request first. */
+exports.serve = (port = 0, extra = null) => new Promise((ok) => {
   const state = { down: false, hits: [] };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
+    if (extra && extra(req, res, u)) return;
     if (state.down) { req.socket.destroy(); return; }
     state.hits.push(u.pathname);
     if (!u.pathname.startsWith(BASE)) { res.writeHead(404); res.end(); return; }
