@@ -10,8 +10,8 @@ const { launch } = require('../browser/helpers.cjs'), fs = require('node:fs'), o
   await step('02-close', async () => { await app.state('(S) => S.map.map.jumpTo({ center: [11.87, 46.55], zoom: 13.6 })'); await p.waitForTimeout(2500); await count(5); });
   await step('03-3d', async () => { await p.click('#btn3d'); await p.waitForTimeout(4000); await count(5); });
   await step('04-satellite-3d', async () => { await p.click('#btnPhoto'); await p.waitForTimeout(4000); await count(5); });
-  await step('05-satellite', async () => { await p.click('#btn3d'); await p.waitForTimeout(3000); await count(5); await p.click('#btnPhoto'); });
-  await step('06-navigation', async () => { await app.plan(null, 'Corvara'); await app.start(); await p.waitForTimeout(2500); });
+  await step('05-satellite', async () => { await p.click('#btn3d'); await p.waitForTimeout(3000); await count(5); });
+  await step('06-navigation', async () => { await p.click('#btnPhoto'); await app.plan(null, 'Corvara'); await app.start(); await p.waitForTimeout(2500); });
   await step('07-speed', async () => { const fps = await app.state('async (S) => { const m = S.map.map; let n = 0; m.on("render", () => n++); const t = performance.now(); for (let i = 0; i < 6; i++) { m.easeTo({ center: [11.80 + i * 0.012, 46.52 + i * 0.006], zoom: 12.5 + (i % 3) * 0.7, duration: 700, essential: true }); await new Promise((r) => setTimeout(r, 720)); } return Math.round(n / (performance.now() - t) * 1000); }'); say(`${fps} pictures a second while moving`); });
   if (app.errors.length) { failed++; say('errors:', app.errors.slice(0, 5).join(' | ')); }
   await app.close(); say(failed ? `${failed} failed` : 'all fine'); process.exit(failed ? 1 : 0);

@@ -272,21 +272,22 @@ function offlineBox() {
   if (m.state === 'ready') out.push(box('good', 'check', t('offlineHave'), t('offlineHaveS'), { id: 'offlineReady' }));
   else if (m.state === 'loading') out.push(progress(m, 'offlineBusy'));
   else {
-    if (ios && !standalone) out.push(box('caution', 'info', '', t('installIos')[2]));
     if (m.error) out.push(box('late', 'warn', t(m.error === 'full' ? 'offlineFull' : 'offlineFail')));
-    out.push(btn('main', `${t('offlineGet')} (${mb(Math.max(m.total - m.have, 1e6))})`, () => offline.download('map'), 'save', { id: 'download' }));
+    out.push(btn(inSafari ? '' : 'main', `${t('offlineGet')} (${mb(Math.max(m.total - m.have, 1e6))})`, () => offline.download('map'), 'save', { id: 'download' }));
   }
   if (p.state === 'ready') out.push(box('good', 'photo', t('offlinePhotoHave')));
   else if (p.state === 'loading') out.push(progress(p, 'photoBusy'));
   else if (p.total) { if (p.error) out.push(box('late', 'warn', t(p.error === 'full' ? 'offlineFull' : 'offlineFail'))); out.push(btn('', `${t('offlinePhoto')} (${mb(Math.max(p.total - p.have, 1e6))})`, () => offline.download('photo'), 'photo', { id: 'downloadPhoto' })); }
   return [...out, quiet(t('offlineOnlyStatus'))];
 }
+/** On an iPhone the app on the Home Screen has a storage of its own: installing comes first, the download after that and inside it. */
+const inSafari = ios && !standalone;
 let installPrompt = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; redraw('menu'); });
+const install = () => [head(t('install')), installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))];
 PAGES.menu = () => ({
   title: t('menu'), body: [
-    head(t('offline')), offlineBox(),
-    !standalone && [head(t('install')), installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))],
+    inSafari && install(), head(t('offline')), offlineBox(), !standalone && !inSafari && install(),
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
     cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
@@ -310,5 +311,5 @@ PAGES.about = () => {
       li(a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': © Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0); Copernicus DEM © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
       li('Contains modified Copernicus Sentinel data 2026. ', t('photoNote')), li(a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), Noto Sans (SIL OFL 1.1)')), quiet(t('priceRule'))] };
 };
-const introDone = () => { saved.set('intro', 1); close(); if (offline.map.state === 'partial' && (standalone || !ios)) open('menu'); };
+const introDone = () => { saved.set('intro', 1); close(); if (inSafari || offline.map.state === 'partial') open('menu'); }; // next: put it on the Home Screen, or download
 PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), box('', 'info', '', t('introLaw')), box('', 'peaks', '', t('avalanche')), box('caution', 'warn', '', t('closing')), box('good', 'locate', '', t('gpsPrivate')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });
