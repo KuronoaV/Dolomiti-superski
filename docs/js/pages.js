@@ -177,7 +177,8 @@ PAGES.route = () => {
 
 // ---------------------------------------------------------------- Sellaronda
 PAGES.sellaronda = () => {
-  const home = homeItem(), ok = ringHome(), local = passOf();
+  const home = homeItem(), ok = ringHome(), local = passOf(), late = S.fail?.reason === 'tour' && ok;
+  const rest = (cls, text) => btn(cls, text, () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), late ? 'home' : 'undo', { id: 'findRest', disabled: !ok || busy });
   return {
     title: t('sellaronda'), sub: t('srRule'), body: [
       group(t('whichWay'), seg('dir', [['cw', h('span', {}, t('orange'), h('small', {}, t('cw'))), h('span', { style: 'color:#c04e00' }, svg('cw', 32, 2.6))], ['ccw', h('span', {}, t('green'), h('small', {}, t('ccw'))), h('span', { style: 'color:#006b2c' }, svg('ccw', 32, 2.6))]], S.dir, (d) => { S.dir = d; S.fail = null; redraw(); }, 'dir')),
@@ -185,8 +186,8 @@ PAGES.sellaronda = () => {
         row({ sign: plainSign('start'), title: itemName(S.srFrom), sub: t('startFrom'), attrs: { id: 'srFrom' }, onclick: () => choosePlace(t('startFrom'), 'sellaronda', true, (i) => { S.srFrom = i; S.fail = null; }) })),
       home && !ok ? box('caution', 'info', '', t('homeRing')) : null,
       local ? cells(row({ sign: plainSign('ticket'), title: t('passSr'), sub: passName(), onclick: () => open('pass', { back: { ...S.sheet } }) })) : null,
-      S.fail && failBox(S.fail), maxPicker(), whenPicker(), box('', 'info', '', t('srIntro')),
-      btn('', t('wayHome'), () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), 'undo', { id: 'findRest', disabled: !ok || busy }), quiet(t('wayHomeHint')), box('', 'info', '', t('checkOpen'))],
+      S.fail && failBox(S.fail), late && rest('main', t('takeHome', { h: itemName(ok) })), maxPicker(), whenPicker(), box('', 'info', '', t('srIntro')),
+      !late && [rest('', t('wayHome')), quiet(t('wayHomeHint'))], box('', 'info', '', t('checkOpen'))],
     foot: btn('main', t(busy ? 'finding' : 'showRoute'), () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }), 'loop', { id: 'find', disabled: !ok || busy }),
   };
 };

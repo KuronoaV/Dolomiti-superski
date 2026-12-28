@@ -83,7 +83,8 @@ export const chipRow = (id, options, now, pick) => h('div', { class: 'chips', id
 export function toast(msg, ms = 5000) {
   $('toast')?.remove();
   const el = h('div', { id: 'toast', class: 'glass bar', role: 'status' }, msg); $('ui').append(el);
-  const r = room(), tall = document.documentElement.dataset.sheet === 'tall';
-  if (sideways()) Object.assign(el.style, { left: `${r.left - 8}px`, right: '90px', top: '10px' }); else if (tall) el.style.bottom = 'calc(var(--b) + 24px)'; else el.style.top = `${r.top - 16}px`;
+  const r = room(), tall = document.documentElement.dataset.sheet === 'tall', foot = $('sheet')?.querySelector('footer');
+  if (sideways()) Object.assign(el.style, { left: `${r.left - 8}px`, right: '90px', top: '10px' }); else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
+  else el.style.top = `${r.top - 16}px`;
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }

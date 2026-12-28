@@ -53,6 +53,8 @@ exports.launch = async (opts = {}) => {
       }, list.slice(i, i + n)));
       return out;
     },
+    /** Waits until check() holds: a slow computer may need longer than a phone. Returns the last value. */
+    async until(check, want, ms = 40000) { let v; for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(150)) { v = await check(); if (want(v)) break; } return v; },
     /** Where the day ends, as if chosen in the menu. */
     home: (name) => app.state('async (S, n) => { const c = await import(new URL("js/core.js", document.baseURI).href); c.setHome(c.homePlaces().find((x) => x.n === n).i); dispatchEvent(new Event("resize")); }', name),
     async plan(from, to, before) { await page.click('#tabRoute'); if (from) await app.pick('#from', from); if (to) await app.pick('#to', to); if (before) await before(); await page.click('#find'); await page.waitForSelector('#startNav'); },

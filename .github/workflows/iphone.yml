@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "iphone-${{ github.sha }}" }
 jobs:
   safari:
     runs-on: macos-15

@@ -57,8 +57,9 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
   test('graphics memory taken away in 3D: the map comes back flat and complete', { ...T, skip: webkit && 'cannot be provoked there' }, () => with_(async (app, p) => {
     await app.open(); await app.state('(S) => S.map.map.jumpTo({ center: [11.87, 46.55], zoom: 13 })'); await p.waitForTimeout(1500); await p.click('#btn3d'); await p.waitForTimeout(2500);
     const shown = '(S) => S.map.map.queryRenderedFeatures({ layers: ["piste"] }).length'; assert.ok(await app.state(shown) > 5);
-    await app.state('(S) => { window.__x = S.map.map.painter.context.gl.getExtension("WEBGL_lose_context"); window.__x.loseContext(); }'); await p.waitForTimeout(1200); await p.evaluate(() => window.__x.restoreContext()); await p.waitForTimeout(4500);
-    assert.deepEqual(await app.state('(S) => [S.map.is3d, S.map.map.getPitch() < 1, !!S.map.map.getTerrain(), S.mapState]'), [false, true, false, 'ready']); assert.ok(await app.state(shown) > 5);
+    await app.state('(S) => { window.__x = S.map.map.painter.context.gl.getExtension("WEBGL_lose_context"); window.__x.loseContext(); }'); await p.waitForTimeout(1200); await p.evaluate(() => window.__x.restoreContext());
+    const flat = [false, true, false, 'ready'], now = () => app.state('(S) => [S.map.is3d, S.map.map.getPitch() < 1, !!S.map.map.getTerrain(), S.mapState]');
+    assert.deepEqual(await app.until(now, (v) => String(v) === String(flat)), flat); await p.waitForTimeout(1000); assert.deepEqual(await now(), flat); assert.ok(await app.until(() => app.state(shown), (n) => n > 5) > 5);
     await p.screenshot({ path: process.env.SHOT || '/dev/null', type: 'png' }).catch(() => {}); assert.deepEqual(app.errors, []);
   }));
 });

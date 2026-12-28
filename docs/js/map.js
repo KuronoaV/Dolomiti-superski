@@ -44,7 +44,7 @@ export class SkiMap {
     map.on('webglcontextlost', () => { clearTimeout(gone); const wait = () => { gone = setTimeout(() => (document.hidden ? wait() : onLost(true)), 4000); }; wait(); });
     map.on('webglcontextrestored', () => {
       clearTimeout(gone); onLost(false);
-      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(); this.dirty = true; this.#refresh(); };
+      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(0); this.dirty = true; this.#refresh(); };
       setTimeout(again, 250);
     });
     // Tilting starts the terrain; back near flat it is switched off again to save battery and memory.
@@ -69,10 +69,10 @@ export class SkiMap {
     const has = !!this.map.getTerrain();
     if (on !== has) this.map.setTerrain(on ? { source: 'terrain', exaggeration: 1.15 } : null);
   }
-  flat() {
+  flat(ms = 500) {
     const map = this.map; this.flattening = true; this.is3d = false; this.onMode(false);
     map.once('moveend', () => { this.#terrain(false); this.flattening = false; });
-    map.easeTo({ pitch: 0, duration: map.getPitch() < 1 ? 0 : 500 });
+    map.easeTo({ pitch: 0, duration: map.getPitch() < 1 ? 0 : ms });
   }
   toggle3d() {
     if (this.is3d) return this.flat();

@@ -84,7 +84,7 @@ export function svg(name, size = 28, stroke = 2.2) {
 }
 const comma = (s) => (getLang() === 'it' ? s.replace('.', ',') : s);
 export const dist = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${comma((m / 1000).toFixed(m < 9950 ? 1 : 0))} km`);
-export const mb = (n) => `${Math.max(1, Math.round(n / 1e6))} MB`;
+export const mb = (n) => `${Math.max(1, Math.round(n / 1e6))}\u00a0MB`;
 
 /** Replaces the children of an element only when `key` changed, so that a tap is never lost to a redraw. */
 export function fill(el, key, build) {

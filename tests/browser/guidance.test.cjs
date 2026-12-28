@@ -40,6 +40,7 @@ test('no way out: the reason is said once and can be read', T, () => with_({}, a
   const top = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name === "Ciampinoi"), q = S.net.nodes[l.b]; return [q.lon, q.lat]; }');
   await app.plan('Selva', 'Corvara'); await app.start(); const out = await app.run(still(top, at('16:05:00'), 300, { every: 5 })), said = all(out);
   assert.ok(said.filter((x) => /before you could get there/.test(x)).length === 1 && said.length <= 3, said.join(' | ')); assert.match(out.at(-1).text, /^No route from here$/); assert.match(out.at(-1).card, /lifts on the way close before you could get there/); assert.doesNotMatch(out.at(-1).card, /chosen time/);
+  assert.match(await p.textContent('#navList'), /Arrival unknown/); assert.doesNotMatch(await p.textContent('#navList'), /\d\d:\d\d/);
   assert.ok(await p.evaluate(() => [...document.querySelectorAll('#navCard .words > *')].every((e) => e.scrollHeight <= e.clientHeight + 2)), 'text cut off');
 }));
 
@@ -67,6 +68,10 @@ test('after the arrival nobody is sent back, and the guide ends by itself', T, (
   const away = await app.run(still([end[0] + 0.004, end[1]], t0 + 90000, 20)); assert.deepEqual(all(away), []); assert.equal(await app.state('(S) => !!S.nav'), false); assert.ok(await p.isVisible('#tabRoute')); assert.equal(await p.$('#resume'), null);
 }));
 
+test('too late for the whole circuit: one tap leads home instead', T, () => with_({ at: '2026-12-28T13:10:00Z', here: { lon: 11.8738, lat: 46.4983 } }, async (app, p) => {
+  await app.home('Selva'); await p.click('#tabSr'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await p.textContent('#noRoute'), /full circuit is not possible/);
+  await p.click('#findRest'); await p.waitForSelector('#startNav'); const r = await app.state('(S) => ({ ok: S.route.ok, arrive: S.route.arrive, lifts: S.route.lifts })'); assert.ok(r.ok && r.lifts >= 3 && r.arrive < 17 * 60, JSON.stringify(r));
+}));
 test('ended by a glove, and half way round after a restart: one tap goes on', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', tour: 'cw' } }, at: '2026-12-28T12:00:00Z' }, async (app, p) => {
   const here = await app.state(base, 'Sole'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here); await app.home('Corvara');
   await p.click('#resume .btn'); await p.waitForSelector('#startNav'); assert.ok(await app.state('(S) => S.route.ok && S.route.lifts >= 5 && S.route.lifts < 14'));

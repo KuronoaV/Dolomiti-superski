@@ -17,11 +17,13 @@ new icon while you have signal and tap Menu, "Download for offline". **Android:*
 - Flat map, 3D terrain (two fingers up, or the 3D button) and a winter satellite picture.
 - Directions between any two places with a limit on difficulty, step by step, only over connected pistes (downhill) and lifts
   (allowed direction). If there is no way, it says so and why.
-- Live navigation with voice: follows the GPS, announces the next step, plans again when you leave the route.
+- Live navigation with voice: follows the GPS, announces the next step, plans again when you leave the route or take another lift.
+  Without a usable position the steps go on by hand.
 - Sellaronda in both directions, with a warning when the last pass may not be crossed by 15:30.
 - Ski passes: Dolomiti Superski or a valley pass. The map dims what the pass does not cover, directions avoid it.
 - About 3000 places to eat, with a short description, price level and guide awards where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
+- An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
 
@@ -30,10 +32,12 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  An official record never makes a piste easier than the map says.
+  782 pistes are matched with 716 official records; where the two disagree the app shows and uses the harder grade.
 - **Lift hours** come from the official records. A lift with unknown hours is used only between 9:00 and 16:00.
   Riding a lift down is offered only where the map data allows it, with a note to ask the staff.
 - **15:30** is the advice of the [Val di Fassa ski area](https://www.fassa.com/en/ski-lifts-slopes/ski-tours/sellaronda) for crossing the last pass.
+- **During navigation** a late last pass has priority over every other message, a closed lift is never given as an instruction,
+  and a plan made for another day is planned again for now. Warnings are never covered, also on small phones and with large text (tested).
 - **Status** is "reported", not "live": the official feed can lag by hours. It is asked for each time and never stored.
   The official [live page](https://www.dolomitisuperski.com/en/live-info) blocks automatic requests, so the app links to it.
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
@@ -46,6 +50,17 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   background: during navigation the app must stay open. The screen is kept on where iOS allows it (18.4 or later for installed apps).
 - **Privacy.** The position stays in memory: never saved, logged or sent. No analytics. Every file is served from this site;
   the only outside request is the lift status, without any information about the user.
+
+## Known gaps
+
+- Official runs that OpenStreetMap does not have, so they are missing here: Stries (44, Cortina), La Ciampinoi (Val Gardena, 515 m),
+  Pre Dai Corf - Gran Risa (17A, Alta Badia), Crazy Horse (18, Plose) and the small slopes of Deutschnofen, Terenten and Antermoia.
+- Hours are unknown for 85 of 471 lifts. Most are practice lifts; the larger ones are mainly in Cortina (Cortina Skyline, Col de Varda, San Marco,
+  Rio Gere - Son Forca, Fedare - Nuvolao), and Cherz I, Piz Seteur 2, Pradel - Rodella and Vigo - Catinaccio. The app says so at the step.
+- Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
+- About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
+- The official My Dolomiti app could not be run for a comparison. Runs, lifts, grades and hours were checked against the operator's open data instead.
+- Travel times are estimates for an average skier without queues. Nobody has skied these routes with the app yet.
 
 ## Sources
 

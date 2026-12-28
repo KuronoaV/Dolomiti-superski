@@ -232,7 +232,8 @@ function card() {
 function setVoice(on) { const n = S.nav; S.voice = on; saved.set('voice', on); if (on) { unlock(); say(spokenStep(n.route.steps[n.step])); } else hush(); show(true); }
 function bar() {
   const n = S.nav, arrive = n.route.arrive + navDelta(), left = Math.max(1, Math.round(arrive - (navAt() + navDelta()))), long = left >= 60 ? `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : `${left} ${t('min')}`;
-  return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, hm(arrive)), h('small', {}, `${long}, ${dist(n.tracker.remaining)}`)),
+  const known = !n.no && !shutLift(); // with no way on, a time of arrival would be invented
+  return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, known ? hm(arrive) : '–'), h('small', {}, known ? `${long}, ${dist(n.tracker.remaining)}` : t('arriveNo'))),
     h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 27)),
     h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
     h('button', { id: 'navEnd', onclick: endNav }, t('end'))];
@@ -246,7 +247,7 @@ export function show(force) {
   const key = [n.step, dist(v.left), v.joined, v.lost, v.weak, !!n.done, v.riding, v.m < 45, !!n.finding, n.no && n.why, on, live(), n.on && dist(n.on.left), shutLift()?.i, S.gps, v.away !== null && v.away > 60 ? dist(v.away) : '', force ? Math.random() : ''].join();
   fill($('navCard'), key, card);
   fill($('navWarn'), w ? w.key + w.head + (w.text || '') : '', () => (w ? h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))) : []));
-  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice].join(), bar);
+  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.no, !!shutLift()].join(), bar);
   if (w && w.say && !n.warned.has(w.key)) { n.warned.add(w.key); navigator.vibrate?.([300, 120, 300]); speak(w.say); }
   if ($('pocket')) pocketText();
   if (isOpen('navlist') && force) redraw('navlist');
@@ -264,10 +265,10 @@ function lookAt(s) { S.sheet && close(); if (s.line.length < 2) return; S.nav.us
 
 PAGES.navlist = () => {
   const n = S.nav; if (!n) return { title: '', body: [] };
-  const d = navDelta(), on = sure();
+  const d = navDelta(), on = sure(), time = n.no || shutLift() ? () => null : hm;
   return { title: t('steps'), sub: itemName(n.to), body: [
     box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
-    cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0 + (i >= n.step ? d : 0)), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: hm(n.route.arrive + d), more: false, onclick: close })),
+    cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: time(s.t0 + (i >= n.step ? d : 0)), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
     cells(toggle('navSay', S.voice, t('voiceSet'), null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
 };
 

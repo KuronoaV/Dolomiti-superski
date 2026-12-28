@@ -86,6 +86,8 @@ button:active, a.btn:active { transform: scale(.965); }
 .tabs button { min-height: 62px; border-radius: 31px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: min(var(--f-xs), 3.7vw); font-weight: 640; min-width: 0; }
 .tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .credit { display: flex; justify-content: space-between; gap: 10px; padding: 5px 14px 0; font-size: calc(12 * var(--u)); font-weight: 620; line-height: 1.25; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 10px #fff; }
+/* the map fades out under the last line, so that it can be read over labels and dark pictures */
+#dock::before, #navbar::before { content: ""; position: absolute; z-index: -1; left: -10px; right: -10px; bottom: calc(-1 * max(6px, var(--b) - 12px)); height: calc(max(6px, var(--b) - 12px) + 44px); background: linear-gradient(to top, rgb(255 255 255 / .8), rgb(255 255 255 / .52) 60%, rgb(255 255 255 / 0)); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); -webkit-mask-image: linear-gradient(to top, #000 62%, transparent); mask-image: linear-gradient(to top, #000 62%, transparent); pointer-events: none; }
 .credit button { white-space: nowrap; position: relative; } .credit button::after { content: ""; position: absolute; inset: -14px -14px -14px -20px; }
 
 /* ---------- sheets ---------- */
@@ -180,7 +182,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* very little height: the warning stays, what one is on now goes first */
 :root[data-tight][data-nav] #nav:has(#navWarn > *) .card .now, :root[data-tiny][data-nav] .card .now { display: none; } :root[data-tiny] :is(#side, #left, #navPocket, #navVoice, .credit span) { display: none; }
 .round.sos { display: none; background: var(--sos); color: #fff; font-weight: 800; font-size: calc(15 * var(--u)); } #navbar .round.sos { background: var(--sos); } :root[data-tiny] .round.sos { display: grid; } :root[data-tiny] .credit { justify-content: flex-end; }
-:root[data-least] #navWarn .box :is(svg, b + span), :root[data-least] #notes .note :is(svg, small) { display: none; }
+:root[data-least] :is(#notes, #navWarn) .note :is(svg, small) { display: none; }
 .part { display: grid; gap: 14px; } .part:empty { display: none; }
 #nav { max-height: calc(100% - var(--dock) - var(--t) - 12px); overflow: hidden auto; overscroll-behavior: contain; border-radius: 32px; } #pocket .box { color: #fff; margin-top: 16px; } #pocket .box.caution { color: var(--ink); }
 @media (max-height: 700px) { #side .zoom { display: none; } }

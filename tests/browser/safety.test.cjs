@@ -22,10 +22,11 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
 
   for (const [w, h, size] of [[320, 568, 0], [375, 553, 34], [320, 568, 34], [852, 393, 0], [852, 393, 34], [667, 320, 34], [393, 852, 34]]) test(`the last-pass warning is readable at ${w} x ${h}${size ? ' with the largest text' : ''}`, T, () => with_({ at: '2026-12-28T12:40:00Z', here: ARABBA, width: w, height: h, locale: 'it-IT' }, async (app, p) => {
     await app.open(); if (size) await p.addStyleTag({ content: `:root { font-size: ${size}px !important; } * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }` }); // wide letters: the worst case
-    await app.home('Selva'); await p.click('#btnGps'); await p.waitForFunction(() => /15:30/.test(document.getElementById('notes').textContent)); await p.waitForTimeout(400); assert.ok(await p.evaluate(covered, '#notes > *') < 0.01, 'covered on the map');
+    await app.home('Selva'); await p.click('#btnGps'); await p.waitForFunction(() => /15:30/.test(document.getElementById('notes').textContent)); assert.ok(await app.until(() => p.evaluate(covered, '#notes > *'), (x) => x < 0.01, 15000) < 0.01, 'covered on the map');
     // one tap on the warning finds the way home
-    await p.click('#notes > *'); await p.waitForSelector('#startNav'); assert.match(await p.textContent('#sheetTitle'), /Selva/); await p.click('#startNav'); await p.waitForSelector('#navWarn > *'); await p.waitForTimeout(400);
-    assert.ok(await p.evaluate(covered, '#navWarn > *') < 0.02, 'covered while navigating'); assert.ok(await p.evaluate(() => [...document.querySelectorAll('#navCard .what')].every((e) => e.scrollHeight <= e.clientHeight + 2)), 'instruction cut off');
+    await p.click('#notes > *'); await p.waitForSelector('#startNav'); assert.match(await p.textContent('#sheetTitle'), /Selva/); await p.click('#startNav'); await p.waitForSelector('#navWarn > *');
+    const hidden = await app.until(() => p.evaluate(covered, '#navWarn > *'), (x) => x < 0.02, 15000); if (hidden >= 0.02 && process.env.CI) console.log(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('#nav, #navCard, #navWarn, #navWarn > *, #navbar, #side, #left')].map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className, Math.round(r.top), Math.round(r.bottom), e.scrollHeight]; }).concat([[...document.documentElement.attributes].map((a) => a.name + '=' + a.value).join(' ')]))));
+    assert.ok(hidden < 0.02, `covered while navigating: ${hidden}`); assert.ok(await p.evaluate(() => [...document.querySelectorAll('#navCard .what')].every((e) => e.scrollHeight <= e.clientHeight + 2)), 'instruction cut off');
     const sos = p.locator('[aria-label*="mergenz"]:visible'); assert.ok(await sos.count()); await sos.first().click(); assert.ok(await p.isVisible('#call112'));
   }));
 
