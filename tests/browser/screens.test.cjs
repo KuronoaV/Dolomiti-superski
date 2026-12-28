@@ -97,3 +97,9 @@ run('the way down is on skis; where only a lift goes down, the page of the route
   await app.open(); await app.plan('Belvedere', 'Canazei'); assert.equal(await p.$('#byLift'), null); assert.ok(!/Go down by/.test(await text(p, '#steps'))); await p.click('#btnClose');
   await app.plan('Belvedere', 'Campitello'); assert.match(await text(p, '#byLift'), /^Down by Campitello - Col Rodella \(141\): no open, connected piste leads down there/); assert.match(await text(p, '#steps'), /Go down by gondola Campitello - Col Rodella/);
 });
+
+run('an old report "closed" is a doubt, a fresh one is a closure', { at: '2026-12-28T09:00:00Z', here: SELVA, status: { Items: [...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2026-12-28T06:00:00Z' })).concat([['4_408', '2026-12-25T14:00:06Z'], ['4_409', '2026-12-28T06:00:00Z']].map(([n, d]) => ({ Id: `urn:odhactivitypoi:dss:lift:${n}`, IsOpen: false, Active: true, LastChange: d }))) } }, async (app, p) => {
+  await app.open(); await p.click('#tabLifts'); await p.waitForSelector('#statusTimes'); await p.fill('#liftQ', 'comici'); const list = await text(p, '#liftList'); assert.match(list, /Comici I \(51\)Perhaps closed: old report/); assert.match(list, /Reported closed/);
+  await p.locator('#liftList button', { hasText: '(51)' }).click(); assert.match(await text(p, '#liftStatus'), /Reported closed on .*25.*, with no news since\. It may be open again/);
+  const sets = await app.state('async () => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return [c.closed.size, c.doubt.size]; }'); assert.deepEqual(sets, [1, 1]);
+});

@@ -252,3 +252,4 @@ test('the way down is on skis, a lift goes down only where no piste does', () =>
 test('the lifts with the name of a village belong to it', () => {
   for (const [n, lift] of [['Alba', 'Alba – Ciampac'], ['Pozza', 'Pozza - Buffaure'], ['Cortina', 'Cortina - Colfiere']]) { const l = net.lifts.find((x) => x.name === lift); assert.ok(l, lift); assert.ok(endsFor(net, findHomes(index).find((h) => h.n === n).i).some((e) => e.n === l.a), `${n}: ${lift}`); }
 });
+test('no direction leads over a run that is reported not to exist', () => { assert.ok(!net.pistes.some((p) => /Monte Pana-Saslong/.test(p.name))); });

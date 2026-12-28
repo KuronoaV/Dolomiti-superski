@@ -25,6 +25,12 @@ export function parse(items, now = Date.now()) {
   return { by, newest, stale: !newest || now - newest > FEED_LIMIT };
 }
 
+/**
+ * A lift that ran this season, was reported closed (a storm) and has had no newer report for a day and a half: the record may simply have been forgotten,
+ * the operators' own pages have shown such lifts open. A lift that never opened (closed since its season began) stays closed.
+ */
+export const doubtful = (r, seasonStart, now = Date.now()) => !!r && !r.open && now - r.changed > FEED_LIMIT && !!seasonStart && r.changed > Date.parse(seasonStart) + 3 * 864e5;
+
 export class Status {
   constructor(onChange) { this.onChange = onChange; this.data = null; this.state = 'idle'; }
   /** Data that may be shown now, or null. */

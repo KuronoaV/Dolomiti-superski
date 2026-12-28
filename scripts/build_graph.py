@@ -40,6 +40,7 @@ for e in raw["elements"]:
 # drag lift abandoned according to its note only; gondola "open only in summer"; private cable car of a power company
 REMOVED = {1597387738, 172645946, 1061407840,
            49246982, 325826330, 325826331, 49248801, 474485949, 921667478, 921667479,  # Palma (Zoldo): lift and runs are not on the operator's list (skicivetta.com, read 2026-12-28)
+           1239280934,  # "Verbindung Monte Pana-Saslong": black on the operator's map 2025/26, but without a record or a status, and reported not to exist: left out until it is confirmed
            48468607}  # Plose "Trainingspiste - CAI": neither on the operator's map for 2026/27 nor in its list of slopes
 # corrections from the operators' maps (altabadia.org November 2026, carezza.it 2025/26)
 TAGS = {919755858: {"piste:difficulty": "intermediate"}, 919755859: {"piste:difficulty": "intermediate"},  # run 5 is red from Piz Arlara down to 4½

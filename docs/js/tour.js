@@ -212,7 +212,7 @@ export function endsFor(net, place, around = false) {
   return [
     ...runs,
     ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
-    ...at, ...ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)),
+    ...at, ...ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: near <= 500 })), // spare: there is a closer way to arrive, this one counts only where that cannot be reached
   ];
 }
 

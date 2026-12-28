@@ -43,6 +43,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **During navigation** a late last pass has priority over every other message, a closed lift is never given as an instruction,
   and a plan made for another day, hour or place is planned again for now, from the skier's position. Warnings are never covered, also on small phones and with large text (tested).
 - **Status** is "reported", not "live": the official feed can lag by hours. It is asked for each time and never stored.
+  A lift that ran this season, was reported closed and has had no news for 36 hours is shown as "perhaps closed" (after the storm of 25 December one record stayed closed
+  while the operators' own pages showed the lift open). Directions use it only where it saves a quarter of an hour, with a note.
   The official [live page](https://www.dolomitisuperski.com/en/live-info) blocks automatic requests, so the app links to it.
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
@@ -66,6 +68,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 
 ## Known gaps
 
+- The black link from Monte Pana to the Saslong finish is left out: it is on the operator's map 2025/26 and in OpenStreetMap, but it has no record or status in the official data and was reported not to exist.
 - Official runs that OpenStreetMap does not have, so they are missing here: Stries (44, Cortina), La Ciampinoi (Val Gardena, 515 m),
   Pre Dai Corf - Gran Risa (17A, Alta Badia), Crazy Horse (18, Plose) and the small slopes of Deutschnofen, Terenten and Antermoia.
 - Hours are unknown for 82 of 468 lifts. Most are practice lifts; the larger ones are mainly in Cortina (Cortina Skyline, Col de Varda, San Marco,

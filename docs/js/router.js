@@ -155,10 +155,11 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  * starts/ends: [{kind:'node', n, d?} | {kind:'edge', e, t, d?}]  (d = metres from the real place)
  * opts: max (1 blue, 2 red, 3 black), depart (minutes after midnight), date, useHours, closed (Set of lift ids),
  *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids),
+ *       doubt (Set of lift ids that may be closed: only where they save a quarter of an hour),
  *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
 export function findRoute(net, adj, starts, ends, opts = {}) {
-  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, down = false } = opts;
+  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, down = false } = opts;
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste));
@@ -210,6 +211,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
         dt = t - time[u] + x.ride;
         pen = 2 + (l.across || drop(net, u, x.to) <= SKI_DROP ? 0 : down ? 12 : RIDE_DOWN);
         if (preferLifts && !preferLifts.has(l.id)) pen += 15;
+        if (doubt && doubt.has(l.id)) pen += 15;
       } else if (x.k === 'w') {
         if (x.w.limit > max) continue;
         const slope = x.w.why === 'slope area'; // skied, but without a drawn piste

@@ -4,22 +4,24 @@ import { metres } from './net.js';
 import { planRoute, planSellaronda, wayHome, inSeason } from './plan.js';
 import { RING } from './tour.js';
 import { rome } from './time.js';
-import { Status } from './status.js';
+import { Status, doubtful } from './status.js';
 import { needPosition, settle } from './gps.js';
 import { seated } from './guide.js';
 
 export const status = new Status(() => status.changed());
 status.changed = () => {};
 
+/** Reported closed, but the report is old: used only where it saves a lot, and always with a note. */
+export const inDoubt = (l, r) => doubtful(r, l.hours[0]?.[0]);
 /** Reported closures count for today only; what the skier marked as closed always counts. */
 export function closedNow(date) {
-  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes);
+  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes), doubt = new Set();
   const last = status.last && rome(new Date(status.last.at)).date === date ? status.last.by : null;
   if (date === today() && last) {
-    for (const l of S.net.lifts) { const r = last.get(l.official); if (r && !r.open) lifts.add(l.id); }
+    for (const l of S.net.lifts) { const r = last.get(l.official); if (r && !r.open) (inDoubt(l, r) && !S.shut.lifts.has(l.id) ? doubt : lifts).add(l.id); }
     for (const p of S.net.pistes) { const r = last.get(p.official); if (r && !r.open) pistes.add(p.id); }
   }
-  return { closed: lifts, closedPistes: pistes };
+  return { closed: lifts, closedPistes: pistes, doubt };
 }
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
 export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);

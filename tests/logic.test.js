@@ -8,7 +8,7 @@ import { Tracker } from '../docs/js/guide.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { missedLift, passCheck } from '../docs/js/tour.js';
-import { parse, url } from '../docs/js/status.js';
+import { parse, url, doubtful } from '../docs/js/status.js';
 import { boardTime } from '../docs/js/router.js';
 
 test('English and Italian have the same texts and placeholders', () => {
@@ -68,6 +68,17 @@ test('reported status: old or withdrawn records are not used', () => {
   assert.equal(a.stale, false); assert.equal(a.by.get('4_1').open, true); assert.equal(a.by.get('4_2').open, false); assert.equal(a.by.has('4_3'), false);
   assert.equal(parse([rec('4_1', true, '2026-12-20T08:00:00Z')], now).stale, true); assert.equal(parse([], now).stale, true);
   const u = new URL(url('lifts')); assert.equal(u.host, 'tourism.opendatahub.com'); assert.ok(!/lat|lon|key|token/i.test(u.search));
+});
+
+test('a closure that nobody has renewed for days is a doubt, a lift that never opened stays closed', () => {
+  const now = Date.parse('2026-12-28T07:00:00Z'), r = (open, d) => ({ open, changed: Date.parse(d) });
+  assert.equal(doubtful(r(false, '2026-12-25T14:00:00Z'), '2026-12-03', now), true); // closed in a storm, no news for days
+  assert.equal(doubtful(r(false, '2026-12-27T14:00:00Z'), '2026-12-03', now), false); // yesterday afternoon
+  assert.equal(doubtful(r(false, '2026-12-04T00:05:00Z'), '2026-12-03', now), false); // never opened
+  assert.equal(doubtful(r(false, '2026-12-25T14:00:00Z'), undefined, now), false); assert.equal(doubtful(r(true, '2026-12-25T14:00:00Z'), '2026-12-03', now), false); assert.equal(doubtful(null, '2026-12-03', now), false);
+  // Directions use such a lift only where it saves a quarter of an hour.
+  const from = find('town', 'Selva'), to = find('town', 'Corvara'), o = { max: 3, date: DAY, min: 600 }, a = planRoute(net, adj, from, to, o), used = new Set(a.legs.filter((l) => l.k === 'lift').map((l) => l.l.id)), b = planRoute(net, adj, from, to, { ...o, doubt: used }), c = planRoute(net, adj, from, to, { ...o, closed: used });
+  assert.ok(b.ok && (!c.ok || b.arrive <= c.arrive + 1e-6));
 });
 
 test('every script can be read by a browser, and every text it asks for exists', async () => {

@@ -10,7 +10,7 @@ import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
-import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
+import { status, plan, closedNow, inDoubt, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks } from './eat.js';
@@ -58,7 +58,7 @@ export function showItem(i, { fly = true, back = null } = {}) {
 // ---------------------------------------------------------------- one place
 export function statusOf(l) {
   const w = liftWindow(l, today()), now = rome().min, r = status.of(l.official);
-  if (r && !r.open) return { k: 'closed', label: t('repClosed'), r };
+  if (r && !r.open) return inDoubt(l, r) ? { k: 'doubt', label: t('repDoubt'), r } : { k: 'closed', label: t('repClosed'), r };
   if (r && w.known && w.open && (now < w.from || now > w.to)) return { k: 'outside', label: t('outside'), r };
   if (r) return { k: 'open', label: t('repOpen'), r };
   return { k: 'unknown', label: t('repUnknown') };
@@ -81,7 +81,7 @@ PAGES.place = ({ i, back }) => {
     const l = liftOf(i.id), st = statusOf(l); names = Object.values(l.names);
     if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
     body.push(goTiles(i, avoidTile('lifts', l.id)),
-      box(st.k === 'closed' ? 'late' : st.k === 'open' ? 'good' : '', st.k === 'closed' ? 'warn' : st.k === 'open' ? 'check' : 'info', st.label, st.r ? h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(st.r.changed) }))}. ${t('statusFrom')}`) : t('openInfo')),
+      box({ closed: 'late', doubt: 'caution', open: 'good' }[st.k] || '', { closed: 'warn', doubt: 'warn', open: 'check' }[st.k] || 'info', st.label, st.r ? h('span', { class: 'small' }, st.k === 'doubt' ? t('repDoubtS', { t: niceStamp(st.r.changed) }) : `${cap(t('changed', { t: niceStamp(st.r.changed) }))}. ${t('statusFrom')}`) : t('openInfo'), { id: 'liftStatus' }),
       passLine(l), cells(officeOf(l)), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
     if (l.estimated || l.hours.length) body.push(quiet([l.hours.length ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '', l.estimated ? `${t('rideTime')}: ${t('estimated')}.` : ''].join(' ')));
   } else if (i.type === 'piste') {
@@ -164,7 +164,7 @@ function passBox(p, label = 'lastPass') {
 const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
 PAGES.route = () => {
   const r = S.route; if (!r) return { title: '', body: [] };
-  const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
+  const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, doubts = [...new Set(r.steps.filter((s) => s.k === 'lift' && c.doubt.has(s.lift)).map((s) => s.lift))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
   const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
   return {
     title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, back: () => open(r.tour ? 'sellaronda' : 'directions'), body: [
@@ -172,6 +172,7 @@ PAGES.route = () => {
       S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
+      doubts.length ? box('caution', 'warn', '', t('doubtRoute', { n: doubts.map((i) => liftName(liftOf(i))).join(', ') }), { id: 'doubt' }) : null,
       r.byLift && box(r.byLift.why === 'time' ? 'caution' : '', LIFT_ICON[downLifts(r)[0].type] || 'chair', '', t({ time: 'downTime', harder: 'downHarder', none: 'downNone' }[r.byLift.why], { n: downLifts(r).map(liftName).join(', '), c: r.byLift.needs && t(`d${r.byLift.needs}`) }), { id: 'byLift' }),
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
       r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
@@ -229,12 +230,12 @@ PAGES.lifts = () => {
   if (status.state === 'loading') body.push(box('', 'refresh', t('statusLoad')));
   else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', {}, h('b', {}, h('span', { class: 'big' }, String(openN)), ` ${t('statusOpen', { n: known.length })}`), h('span', { class: 'small' }, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}. ${t('statusFrom')}`)))); } else body.push(box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), '', { id: 'statusNone' }));
   body.push(h('div', { class: 'two' }, official('tile'), tile(t('refresh'), () => status.refresh(true), 'refresh', { id: 'statusRefresh' })));
-  const sr = L.area === 'sr' ? new Set(['cw', 'ccw'].flatMap((d) => tourLifts(S.net, d).map((x) => x.l.id))) : null, order = { closed: 0, unknown: 1, outside: 2, open: 2 }, colour = { closed: 'color:var(--sos)', open: 'color:var(--ok)' };
+  const sr = L.area === 'sr' ? new Set(['cw', 'ccw'].flatMap((d) => tourLifts(S.net, d).map((x) => x.l.id))) : null, order = { closed: 0, doubt: 0, unknown: 1, outside: 2, open: 2 }, colour = { closed: 'color:var(--sos)', open: 'color:var(--ok)' };
   const list = h('ul', { class: 'cells', id: 'liftList' }), more = h('div', {});
   const draw = () => {
     let all = S.net.lifts.filter((l) => (l.name || l.ref) && (L.area === 'near' || (sr ? sr.has(l.id) : l.area === L.area))).map((l) => ({ l, st: statusOf(l), m: metres(...at, ...l.line[0]) }));
     if (L.text) { const w = fold(L.text); all = all.filter(({ l }) => fold(`${l.name} ${l.ref} ${Object.values(l.names).join(' ')}`).includes(w)); }
-    if (L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state));
+    if (L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state || (L.state === 'closed' && st.k === 'doubt')));
     all.sort((a, b) => (L.area === 'near' ? a.m - b.m : order[a.st.k] - order[b.st.k] || a.l.name.localeCompare(b.l.name)));
     list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: [h('b', { style: colour[st.k] || null }, st.label), ` · ${hoursText(l)}`], more: false, attrs: { 'aria-label': [liftName(l), t(l.type), st.label, hoursText(l)].join(', ') }, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
     if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));

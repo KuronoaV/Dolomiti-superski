@@ -63,16 +63,17 @@ function whyDown(net, r, go, max) {
 
 /** opts: { max, date, min, closed, closedPistes, pass } */
 export function planRoute(net, adj, from, to, opts) {
-  const { max = 3, date, min, closed = null, closedPistes = null, pass = null } = opts;
+  const { max = 3, date, min, closed = null, closedPistes = null, pass = null, doubt = null } = opts;
   const { sets, distance } = startSets(net, from);
   if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
-  const ends = endsFor(net, to);
+  const every = endsFor(net, to), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
   let way = [sets, ends];
-  const attempt = (o) => { for (const s of way[0]) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, pass, ...o }); if (r.ok) return r; } return null; };
+  const attempt = (o) => { for (const s of way[0]) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, pass, doubt, ...o }); if (r.ok) return r; } return null; };
   const anyhow = { max: 3, useHours: false, closed: null, closedPistes: null, pass: null };
   let r = skiFirst(net, attempt);
+  if (!r && ends !== every && ends.length < every.length) { way = [sets, every]; r = skiFirst(net, attempt); if (!r) way = [sets, ends]; }
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
     const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts.filter(walkable(net, from))], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
@@ -102,13 +103,13 @@ export function planRoute(net, adj, from, to, opts) {
 export function planSellaronda(net, adj, dir, from, home, opts) {
   // rest: true = from here on towards home only; sequence = the lifts left of a tour already begun.
   // With rest the answer may be the plain way home (straight: true), or carry it as an alternative (direct).
-  const { max = 3, date, min, closed = null, closedPistes = null, pass = null, rest = false } = opts;
+  const { max = 3, date, min, closed = null, closedPistes = null, pass = null, doubt = null, rest = false } = opts;
   if (max < 2) return { ok: false, reason: 'difficulty', needs: 2 };
   const out = pass ? tourLifts(net, dir).filter((x) => !pass.has(x.l.id)).map((x) => x.l.id) : [];
   if (out.length) return { ok: false, reason: 'pass', lifts: out };
   const { sets, distance } = startSets(net, from);
   if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
-  const ends = endsFor(net, home);
+  const ends = endsFor(net, home).filter((x) => !x.spare);
   const useHours = inSeason(net, date);
   let last = null;
   // Already on the way: home may be round the corner, or the rest of the circuit may not be possible in time any more.
@@ -117,7 +118,7 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
     if (!s.length) continue;
     const sequence = opts.sequence || (rest ? restOfTour(net, adj, dir, s, home, { max, closed, closedPistes, pass }) : null);
     if (rest && !sequence) continue;
-    const go = (o) => planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, sequence, ...o }), r = skiFirst(net, go);
+    const go = (o) => planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, doubt, sequence, ...o }), r = skiFirst(net, go);
     if (r.ok) {
       const x = finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id), byLift: whyDown(net, r, go, max) }, max);
       if (!straight || straight.pass || !x.ok) return x.ok || !straight ? x : straight;
