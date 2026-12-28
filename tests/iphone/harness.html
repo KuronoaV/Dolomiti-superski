@@ -28,6 +28,14 @@ await step('3D graphics of this simulator', async () => {
   g.linkProgram(p); const fine = g.getProgramParameter(p, g.LINK_STATUS); g.useProgram(p); g.drawArrays(g.POINTS, 0, 1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); await post('log', `first drawing ${fine ? 'fine' : 'failed'}, ${Math.round(performance.now() - t2)} ms`);
 });
 frame.src = '/Dolomiti-superski/';
+const probe = new URLSearchParams(location.search).get('probe');
+if (probe) {
+  await step(`probe ${probe}`, async () => {
+    await until('the notice', () => seen('#introOk'), 60000); await tap('#introOk'); await until('the map', ready, 60000); await wait(1500); if (seen('#btnClose')) await tap('#btnClose');
+    for (const b of ['#zoomIn', '#zoomIn', '#zoomIn', '#zoomOut']) { $(b).click(); await wait(1200); } await shot(`probe-${probe}`);
+  });
+  await post('done', failed); await new Promise(() => {});
+}
 await step('starts', async () => { await until('the notice', () => seen('#introOk'), 60000); hook(); await shot('intro'); await tap('#introOk'); await until('the map', ready, 90000); await wait(2500); if (seen('#btnClose')) await tap('#btnClose'); await wait(1500); await shot('map'); });
 await step('browser has what the app needs', async () => {
   const w = win(), info = { ua: w.navigator.userAgent, glass: w.CSS.supports('-webkit-backdrop-filter', 'blur(1px)') || w.CSS.supports('backdrop-filter', 'blur(1px)'), wake: 'wakeLock' in w.navigator, say: 'speechSynthesis' in w, voices: w.speechSynthesis?.getVoices().filter((v) => /^(it|en)/.test(v.lang)).length, sw: 'serviceWorker' in w.navigator, zip: 'DecompressionStream' in w, w: w.innerWidth, h: w.innerHeight, wide: doc().documentElement.scrollWidth };

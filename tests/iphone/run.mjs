@@ -15,10 +15,23 @@ say(`available: ${runtimes.map(([k]) => k.split('.').at(-1)).join(', ')}`);
 const [system, list] = runtimes.filter(([k]) => k.includes(`iOS-${wanted}`)).at(-1) || runtimes.at(-1), phones = list.filter((d) => /^iPhone/.test(d.name)), phone = phones.find((d) => /^iPhone \d+$/.test(d.name)) || phones[0];
 say(`${phone.name}, ${system.split('.').at(-1)}`);
 
-let n = 0, beat = null, done = null;
+/** The app with parts of the map taken away, to find what a simulator's graphics cannot do. Each: [layers to keep, other changes]. */
+const PROBES = {
+  background: ['l.type === "background"'], base: ['l.source === "base" && l.type !== "symbol" || l.type === "background"'], 'no-hills': ['l.type !== "hillshade"'], 'no-labels': ['l.type !== "symbol"'],
+  'hills-only': ['l.type === "hillshade" || l.type === "background"'], 'no-glass': ['true', 'glass'], 'low-resolution': ['true', 'low'], all: ['true'],
+};
+let n = 0, beat = null, done = null, probe = null;
+/** Serves the changed files of a probe. */
+const changed = (path) => {
+  const file = path.replace('/Dolomiti-superski/', ''), text = () => readFileSync(new URL(`../../docs/${file}`, import.meta.url), 'utf8'), [keep, other] = PROBES[probe];
+  if (file === 'js/map.js') { const s = text().replace(/style: (mapStyle\(\{.*\}\)),\n/, (_, x) => `style: ((s) => ({ ...s, layers: s.layers.filter((l) => ${keep}) }))(${x}),\n`); return ['text/javascript', other === 'low' ? s.replace(/pixelRatio: [^\n]*2\),/, 'pixelRatio: 1,') : s]; }
+  if (file === 'css/app.css' && other === 'glass') return ['text/css', text().replace(/(-webkit-)?backdrop-filter:[^;}]*;?/g, '')];
+  return null;
+};
 const shot = async (name) => { const f = `${out}/${String(++n).padStart(2, '0')}-${name}.png`; try { await sim('io', phone.udid, 'screenshot', f); } catch (e) { say(`no picture ${name}: ${e.message.slice(0, 200)}`); } };
 const page = readFileSync(new URL('./harness.html', import.meta.url));
-const srv = await serve(8099, (req, res, u) => {
+const answer = (req, res, u) => {
+  if (probe && !u.pathname.startsWith('/__test/')) { if (u.pathname.endsWith('/sw.js')) { res.writeHead(404); res.end(); return true; } const c = changed(u.pathname); if (!c) return false; res.writeHead(200, { 'content-type': c[0], 'cache-control': 'no-store' }); res.end(c[1]); return true; }
   if (!u.pathname.startsWith('/__test/')) return false;
   if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(page); return true; }
   let body = ''; req.on('data', (d) => { body += d; }).on('end', async () => {
@@ -31,18 +44,19 @@ const srv = await serve(8099, (req, res, u) => {
     beat.at = Date.now(); res.writeHead(200, { 'content-type': 'application/json' }); res.end('true');
   });
   return true;
-});
+};
+const srv = await serve(8099, answer), extra = await serve(8100, answer); // the probes have an address, and so a storage, of their own
 
 /** Opens the test page and follows it until it has finished or gone silent. */
-async function drive(query) {
+async function drive(query, port = 8099, patience = 180) {
   beat = null; done = null; srv.state.down = false;
-  for (let i = 0; i < 4 && !beat; i++) { await sim('openurl', phone.udid, `http://localhost:8099/__test/harness.html${query}`).catch((e) => say(e.message.slice(0, 200))); for (let k = 0; k < 90 && !beat; k++) await wait(1000); if (!beat) { say('Safari has not opened the page yet'); await shot('waiting'); } }
+  for (let i = 0; i < 4 && !beat; i++) { await sim('openurl', phone.udid, `http://localhost:${port}/__test/harness.html${query}`).catch((e) => say(e.message.slice(0, 200))); for (let k = 0; k < 90 && !beat; k++) await wait(1000); if (!beat) { say('Safari has not opened the page yet'); await shot('waiting'); } }
   if (!beat) return 'Safari never opened the page';
   for (let told = 0; done === null; await wait(1000)) {
     const quiet = Math.round((Date.now() - beat.at) / 1000);
     if (quiet < 20) told = 0;
     if (quiet > 25 && !told) { told = 1; say(`page silent for ${quiet} s during "${beat.step}"`); await shot('silent'); }
-    if (quiet > 180) return `the page stopped during "${beat.step}"`;
+    if (quiet > patience) return `the page stopped during "${beat.step}"`;
   }
   return done ? `${done} steps failed` : '';
 }
@@ -52,11 +66,14 @@ let failed = await drive('');
 if (/stopped/.test(failed)) {
   say(`${failed}; again without 3D graphics`);
   await sim('spawn', phone.udid, 'log', 'show', '--last', '6m', '--style', 'compact', '--predicate', 'process CONTAINS "WebKit" AND (messageType == error OR messageType == fault)').then((t) => writeFileSync(`${out}/webkit.log`, t.split('\n').slice(-3000).join('\n'))).catch((e) => say(e.message.slice(0, 200)));
+  const results = [];
+  for (probe of Object.keys(PROBES)) { await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); const r = await drive(`?probe=${probe}`, 8100, 35); results.push(`${probe}: ${r || 'fine'}`); say(`probe ${results.at(-1)}`); }
+  probe = null; say(`PROBES ${results.join(' | ')}`);
   await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); failed = await drive('?flat=1');
 }
 // the page by itself, as people see it: with the real toolbars, then from the phone without a network
 srv.state.down = false; await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/'); await wait(25000); await shot('whole-page');
 srv.state.down = true; await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/?again'); await wait(25000); await shot('whole-page-offline');
 say(failed ? `failed: ${failed}` : 'all steps passed');
-srv.close(); await sim('shutdown', phone.udid).catch(() => {});
+srv.close(); extra.close(); await sim('shutdown', phone.udid).catch(() => {});
 process.exit(failed ? 1 : 0);

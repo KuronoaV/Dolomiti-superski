@@ -1,5 +1,5 @@
 name: iPhone simulator
-# The real Safari of iOS. Separate from the other tests, because it waits long for a Mac.
+# The real Safari of iOS, and Safari's engine on Apple's graphics. Separate from the other tests, because it waits long for a Mac.
 on:
   push:
     branches: ["claude/**"]
@@ -10,7 +10,7 @@ concurrency: { group: "iphone-${{ github.sha }}" }
 jobs:
   safari:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix: { ios: ["18", "26"] }
@@ -22,3 +22,16 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "iphone-ios${{ matrix.ios }}", path: shots, retention-days: 3 }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install webkit
+      - run: node tests/iphone/mac.cjs shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac-webkit, path: shots, retention-days: 3 }
