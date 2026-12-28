@@ -95,5 +95,5 @@ run('satellite pictures, places to eat, language', { here: SELVA }, async (app, 
 
 run('the way down is on skis; where only a lift goes down, the page of the route says why', { here: { lon: 11.7903, lat: 46.4456 } }, async (app, p) => {
   await app.open(); await app.plan('Belvedere', 'Canazei'); assert.equal(await p.$('#byLift'), null); assert.ok(!/Go down by/.test(await text(p, '#steps'))); await p.click('#btnClose');
-  await app.plan('Belvedere', 'Campitello'); assert.match(await text(p, '#byLift'), /^Down by Campitello - Col Rodella \(141\): no open, connected piste leads down there/); assert.match(await text(p, '#steps'), /Go down by the .* Campitello - Col Rodella/);
+  await app.plan('Belvedere', 'Campitello'); assert.match(await text(p, '#byLift'), /^Down by Campitello - Col Rodella \(141\): no open, connected piste leads down there/); assert.match(await text(p, '#steps'), /Go down by gondola Campitello - Col Rodella/);
 });
