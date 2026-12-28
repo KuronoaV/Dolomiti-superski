@@ -27,6 +27,11 @@ test('started somewhere else than planned: at once the way from there, and nobod
   await p.click('#navEnd'); await app.plan('', 'Corvara', async () => { await p.click('#from'); await p.click('#pickGps'); }); const r = await app.state('(S) => { window.__r = S.route; return S.route.steps[0].k; }'); assert.equal(r, 'reach');
   await app.start(); assert.ok(await app.state('(S) => S.nav.route === window.__r'), 'not planned again');
 }));
+test('started without a position: when the first one is somewhere else, silently the way from there', T, () => with_({}, async (app, p) => {
+  const lift = await app.state(base, 'Dantercëpies I'), b = [lift[0] - 0.0039, lift[1] - 0.0009]; await app.plan('Dantercëpies I', 'Corvara'); await app.start(); assert.match(await p.textContent('#navCard'), /Take the gondola|Dantercëpies I/);
+  await app.run(still(b, at('09:00:20'), 2)); await app.until(() => app.state('(S) => S.nav.route.steps[0].k'), (k) => k === 'reach'); assert.equal(await app.state('(S) => S.nav.route.steps[0].k'), 'reach');
+  const said = all(await app.run(still(b, at('09:00:24'), 40))); assert.ok(said.length && !said.some((s) => /off the route|New route/i.test(s)), said.join(' | '));
+}));
 test('late at the lift: "turn back" stays, and a closed lift is never the instruction', T, () => with_({ at: '2026-12-28T14:20:00Z' }, async (app, p) => {
   const here = await app.state(base, 'Dantercëpies I'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here);
   await app.plan('Dantercëpies I', 'Corvara'); await app.start();
@@ -70,6 +75,22 @@ test('back on the way after "no route": the arrival is known again', T, () => wi
   await app.run(still(here, at('09:04:00'), 40)); assert.match(await p.textContent('#navText'), /Take the/); assert.match(await p.textContent('#navList'), /\d\d:\d\d/);
   // asked for by hand while on the way: the answer is written, not only spoken
   await p.click('#navList'); await p.click('#recalc'); await p.waitForFunction(() => /cannot be reached/.test(document.getElementById('toast')?.textContent)); // another short message may still be there
+}));
+test('hints at the start wait for the answer to a tap, and "new route" is answered even during a search', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
+  const here = await app.state(base, 'Ciampinoi'), shown = () => p.evaluate(() => window.__toasts.filter((x) => x.text)); await app.plan('Ciampinoi', 'Corvara');
+  await p.evaluate(async () => { // writes down which short message was there and for how long; the first hint is pushed away at once
+    const { toast } = await import(new URL('js/sheet.js', document.baseURI).href), list = window.__toasts = []; let done = false;
+    setInterval(() => {
+      const text = document.getElementById('toast')?.textContent || '', now = performance.now(), last = list.at(-1);
+      if (last?.text === text) last.ms = now - last.from; else list.push({ text, from: now, ms: 0 });
+      if (/screen off/.test(text) && !done) { done = true; toast('An answer', 1500); }
+    }, 50);
+  });
+  await app.start(); await app.run(still(here, at('09:01:00'), 20));
+  const first = await app.until(shown, (l) => l.length > 2); assert.deepEqual(first.slice(0, 3).map((x) => x.text.slice(0, 10)), ['This phone', 'An answer', 'This phone']);
+  await app.state('async (S) => { S.max = 1; S.nav.to = { ...S.nav.to, p: [10.9, 46.0], id: S.nav.to.id }; const n = await import(new URL("js/nav.js", document.baseURI).href); n.reroute(); n.reroute(true); }');
+  const all_ = await app.until(shown, (l) => { const i = l.findIndex((x) => /cannot be reached/.test(x.text)); return i >= 0 && i < l.length - 1; }), answer = all_.find((x) => /cannot be reached/.test(x.text));
+  assert.ok(answer, all_.map((x) => x.text).join(' | ')); assert.ok(answer.ms > 7000, `the answer stayed for ${Math.round(answer.ms)} ms`);
 }));
 test('only a rough position: says what to switch on and goes on by hand', T, () => with_({}, async (app, p) => {
   const here = await app.state(base, 'Ciampinoi'); await app.plan('Ciampinoi', 'Corvara'); await app.start(); await app.run(still(here, at('09:01:00'), 40, { acc: 3000 }));

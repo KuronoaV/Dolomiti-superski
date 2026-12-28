@@ -82,8 +82,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
   Without any fault (a wrong or late instruction, an unnecessary new route): 96 % with a GPS error of up to 12 m, 73 % with 18 to 25 m.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
-- **Looks:** measured on pictures of the screen: the glass blurs what is behind it, every word on it has enough contrast on the map and on the satellite
-  picture, and every map symbol is centred and has no border.
+- **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on a simulated iPhone with iOS 18.6), every word on it
+  has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.
 - **Safari on a simulated iPhone** (iOS 18.6 and 26.2): start, position, search, directions, navigation, all pages, download, start without a network.
   The simulators on GitHub's virtual Macs cannot draw 3D graphics, so there the app runs without the map. The map itself, with 3D and satellite
   picture, was tested with WebKit on a Mac with Apple graphics.

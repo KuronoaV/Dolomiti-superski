@@ -24,40 +24,61 @@ const sure = () => live() && !weak();
 const here = () => [S.pos.lon, S.pos.lat];
 const speak = (x, urgent) => { if (S.voice) say(x, urgent); };
 
+/** Neither where the route begins nor anywhere on it. */
+const elsewhere = (r) => { const p = here(), near = (d) => d < Math.max(80, S.pos.accuracy * 2); return !(S.routeAt && near(metres(...p, ...S.routeAt))) && !r.steps.some((s) => near(project(s.line, ...p).d)); };
+/** The same journey planned again for now; if there is no way, the old plan stays. */
+async function again(from) {
+  const old = S.route, keep = { route: old, homeAfter: S.homeAfter, when: S.when }; S.when = { ...rome(), now: true };
+  const r = await plan(old.tour ? 'tour' : 'route', { from, to: S.routeTo, dir: old.tour, rest: S.routeRest }).catch(() => ({ ok: false, reason: 'unsafe' }));
+  if (!r.ok) Object.assign(S, keep, { fail: null });
+  return r;
+}
 let starting = false;
 export async function startNav() {
   if (!S.route || starting) return;
   // Sound, compass and position are only allowed in answer to the tap itself.
   const first = unlock(); startGps(true); startCompass(true);
-  const now = rome(), old = S.route, late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90; let again = null;
-  const near = (d) => d < Math.max(80, S.pos.accuracy * 2), away = live() && !(S.routeAt && near(metres(...here(), ...S.routeAt))) && !old.steps.some((s) => near(project(s.line, ...here()).d));
+  const now = rome(), old = S.route, late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90, away = live() && elsewhere(old); let note = null;
   if (late || away) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
-    const keep = { route: old, homeAfter: S.homeAfter, when: S.when };
-    starting = true; S.when = { ...now, now: true }; toast(t('finding'), 15000);
-    const r = await plan(old.tour ? 'tour' : 'route', { from: away ? { type: 'gps' } : S.routeFrom, to: S.routeTo, dir: old.tour, rest: S.routeRest }).catch(() => ({ ok: false, reason: 'unsafe' }));
-    starting = false; $('toast')?.remove();
-    if (!r.ok) Object.assign(S, keep, { fail: null }); // from here there is no way: the guidance begins with the old one and says why
-    if (!r.ok && late) {
-      Object.assign(S, { startFail: { head: t('notNow', { d: niceDate(old.date), t: hm(old.depart) }), text: t('nowNot', { r: failText(r, true).text }) } });
+    starting = true; toast(t('finding'), 15000); const r = await again(away ? { type: 'gps' } : S.routeFrom); starting = false; $('toast')?.remove();
+    if (!r.ok && late) { // without a way from here the guidance begins with the old one and says why
+      S.startFail = { head: t('notNow', { d: niceDate(old.date), t: hm(old.depart) }), text: t('nowNot', { r: failText(r, true).text }) };
       if (isOpen('route')) { redraw('route'); $('startFail')?.scrollIntoView({ block: 'center' }); }
       return;
     }
-    if (r.ok) again = t(late ? 'planNow' : 'planHere');
+    if (r.ok) note = t(late ? 'planNow' : 'planHere');
   }
   S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
   begin(S.route, S.routeTo);
-  close(); trail(); hints(again, keepAwake(true), first);
+  close(); trail(); hints(note, keepAwake(true), first);
   document.documentElement.dataset.nav = '';
   S.map?.setPicked(null); show(true); nav.changed();
   // Without a position the map would stay where the route page left it, with the whole route behind the card.
-  if (S.pos) moved(); else requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !S.pos) S.map?.fit(s.line, room()); });
+  if (live()) moved(); else S.nav.blind = true;
+  if (S.nav.blind) requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !live()) S.map?.fit(s.line, room()); });
+}
+/** Begun without a position, and the first one is somewhere else: silently the way from there. */
+async function place(n) {
+  n.blind = false; if (!elsewhere(n.route)) return;
+  n.placing = true; const r = await again({ type: 'gps' }); n.placing = false;
+  if (S.nav !== n) { if (S.route === r) S.route = null; return; } // ended meanwhile
+  if (r.ok) begin(S.route, S.routeTo); show(true); moved();
 }
 let started = 0;
-/** What has to be known at the start, one message after the other: none of them pushes another one away. */
-async function hints(again, awake, first) {
-  const mine = ++started, show = async (text, ms) => { if (S.nav && mine === started) { toast(text, ms); await pause(ms + 200); } }, pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  if (again) await show(again, 4000);
-  if (!(await awake)) await show(t('screenOff'), 9000); else if (!again) await pause(1500); // the phone needs a moment to list its voices
+/** What has to be known at the start, one message after the other. The answer to a tap comes first: a hint waits for it, and one that was pushed away too soon comes once more. */
+async function hints(note, awake, first) {
+  const mine = ++started, on = () => S.nav && mine === started, pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const show = async (text, ms) => {
+    for (let k = 0; k < 2; k++) {
+      while (on() && $('toast')) await pause(250);
+      if (!on()) return;
+      toast(text, ms); const el = $('toast'), since = performance.now();
+      while (el?.isConnected) await pause(250);
+      if (performance.now() - since > ms / 2) return;
+    }
+  };
+  if (note) await show(note, 4000);
+  if (!(await awake)) await show(t('screenOff'), 9000); else if (!note) await pause(1500); // the phone needs a moment to list its voices
   if (S.voice) await (!hasVoice() ? show(t('noVoice'), 6000) : ios && first && show(t('silent'), 7000));
 }
 function begin(route, to, at = 0) {
@@ -97,6 +118,8 @@ const opens = (s) => { const now = rome(), w = s.k === 'lift' ? liftWindow(liftO
 export function moved() {
   const n = S.nav; if (!n || !S.pos) return;
   if (n.done) { if (metres(...here(), ...n.done.p) > 150) endNav(); return; } // arrived: nobody is sent back to the piste
+  if (n.blind && S.pos.accuracy <= 100) place(n);
+  if (n.placing) return;
   if (!aboard(n)) {
     const before = n.step, v = n.view = n.tracker.update(S.pos, S.posAt);
     n.weakAt = v.weak ? n.weakAt ?? Date.now() : null;
@@ -201,7 +224,8 @@ const ended = () => !!S.nav.no || !!shutLift() || /^liftShut/.test(navWarning()?
 // ---------------------------------------------------------------- a new way when the skier has left the route
 let working = false;
 export async function reroute(byHand = false, why = '') {
-  const n = S.nav, since = Date.now() - (n?.tried || 0); if (!n || working) return;
+  const n = S.nav, since = Date.now() - (n?.tried || 0); if (!n) return;
+  if (working) { if (byHand === true) { n.wanted = true; close(); } return; } // the answer follows as soon as the running search has ended
   // Without a way out: try again quietly, after a minute or some distance.
   if (!byHand && (since < 15000 || (n.no && since < 60000 && metres(...here(), ...n.noAt) < 150))) return;
   const calm = !byHand && (n.view.joined || n.quiet) && slowly(n); working = true; n.tried = Date.now();
@@ -222,15 +246,19 @@ export async function reroute(byHand = false, why = '') {
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, n.to, o);
     if (!r.ok) {
-      const key = [r.reason, r.needs, ...(r.lifts || [])].join(); n.finding = false; if (byHand !== 'shut') { n.no = r; n.noAt = from.p; }
-      if (byHand || key !== n.why) speak(failText(r, true).text);
-      if (byHand && !n.view.lost) toast(failText(r, true).text, 8000); // still on the old way: its card stays, the answer stands beside it
+      const { text } = failText(r, true), key = r.reason + text.replace(/\d+/g, ''); // the same sentence only once, whichever lifts or metres are behind it
+      n.finding = false; if (byHand !== 'shut') { n.no = r; n.noAt = from.p; }
+      if (byHand || key !== n.why) speak(text);
+      if (byHand && !n.view.lost) toast(text, 8000); // still on the old way: its card stays, the answer stands beside it
       n.why = key; show(true); return;
     }
     S.route = r; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
     if (ride) { S.nav.on = { ...ride, off: 0, left: metres(...here(), ...from.p) }; speak(`${t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })} ${spokenStep(r.steps[0])}`); } else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
     S.nav.said.add('go0'); show(true); nav.changed();
-  } finally { working = false; }
+  } finally {
+    working = false;
+    if (S.nav === n && n.wanted) { n.wanted = false; reroute(true); }
+  }
 }
 
 // ---------------------------------------------------------------- what is on the screen

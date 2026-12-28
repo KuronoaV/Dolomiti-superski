@@ -30,13 +30,13 @@ const changed = (path) => {
   return null;
 };
 const shot = async (name) => { const f = `${out}/${String(++n).padStart(2, '0')}-${name}.png`; try { await sim('io', phone.udid, 'screenshot', f); } catch (e) { say(`no picture ${name}: ${e.message.slice(0, 200)}`); } };
-/** Over a fine black and white pattern lie panes of glass: how many of them really blur it, read from a picture of the phone's screen. */
+/** Over a fine black and white pattern lie panes of glass, 46 points high: how many of them really blur it, read from a picture of the phone's screen. */
 const panes = async () => {
   const f = `${out}/${String(++n).padStart(2, '0')}-glass.png`, b = `${out}/glass.bmp`; await sim('io', phone.udid, 'screenshot', f); await run('sips', ['-s', 'format', 'bmp', f, '--out', b]); const d = readFileSync(b); rmSync(b);
   const at = d.readUInt32LE(10), w = d.readInt32LE(18), h = Math.abs(d.readInt32LE(22)), bytes = d.readUInt16LE(28) / 8, line = Math.ceil(w * bytes / 4) * 4, rows = [];
-  for (let y = 0; y < h; y++) { let lo = 255, hi = 0; for (let x = Math.round(w * 0.4); x < w * 0.6; x++) { const v = d[at + y * line + x * bytes + 1]; lo = Math.min(lo, v); hi = Math.max(hi, v); } rows.push(hi - lo); }
-  if (!rows.some((v) => v > 200)) return 'nothing drawn';
-  let found = 0, calm = 0; for (let y = rows.findIndex((v) => v > 200); y >= 0 && y <= rows.findLastIndex((v) => v > 200); y++) { if (rows[y] <= 16) calm++; else { if (calm > 40) found++; calm = 0; } }
+  for (let y = 0; y < h; y++) { let lo = 255, hi = 0, edges = 0, before = null; for (let x = Math.round(w * 0.4); x < w * 0.6; x++) { const v = d[at + y * line + x * bytes + 1]; lo = Math.min(lo, v); hi = Math.max(hi, v); if (before !== null && Math.abs(v - before) > 60) edges++; before = v; } rows.push({ seen: hi - lo, pattern: hi - lo > 200 && edges >= 18 }); }
+  const first = rows.findIndex((r) => r.pattern), last = rows.findLastIndex((r) => r.pattern); if (first < 0) return 'nothing drawn'; // the phone's own bars above and below the page do not count
+  let found = 0, calm = 0; for (let y = first; y <= last; y++) { if (rows[y].seen <= 16) calm++; else { if (calm > 90 && calm < 145) found++; calm = 0; } } // three pixels per point
   return found;
 };
 const page = readFileSync(new URL('./harness.html', import.meta.url));
