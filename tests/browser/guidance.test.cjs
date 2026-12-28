@@ -154,7 +154,7 @@ test('a hint that lies under the list of steps comes again', T, () => with_({ in
   // Inside the page and at once: on a slow computer the hint would otherwise have been on the screen long enough to be read.
   const hint = await p.evaluate(() => new Promise((r) => { const look = setInterval(() => { const e = document.getElementById('toast'); if (e && e.getClientRects().length) { clearInterval(look); const x = e.textContent; document.getElementById('navList').click(); r(x); } }, 20); }));
   assert.match(hint, /screen off/); await app.until(text, (x) => !x); // now it lies under the list
-  await app.until(() => p.$('#toast'), (x) => !x); await p.click('#btnClose'); assert.match(await app.until(text, Boolean), /screen off/);
+  assert.match(await app.until(text, Boolean), /screen off/); // and comes again, over the list if that is still open
 }));
 test('hints at the start wait for the answer to a tap, and "new route" is answered even during a search', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
   const here = await app.state(base, 'Ciampinoi'), shown = () => p.evaluate(() => window.__toasts.filter((x) => x.text)); await app.plan('Ciampinoi', 'Corvara');
