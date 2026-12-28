@@ -53,7 +53,7 @@ export class SkiMap {
   #refresh() {
     if (!this.ready || (!this.pass && !this.off && !this.dirty)) return;
     this.dirty = !!(this.pass || this.off);
-    const f = skiFeatures(this.net, { covered: this.pass?.covered, areas: this.pass?.areas, off: this.off });
+    const f = skiFeatures(this.net, { covered: this.pass?.covered, usable: this.pass?.pistes, off: this.off });
     for (const k of ['pistes', 'numbers', 'lifts', 'liftNames', 'stations']) this.#set(k, f[k]);
   }
 
@@ -73,7 +73,7 @@ export class SkiMap {
   }
   setPhoto(on) { this.photo = on; setPhoto(this.map, on); }
 
-  /** Ski pass: { covered: Set of lifts, areas: Set of area codes, shape: polygons } or null for the whole Dolomiti Superski. */
+  /** Ski pass: { covered: Set of lifts, pistes: Set of pistes, shape: polygons } or null for the whole Dolomiti Superski. */
   setPass(pass) {
     this.pass = pass;
     const p = pass ? pass.shape : [];

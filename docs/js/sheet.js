@@ -1,0 +1,74 @@
+// One sheet of glass at a time: part of the screen for a place or a route, nearly all of it for lists and forms.
+import { S, $ } from './core.js';
+import { t } from './i18n.js';
+import { h, svg } from './ui.js';
+
+/** Pages: name -> (arg) => { title, sub, part, body, foot, close, after } */
+export const PAGES = {};
+export const events = { change() {} };
+let drawn = null;
+
+export function open(name, arg) { S.sheet = { name, arg, big: false }; draw(true); events.change(); }
+export function close() {
+  if (!S.sheet) return;
+  S.sheet = null; drawn = null; $('sheet')?.remove(); delete document.documentElement.dataset.sheet;
+  S.map?.setPicked(null); document.activeElement?.blur?.(); setDock(); events.change();
+}
+export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
+export function redraw(...names) { if (S.sheet && (!names.length || names.includes(S.sheet.name))) draw(false); }
+
+function draw(fresh) {
+  if (!S.net || !S.sheet) return;
+  const { name, arg } = S.sheet, page = PAGES[name](arg), old = $('sheet'), same = !fresh && old && drawn === name;
+  const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
+  const part = page.part && !S.sheet.big, done = page.close || close;
+  const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
+    h('h2', { id: 'sheetTitle' }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
+  const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
+  drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
+  if (old) old.replaceWith(el); else $('ui').append(el);
+  if (top) el.querySelector('.body').scrollTop = top;
+  el.querySelectorAll('.chips').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });
+  document.documentElement.dataset.sheet = part ? 'part' : 'tall'; drawn = name; setDock();
+  if (page.after) page.after(el, fresh);
+}
+
+/** The header is the handle: down closes, up enlarges. */
+function drag(head, el, { grow, shrink }) {
+  let y0 = null, dy = 0;
+  head.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || e.button) return; y0 = e.clientY; dy = 0; el.classList.add('still'); head.setPointerCapture(e.pointerId); });
+  head.addEventListener('pointermove', (e) => { if (y0 === null) return; dy = e.clientY - y0; el.style.transform = `translateY(${dy < 0 ? dy / (grow ? 3 : 8) : dy}px)`; });
+  const end = () => { if (y0 === null) return; y0 = null; el.style.transform = ''; if (dy > 70) shrink(); else if (dy < -34 && grow) grow(); };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', () => { y0 = null; el.style.transform = ''; });
+}
+
+/** Buttons at the side stand above whatever is at the bottom of the screen. */
+export function setDock() {
+  const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
+  if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
+  root.style.setProperty('--dock', innerWidth >= 640 && innerHeight <= 540 ? '0px' : `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`);
+}
+addEventListener('resize', () => setDock());
+
+// ---------------------------------------------------------------- parts used on many pages
+export const btn = (cls, label, onclick, icon, attrs) => h('button', { class: `btn ${cls}`, onclick, ...attrs }, icon && svg(icon, 26), h('span', {}, label));
+export const link = (href, label, icon = 'out', attrs) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, svg(icon, 24), h('span', {}, label));
+export const tile = (label, onclick, icon, attrs) => h('button', { class: 'tile', onclick, ...attrs }, svg(icon, 27), h('span', {}, label));
+export const linkTile = (href, label, icon, attrs) => h('a', { class: 'tile', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, svg(icon, 27), h('span', {}, label));
+/** kind: good, caution, late or '' */
+export const box = (kind, icon, head, text, attrs) => h('div', { class: `box ${kind}`, role: kind === 'late' ? 'alert' : null, ...attrs }, icon && svg(icon, 26), h('div', {}, head && h('b', {}, head), text && h('span', {}, text)));
+export const quiet = (...text) => h('p', { class: 'box quiet' }, h('span', {}, text));
+export const head = (text) => h('h3', { class: 'h' }, text);
+export const cells = (...rows) => h('ul', { class: 'cells' }, rows.flat(3).filter(Boolean).map((r) => (r.tagName === 'LI' ? r : h('li', {}, r))));
+export const row = ({ sign, title, sub, right, rightSub, onclick, attrs, more = true, cls = '' }) => h('button', { class: `item ${cls}`, onclick, ...attrs }, sign, h('span', { class: 't' }, h('b', {}, title), sub && h('small', {}, sub)), (right || rightSub) && h('span', { class: 'r' }, right, rightSub && h('small', {}, rightSub)), more && svg('next', 22));
+export const facts = (list) => h('dl', { class: 'facts' }, list.filter((x) => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+export const group = (label, ...kids) => h('div', { class: 'group' }, h('span', { class: 'lab' }, label), kids);
+export const seg = (id, options, now, pick, cls = '') => h('div', { class: `seg ${cls}`, id, role: 'group' }, options.map(([value, label, extra]) => h('button', { 'aria-pressed': String(now === value), 'data-value': value, onclick: () => pick(value) }, extra, h('span', {}, label))));
+export const toggle = (id, on, label, sub, pick) => h('button', { class: 'switch', id, role: 'switch', 'aria-checked': String(!!on), onclick: () => pick(!on) }, h('span', { class: 't' }, label, sub && h('small', {}, sub)), h('i', {}));
+export const chipRow = (id, options, now, pick) => h('div', { class: 'chips', id, role: 'group' }, options.map(([value, label, icon]) => h('button', { 'aria-pressed': String(Array.isArray(now) ? now.includes(value) : now === value), 'data-value': value, onclick: () => pick(value) }, icon && svg(icon, 22), label)));
+
+export function toast(msg, ms = 5000) {
+  $('toast')?.remove();
+  const el = h('div', { id: 'toast', class: 'glass bar', role: 'status' }, msg); $('ui').append(el);
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
+}

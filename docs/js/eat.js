@@ -1,0 +1,90 @@
+// Places to eat: what to expect, price range and published guide awards. What is not known is said to be unknown.
+import { S, eatOf, placeName, areaShort, stale, kindIcon, homeItem } from './core.js';
+import { metres } from './net.js';
+import { fold } from './search.js';
+import { t, getLang, cap } from './i18n.js';
+import { h, svg, dist } from './ui.js';
+import { AREAS } from './tour.js';
+import { PAGES, open, redraw, row, box, chipRow, quiet, btn, link } from './sheet.js';
+import { showItem } from './pages.js';
+
+const RATED = { mi: 0, green: 1, bib: 1, gm: 2, es: 3, gr: 3, sf: 2 };
+const words = (a, b) => (getLang() === 'it' ? b : a);
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+export function awardText([g, v, year]) {
+  const n = (one, many) => `${v} ${v === 1 ? one : many}`, x = {
+    mi: `Michelin: ${words(n('star', 'stars'), n('stella', 'stelle'))}`, green: words('Michelin Green Star', 'Stella verde Michelin'), bib: 'Michelin Bib Gourmand', gm: `Gault&Millau: ${words(n('toque', 'toques'), n('cappello', 'cappelli'))}`,
+    gr: `Gambero Rosso: ${words(n('fork', 'forks'), n('forchetta', 'forchette'))}`, sf: words('Slow Food: snail award', 'Slow Food: chiocciola'), es: `L’Espresso: ${words(n('hat', 'hats'), n('cappello', 'cappelli'))}`, sg: 'Südtiroler Gasthaus', cg: words('A taste for skiing (gourmet hut programme)', 'Sciare con gusto (iniziativa dei rifugi gourmet)') }[g];
+  return `${x}${year ? ` (${year})` : ''}`;
+}
+export const rated = (e) => !!(e && e.a && e.a.some((x) => x[0] in RATED));
+export const euro = (p) => (p ? h('span', { class: 'euro', role: 'img', 'aria-label': `${t('price')}: ${p} / 3` }, '€'.repeat(p), h('i', {}, '€'.repeat(3 - p))) : null);
+const best = (e) => (rated(e) ? awardText([...e.a].sort((a, b) => (RATED[a[0]] ?? 9) - (RATED[b[0]] ?? 9))[0]) : '');
+
+const CUISINE = { pizza: ['pizza', 'pizza'], regional: ['regional dishes', 'cucina regionale'], local: ['local dishes', 'cucina locale'], italian: ['Italian', 'cucina italiana'], burger: ['burgers', 'hamburger'], coffee_shop: ['coffee', 'caffè'], tyrolean: ['Tyrolean', 'cucina tirolese'], ice_cream: ['ice cream', 'gelato'], kebab: ['kebab', 'kebab'], mountain: ['mountain cooking', 'cucina di montagna'], steak_house: ['steaks', 'carne alla griglia'], asian: ['Asian', 'cucina asiatica'], chinese: ['Chinese', 'cucina cinese'], sushi: ['sushi', 'sushi'], japanese: ['Japanese', 'cucina giapponese'], cake: ['cakes', 'torte'], sandwich: ['sandwiches', 'panini'], barbecue: ['barbecue', 'barbecue'], grill: ['grill', 'griglia'], fish: ['fish', 'pesce'], seafood: ['seafood', 'pesce di mare'], mediterranean: ['Mediterranean', 'cucina mediterranea'], international: ['international', 'cucina internazionale'], indian: ['Indian', 'cucina indiana'], austrian: ['Austrian', 'cucina austriaca'], ladin: ['Ladin dishes', 'cucina ladina'], vegetarian: ['vegetarian', 'vegetariano'], pasta: ['pasta', 'pasta'], mexican: ['Mexican', 'cucina messicana'], american: ['American', 'cucina americana'], breakfast: ['breakfast', 'colazione'], wine: ['wine', 'vino'] };
+const about = (e) => (e ? e[getLang()] || (e.c ? cap(e.c.map((c) => words(...CUISINE[c])).join(', ')) : '') : '');
+
+/** Nearest town, only to tell a map search which of several places with this name is meant. */
+function townOf(p) { let b = null, m = 1e9; for (const i of S.index) if (i.kind === 'town') { const d = metres(...p, ...i.p); if (d < m) { m = d; b = i; } } return b ? b.name : 'Dolomiti'; }
+export const reviewsUrl = (o) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${o.n}, ${townOf(o.p)}` })}`;
+
+/** What a card for a place to eat shows. */
+export function eatDetails(o) {
+  const e = eatOf(o); if (!e) return [];
+  const out = [], text = about(e);
+  out.push(h('div', { class: 'cells' },
+    h('div', { class: 'pad', id: 'eatText' }, text || h('span', { class: 'mute' }, t('noText'))),
+    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', h('span', { class: 'mute' }, e.py ? ` (${e.py})` : ` (${words('date of the menu unknown', 'data del menu sconosciuta')})`)) : h('span', { class: 'mute' }, t('priceUnknown'))),
+    h('div', { class: 'pad', id: 'eatRating' }, e.a ? h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))) : h('span', { class: 'mute' }, t('ratingNone')))));
+  if (e.f && e.f.length) out.push(h('div', { class: 'tags' }, e.f.map((f) => h('span', {}, t(`f_${f}`)))));
+  if (e.w === 'closed') out.push(box('caution', 'warn', t('winClosed')));
+  return out;
+}
+export function eatLinks(o) {
+  const e = eatOf(o), out = [];
+  if (e && e.u) out.push(link(e.u, `${t('website')}: ${host(e.u)}`));
+  if (e && e.ps) out.push(link(e.ps, `${t('menuPage')}: ${host(e.ps)}`));
+  out.push(link(reviewsUrl(o), t('reviews'), 'star', { id: 'reviews' }));
+  if (e && e.a) for (const u of [...new Set(e.a.map((a) => S.eat.urls[a[3]]))].slice(0, 3)) out.push(link(u, `${t('source')}: ${host(u)}`));
+  return out;
+}
+
+// ---------------------------------------------------------------- the list
+const F = { where: 'piste', kinds: 'all', price: 0, award: false, text: '', limit: 40 };
+const GROUPS = { all: null, hut: ['hut', 'self', 'apres'], restaurant: ['restaurant', 'gourmet', 'farm'], pizzeria: ['pizzeria'], bar: ['bar', 'apres', 'cafe', 'snack', 'ice'] };
+/** Where the list starts from: the skier, or the middle of the map. */
+const origin = () => (S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : homeItem()?.p || [11.8, 46.55]);
+
+export function eatList() {
+  const at = origin(), q = fold(F.text), kinds = GROUPS[F.kinds], out = [];
+  for (const i of S.index) {
+    if (i.type !== 'poi' || !['hut', 'food', 'bar'].includes(i.kind)) continue;
+    const o = S.pois[i.id], e = eatOf(o); if (!e) continue;
+    if (F.where === 'piste' ? o.d > 250 : F.where === 'village' ? o.d <= 250 : AREAS.includes(F.where) && o.a !== F.where) continue;
+    if (kinds && !kinds.includes(e.t)) continue;
+    if (F.price && e.p !== F.price) continue;
+    if (F.award && !rated(e)) continue;
+    if (q && !i.keys.some((k) => k.includes(q)) && !fold(about(e)).includes(q)) continue;
+    out.push({ i, o, e, m: metres(...at, ...i.p) });
+  }
+  return out.sort((a, b) => a.m - b.m);
+}
+PAGES.eat = () => {
+  const change = (k, v) => { F[k] = v; F.limit = 40; redraw(); };
+  const list = h('ul', { class: 'cells', id: 'eatList' }), more = h('div', {});
+  const draw = () => {
+    const all = eatList();
+    list.replaceChildren(...all.slice(0, F.limit).map(({ i, o, e, m }) => h('li', {}, row({ sign: kindIcon(i), title: placeName(o), sub: [best(e) || null, about(e) || `${cap(t(`ty_${e.t}`))}, ${areaShort(o.a)}`].filter(Boolean).join(' · ').slice(0, 150), right: e.p ? euro(e.p) : null, rightSub: dist(m), more: false, cls: 'tallrow', onclick: () => showItem(i, { back: () => open('eat') }) }))));
+    if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
+    more.replaceChildren(...(all.length > F.limit ? [btn('', `${t('showAll')} (${all.length - F.limit})`, () => { F.limit += 60; draw(); }, 'plus')] : []));
+  };
+  const input = h('input', { type: 'search', id: 'eatQ', placeholder: t('searchShort'), 'aria-label': t('searchShort'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: F.text, oninput: (ev) => { F.text = ev.target.value; F.limit = 40; draw(); } });
+  draw();
+  return { title: t('eatT'), body: [
+    h('label', { class: 'find' }, svg('search', 24), input),
+    chipRow('eatWhere', [['piste', t('eatOnPiste')], ['village', t('eatVillage')], ['all', t('eatAll')], ...AREAS.map((a) => [a, areaShort(a)])], F.where, (v) => change('where', v)),
+    chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('ty_pizzeria'))], ['bar', t('chBar')]], F.kinds, (v) => change('kinds', v)),
+    chipRow('eatPrice', [['award', t('eatAwards'), 'star'], [1, '€'], [2, '€€'], [3, '€€€']], [F.award ? 'award' : null, F.price], (v) => (v === 'award' ? change('award', !F.award) : change('price', F.price === v ? 0 : v))),
+    list, more, quiet(t('priceRule'), ' ', t('openUnknown'))] };
+};

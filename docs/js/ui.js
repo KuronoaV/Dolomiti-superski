@@ -1,4 +1,6 @@
 // Small DOM helpers and icons. Map data is only ever inserted as text, never as HTML.
+import { getLang } from './i18n.js';
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -7,32 +9,85 @@ export function h(tag, attrs, ...kids) {
     else if (k === 'class') el.className = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat(3).filter((k) => k !== null && k !== undefined && k !== false && k !== ''));
+  el.append(...kids.flat(4).filter((k) => k !== null && k !== undefined && k !== false && k !== ''));
   return el;
 }
+
+// One family: 24 px grid, one stroke, round ends.
 const P = {
-  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
-  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
-  close: '<path d="m5 5 14 14M19 5 5 19"/>',
-  back: '<path d="M15 4 7 12l8 8"/>',
-  plus: '<path d="M12 4v16M4 12h16"/>', minus: '<path d="M4 12h16"/>',
-  locate: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
-  route: '<path d="M6 20V10a4 4 0 0 1 4-4h9"/><path d="m15 2 4.5 4L15 10"/>',
-  loop: '<path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18.5 2v5h-5M5.5 22v-5h5"/>',
-  lift: '<path d="M2 7 22 3M12 5v5"/><rect x="6" y="10" width="12" height="10" rx="2.5"/><path d="M6 15h12"/>',
-  liftdown: '<path d="M4 4v13M4 17l-2.5-3M4 17l2.5-3M9 6l13-3M15 5v5"/><rect x="10" y="10" width="11" height="9" rx="2"/>',
-  phone: '<path d="M5 3h4l2 5-2.5 2a12 12 0 0 0 5.500 5.500l2-2.500 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z" fill="currentColor" stroke="none"/>',
-  walk: '<circle cx="13" cy="4" r="1.800" fill="currentColor"/><path d="m9 21 3-6-3-3 1.500-5 3.500 2.500 3 1M12 15l3 6M10.500 7 7 9.500V13"/>',
-  flag: '<path d="M5 22V3h13l-3 4.500L18 12H5"/>',
-  warn: '<path d="M12 3 22 20H2z"/><path d="M12 9v5M12 17v.5"/>',
-  swap: '<path d="M7 4v16M7 20l-4-4M7 20l4-4M17 20V4M17 4l-4 4M17 4l4 4"/>',
-  list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
-  down: '<path d="M12 3v12M7 10.500l5 5 5-5M4 20h16"/>', ok: '<path d="m4 12.500 5.500 5.500L20 6.500"/>', next: '<path d="m9 4 8 8-8 8"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.200v.3"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  prev: '<path d="m14.5 5-7 7 7 7"/>',
+  next: '<path d="m9.5 5 7 7-7 7"/>',
+  open: '<path d="m6 9.5 6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  check: '<path d="m5 12.8 4.6 4.7L19 7.5"/>',
+  locate: '<path d="M19.9 4.1 13.5 19.7a.55.55 0 0 1-1 0l-2.2-6-6-2.2a.55.55 0 0 1 0-1z"/>',
+  located: '<path d="M19.9 4.1 13.5 19.7a.55.55 0 0 1-1 0l-2.2-6-6-2.2a.55.55 0 0 1 0-1z" fill="currentColor"/>',
+  go: '<path d="M5.5 20v-6.5a5 5 0 0 1 5-5H19"/><path d="m14.5 4 4.5 4.5-4.5 4.5"/>',
+  loop: '<path d="M20.2 9.3A8.9 8.9 0 1 0 20.9 12"/><path d="M20.8 4.2v5.2h-5.2"/><path d="m7.5 15.3 3.1-5.3 2.1 3.1 1.1-1.5 2.7 3.7z" fill="currentColor" stroke-width="1"/>',
+  cw: '<path d="M19.5 9A8.2 8.2 0 1 0 20.2 12"/><path d="M20.3 3.8V9h-5.2"/>',
+  ccw: '<path d="M4.5 9A8.2 8.2 0 1 1 3.8 12"/><path d="M3.7 3.8V9h5.2"/>',
+  gondola: '<path d="M3 6.2 21 3.2M12 4.7V9"/><rect x="5" y="9" width="14" height="11.5" rx="3.2"/><path d="M5 14.7h14M12 9v5.7"/>',
+  cablecar: '<path d="M2.5 5 21.5 2.6M12 3.8 8 8.5h8z"/><rect x="2.8" y="8.5" width="18.4" height="11.5" rx="2.8"/><path d="M2.8 14.5h18.4M9 8.5v6M15 8.5v6"/>',
+  chair: '<path d="M3 5.2 21 2.6M12 4v4"/><path d="M5.5 16V10.5A2.5 2.5 0 0 1 8 8h8a2.5 2.5 0 0 1 2.5 2.5V16M3.5 16h17M8 16v4.5M16 16v4.5"/>',
+  drag: '<path d="M3 5.4 21 2.8M14.5 3.8 9.5 17"/><ellipse cx="9" cy="18.7" rx="5.2" ry="1.9"/>',
+  carpet: '<path d="M2.5 20 21.5 11.5"/><circle cx="10" cy="5" r="1.9" fill="currentColor"/><path d="M10 8.5 11 14M7.5 11l5-.5"/>',
+  train: '<path d="M2.5 21 21.5 12.5"/><path d="m4.3 9.8 11.6-5.2a2.5 2.5 0 0 1 3.3 1.3l1.9 4.3L5.7 17 3 11.9a1.6 1.6 0 0 1 1.3-2.1z"/><path d="m9 8.5 2 4.6M14 6.3l2 4.6"/>',
+  piste: '<path d="M8.5 3c0 4.6 7.5 4.6 7.5 9 0 3.2-4 3.5-4 7"/><path d="m7.8 16.7 4.2 4.3 4.2-4.3"/>',
+  walk: '<circle cx="13" cy="4" r="1.8" fill="currentColor"/><path d="m9 21 3-6-3-3 1.5-5 3.5 2.5 3 1M12 15l3 6M10.5 7 7 9.5V13"/>',
+  flag: '<path d="M6 21V3.8h12.5L15.5 8.3l3 4.5H6"/>',
+  pass: '<path d="M2.5 18.5 8.3 6.5 12 13l3.7-6.5 5.8 12"/>',
+  warn: '<path d="M10.2 3.9a2.1 2.1 0 0 1 3.6 0l7.8 13.5a2.1 2.1 0 0 1-1.8 3.1H4.2a2.1 2.1 0 0 1-1.8-3.1z"/><path d="M12 9.2v4.4M12 16.9v.1"/>',
+  list: '<path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
+  phone: '<path d="M7 3.8h2.2a1 1 0 0 1 .95.7l1.2 3.7a1 1 0 0 1-.3 1.05L9.3 10.8a12.5 12.5 0 0 0 4 4l1.55-1.75a1 1 0 0 1 1.05-.3l3.7 1.2a1 1 0 0 1 .7.95V17a3.2 3.2 0 0 1-3.3 3.2C10.2 20 4 13.8 3.8 7.1A3.2 3.2 0 0 1 7 3.8z"/>',
+  ticket: '<path d="M3.5 8.5a2.3 2.3 0 0 1 2.3-2.3h12.4a2.3 2.3 0 0 1 2.3 2.3v1.2a2.3 2.3 0 0 0 0 4.6v1.2a2.3 2.3 0 0 1-2.3 2.3H5.8a2.3 2.3 0 0 1-2.3-2.3v-1.2a2.3 2.3 0 0 0 0-4.6z"/><path d="M14 9.7v.01M14 12v.01M14 14.3v.01"/>',
+  save: '<path d="M12 4v11.5M7.2 10.8 12 15.5l4.8-4.7M5 20h14"/>',
+  home: '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.8 9.8V19.5h12.4V9.8"/>',
+  globe: '<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6M12 3.2c5 5 5 12.6 0 17.6-5-5-5-12.6 0-17.6z"/>',
+  key: '<path d="M12 3.8 3.3 8.5 12 13.2l8.7-4.7z"/><path d="M3.3 13.5 12 18.2l8.7-4.7"/>',
+  photo: '<rect x="3.5" y="4" width="17" height="16" rx="3.8"/><path d="m4 16.5 4.8-5.3 4 4.3 2.4-2.3 5 4.8"/><circle cx="15.5" cy="8.7" r="1.3" fill="currentColor" stroke="none"/>',
+  peaks: '<path d="M2.5 19 9 7.2l4.2 7.6L15.5 11 21.5 19z"/>',
+  info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.5v5M12 7.8v.01"/>',
+  copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.5 5.3A2.3 2.3 0 0 0 13.2 3.5H6.5a3 3 0 0 0-3 3v6.7a2.3 2.3 0 0 0 1.8 2.3"/>',
+  out: '<path d="M10 5H7a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-3"/><path d="M14.5 4H20v5.5M19.7 4.3 11.5 12.5"/>',
+  avoid: '<circle cx="12" cy="12" r="8.8"/><path d="m5.8 5.8 12.4 12.4"/>',
+  undo: '<path d="M8.5 5 4 9.5l4.5 4.5"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/>',
+  swap: '<path d="M8 4.5v15M4 15.5l4 4 4-4"/><path d="M16 19.5v-15M12 8.5l4-4 4 4"/>',
+  start: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v1.7M12 19.5v1.7M2.8 12h1.7M19.5 12h1.7M5.5 5.5l1.2 1.2M17.3 17.3l1.2 1.2M5.5 18.5l1.2-1.2M17.3 6.7l1.2-1.2"/>',
+  food: '<path d="M5 3.5v4.7a3 3 0 0 0 6 0V3.5M8 3.5V21"/><path d="M18.5 21V3.5c-2.5 1-3.8 4-3.8 8.3h3.8"/>',
+  star: '<path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
+  town: '<path d="M4.5 20.5V10.5L7.8 3.8l3.2 6.7v10M11 14.2l5-3.9 5 3.9v6.3M2.8 20.5h18.7"/>',
+  clock: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7v5.2l3.4 2"/>',
+  voice: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="m16 9.7 4.6 4.6M20.6 9.7 16 14.3"/>',
+  pocket: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2.8"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/>',
+  refresh: '<path d="M19.5 9A8.2 8.2 0 1 0 20.2 12"/><path d="M20.3 3.8V9h-5.2"/>',
+  north: '<path d="M12 3 7 13.5h10z" fill="#d90f26" stroke="none"/><path d="M12 21 7 10.5h10z" fill="currentColor" stroke="none" opacity=".45"/>',
+  // turns
+  left: '<path d="M18 20.5v-7a5 5 0 0 0-5-5H4.5"/><path d="M9.5 3.5 4.5 8.5l5 5"/>',
+  right: '<path d="M6 20.5v-7a5 5 0 0 1 5-5h8.5"/><path d="m14.5 3.5 5 5-5 5"/>',
+  halfleft: '<path d="M15.5 21v-5.5a5 5 0 0 0-1.5-3.5L6.5 4.5"/><path d="M6.3 11.3V4.3h7"/>',
+  halfright: '<path d="M8.5 21v-5.5A5 5 0 0 1 10 12l7.5-7.5"/><path d="M17.7 11.3V4.3h-7"/>',
+  straight: '<path d="M12 21V4"/><path d="m6.5 9.5 5.5-6 5.5 6"/>',
+  uturn: '<path d="M18.5 20.5V9.5a5 5 0 0 0-10 0v8"/><path d="m4 13.5 4.5 4.5 4.5-4.5"/>',
 };
-export function svg(name, size = 28) {
+export const LIFT_ICON = { gondola: 'gondola', mixed_lift: 'gondola', cable_car: 'cablecar', chair_lift: 'chair', platter: 'drag', drag_lift: 'drag', 't-bar': 'drag', 'j-bar': 'drag', rope_tow: 'drag', magic_carpet: 'carpet', funicular: 'train' };
+export const TURN_ICON = { left: 'left', right: 'right', straight: 'straight', back: 'uturn' };
+
+export function svg(name, size = 28, stroke = 2.2) {
   const t = document.createElement('template');
-  t.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+  t.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
   return t.content.firstChild;
 }
-export const dist = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0)} km`);
+const comma = (s) => (getLang() === 'it' ? s.replace('.', ',') : s);
+export const dist = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${comma((m / 1000).toFixed(m < 9950 ? 1 : 0))} km`);
 export const mb = (n) => `${Math.max(1, Math.round(n / 1e6))} MB`;
+
+/** Replaces the children of an element only when `key` changed, so that a tap is never lost to a redraw. */
+export function fill(el, key, build) {
+  if (!el || el.dataset.key === key) return;
+  el.dataset.key = key; el.replaceChildren(...[build()].flat(3).filter(Boolean));
+}

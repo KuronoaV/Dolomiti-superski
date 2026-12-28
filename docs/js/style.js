@@ -82,6 +82,7 @@ export function addImages(map) {
   add('pill-lift', ...pill('#fff', COLORS.lift)); add('pill-off', ...pill('#fff', '#8b95a1'));
   add('arrow-cw', arrow('#b34d00')); add('arrow-ccw', arrow('#006b2c'));
   add('chev', chevron('#fff')); add('chev-lift', chevron(COLORS.lift, 2.2)); add('chev-off', chevron('#7b8794', 2.2));
+  add('turn', draw(26, 26, (g) => { g.beginPath(); g.arc(13, 13, 10, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#14202e'; g.stroke(); }));
   add('both', draw(20, 14, (g) => { g.lineWidth = 2.2; g.strokeStyle = COLORS.lift; path(g, [6.6, 2.6], [1.6, 7], [6.6, 11.4]); g.stroke(); path(g, [13.4, 2.6], [18.4, 7], [13.4, 11.4]); g.stroke(); }));
   add('shut', draw(20, 20, (g) => { g.beginPath(); g.arc(10, 10, 8.4, 0, 7); g.fillStyle = '#c40d22'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fillRect(5.4, 8.6, 9.2, 2.8); }));
   for (const k of Object.keys(LIFT)) { add(`g-${k}`, liftGlyph(k, COLORS.lift)); add(`s-${k}`, badge(COLORS.lift, (g) => { g.translate(6.4, 5.8); g.scale(0.95, 0.95); LIFT[k](g); })); }
@@ -106,15 +107,15 @@ export function spots(coords, step = 300) {
 }
 
 const MINOR = new Set(['magic_carpet', 'rope_tow']);
-/** view: { covered: Set of lift ids of the chosen ski pass or null, areas: Set of its area codes, off: Set of lifts not to use } */
-export function skiFeatures(net, { covered = null, areas = null, off = null } = {}) {
+/** view: { covered: Set of lift ids of the chosen ski pass or null, usable: Set of the pistes one can reach with it, off: Set of lifts not to use } */
+export function skiFeatures(net, { covered = null, usable = null, off = null } = {}) {
   const pistes = [], numbers = [], fields = [], lifts = [], liftNames = [], stations = [];
   for (const p of net.pistes) {
     if (!p.edges.length) continue;
-    const out = !!areas && !areas.has(p.rid), longest = p.edges.reduce((a, b) => (net.edges[b].len > net.edges[a].len ? b : a));
+    const out = !!usable && !usable.has(p.id), longest = p.edges.reduce((a, b) => (net.edges[b].len > net.edges[a].len ? b : a));
     for (const i of p.edges) {
       const e = net.edges[i], kind = e.freeride ? 'free' : e.foot ? 'foot' : p.connection ? 'conn' : 'piste';
-      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: p.name || '', nr: p.ref || '', s: p.len < 250 ? 1 : 0 }));
+      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: p.name || '', nr: p.ref || '', s: p.len < 250 ? 1 : 0, out }));
       if (!p.ref || kind !== 'piste' || out) continue;
       for (const [at, d] of spots(e.line)) numbers.push(point(at, { t: 'piste', id: p.id, d: p.d, nr: p.ref, r: i === longest && !d ? (p.len < 250 ? 1 : 0) : !d && e.len > 450 ? 1 : d % 900 === 0 && d ? 2 : 3, k: Math.round(1e4 - Math.min(p.len, 9999)) }));
     }
@@ -152,6 +153,7 @@ const rank = (...steps) => ['<=', ['get', 'r'], ['step', ['zoom'], ...steps]];
 const HALO = 'rgba(255,255,255,.94)';
 const dull = ['any', ['get', 'off'], ['get', 'out']];
 const liftColor = ['case', dull, '#8b95a1', COLORS.lift];
+const pisteColor = ['case', ['get', 'out'], '#a3acb7', byD];
 const PISTE_W = grown(8, 1, 10, 1.5, 11, 2, 12, 3, 13, 4.8, 14, 7, 15, 9.5, 16, 12, 18, 20);
 const CASE_W = grown(10.6, 1.4, 11, 2.8, 12, 4.8, 13, 7.2, 14, 9.8, 15, 12.6, 16, 15.4, 18, 24);
 
@@ -204,10 +206,10 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#c3ccd6', COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } },
       { id: 'current', type: 'line', source: 'current', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 5, 11, 7, 13, 12.6, 16, 22, 18, 29) } },
       { id: 'picked', type: 'line', source: 'picked', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 6, 11, 8, 13, 13.5, 16, 23, 18, 30), 'line-opacity': 0.85 } },
-      { id: 'conn', type: 'line', source: 'pistes', minzoom: 12.2, filter: ['match', ['get', 'kind'], ['conn', 'foot'], true, false], paint: { 'line-color': ['case', ['>', ['get', 'd'], 0], byD, COLORS[0]], 'line-width': zoomed(12.2, 1.4, 16, 4.4), 'line-dasharray': [1.6, 1.1] } },
+      { id: 'conn', type: 'line', source: 'pistes', minzoom: 12.2, filter: ['match', ['get', 'kind'], ['conn', 'foot'], true, false], paint: { 'line-color': ['case', ['get', 'out'], '#a3acb7', ['>', ['get', 'd'], 0], byD, COLORS[0]], 'line-width': zoomed(12.2, 1.4, 16, 4.4), 'line-dasharray': [1.6, 1.1] } },
       { id: 'free', type: 'line', source: 'pistes', minzoom: 12.6, filter: ['==', ['get', 'kind'], 'free'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#9a5a1c', 'line-width': 1.8, 'line-dasharray': [0.4, 2.2] } },
       { id: 'piste-case', type: 'line', source: 'pistes', minzoom: 10.6, filter: ['==', ['get', 'kind'], 'piste'], layout: ROUND, paint: { 'line-color': '#fff', 'line-width': CASE_W, 'line-opacity': zoomed(10.6, 0, 11.2, 0.96) } },
-      { id: 'piste', type: 'line', source: 'pistes', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['any', ['==', ['get', 's'], 0], ['>=', ['zoom'], 11]]], layout: ROUND, paint: { 'line-color': byD, 'line-width': PISTE_W } },
+      { id: 'piste', type: 'line', source: 'pistes', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['any', ['==', ['get', 's'], 0], ['>=', ['zoom'], 11]]], layout: ROUND, paint: { 'line-color': pisteColor, 'line-width': PISTE_W } },
       { id: 'piste-way', type: 'symbol', source: 'pistes', minzoom: 12.5, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'both']]], layout: { 'symbol-placement': 'line', 'symbol-spacing': zoomed(12.5, 46, 16, 90), 'icon-image': 'chev', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(12.5, 0.42, 13, 0.5, 14, 0.68, 15, 0.86, 16, 1.05, 18, 1.6) } },
       { id: 'conn-way', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['all', ['==', ['get', 'kind'], 'conn'], ['!', ['get', 'both']]], layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': ['concat', 'arrow-', ['to-string', ['get', 'd']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(13, 0.62, 16, 1) } },
 
@@ -224,7 +226,7 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
 
       { ...text('peaks', 'places', { minzoom: 10, filter: ['all', kinds('peak'), rank(0, 10, 1, 11, 2, 12, 3, 14, 4)], size: zoomed(10, 11, 15, 13), color: '#4a3f33', halo: 1.5, layout: { 'icon-image': 'peak', 'icon-anchor': 'bottom', 'text-anchor': 'top', 'text-offset': [0, 0.15], 'text-max-width': 8, 'text-line-height': 1.05, 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-padding': 4 } }) },
       text('conn-name', 'pistes', { minzoom: 14.6, filter: ['all', ['match', ['get', 'kind'], ['conn', 'free'], true, false], ['!=', ['get', 'name'], '']], size: zoomed(14.6, 11.5, 17, 14), color: ['case', ['==', ['get', 'kind'], 'free'], '#7a4310', byD], layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 320, 'text-max-angle': 38 } }),
-      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!=', ['get', 'name'], '']], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 38 } }),
+      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], '']], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 38 } }),
       badgeLayer('care-more', ['aed', 'pharmacy', 'doctor'], 14, 15.2),
       badgeLayer('food-far', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 1]], 14.4, 15.2),
       badgeLayer('toilets', ['toilets', 'bivouac'], 13.6, 15.4),

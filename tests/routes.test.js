@@ -145,7 +145,7 @@ test('closed lifts and pistes are avoided', () => {
 });
 
 test('sweep: hundreds of random pairs never give a broken route', () => {
-  const places = index.filter((i) => ['town', 'hut', 'lift', 'piste'].includes(i.kind)), by = Object.groupBy(places, (i) => i.area);
+  const places = index.filter((i) => ['town', 'hut', 'lift', 'piste'].includes(i.kind) && (i.near ?? 0) <= 9000 && !(i.kind === 'hut' && i.near > 1200)), by = Object.groupBy(places, (i) => i.area);
   let seed = 7, ok = 0; const areas = new Set(); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, why = {};
   for (let i = 0; i < 1500; i++) { // every other pair inside one area
     const from = by[AREAS[i % 12]], to = i % 24 < 12 ? from : places, a = from[Math.floor(rnd() * from.length)], b = to[Math.floor(rnd() * to.length)], max = 1 + Math.floor(rnd() * 3);

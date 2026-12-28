@@ -1,0 +1,297 @@
+// The pages of the app: search, places, directions, Sellaronda, ski pass, lifts, emergency, menu.
+import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay } from './core.js';
+import { metres } from './net.js';
+import { liftWindow, locate } from './router.js';
+import { search, fold } from './search.js';
+import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
+import { t, setLang, getLang, cap } from './i18n.js';
+import { h, svg, dist, mb } from './ui.js';
+import { iconUrl } from './style.js';
+import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
+import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow } from './sheet.js';
+import { startGps } from './gps.js';
+import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
+import { stepText } from './words.js';
+import { startNav } from './nav.js';
+import { eatDetails, eatLinks } from './eat.js';
+import { Offline } from './offline.js';
+
+/** set by app.js */
+export const app = { changed() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {} };
+export const offline = new Offline(() => offline.changed());
+offline.changed = () => {};
+const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
+
+// ---------------------------------------------------------------- search and choosing a place
+const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
+let query = '', chip = -1;
+export function openSearch(arg) { query = ''; chip = -1; open('search', arg); }
+PAGES.search = (arg) => {
+  const choose = arg && arg.choose, near = S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : null, list = h('ul', { class: 'cells', id: 'results' });
+  const pick = (i) => { document.activeElement.blur(); if (choose) choose(i); else showItem(i, { back: () => open('search', arg) }); };
+  const fill = () => {
+    const kinds = chip < 0 ? null : CHIPS[chip][1], idle = !query.trim() && !kinds;
+    let found = idle ? homePlaces().map((x) => ({ ...x.i, dist: null })) : search(S.index, query, { near, kinds: kinds || undefined, limit: 50 });
+    if (arg && arg.home) found = found.filter((i) => i.kind !== 'piste');
+    const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && near ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
+    if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), sub: t('gpsPrivate'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
+    list.replaceChildren(...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
+  };
+  const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
+  const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === chip))); fill(); });
+  fill();
+  return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0) input.focus(); } };
+};
+const choosePlace = (title, back, gps, done, extra) => openSearch({ title, gps, back: () => open(back), choose: (i) => { done(i); open(back); }, ...extra });
+
+function linesOf(i) { return i.type === 'lift' ? [liftOf(i.id).line] : i.type === 'piste' ? pisteOf(i.id).edges.map((e) => S.net.edges[e].line) : null; }
+export function showItem(i, { fly = true, back = null } = {}) {
+  open('place', { i, back }); S.follow = false; app.changed();
+  if (!S.map) return;
+  const lines = linesOf(i); S.map.setPicked(lines);
+  if (!fly) return;
+  const low = Math.min(innerHeight * 0.64, 620);
+  if (lines) S.map.fit(lines.flat(), low + 30); else S.map.fly(i.p, i.kind === 'town' ? 13.4 : 15.4, low);
+}
+
+// ---------------------------------------------------------------- one place
+export function statusOf(l) {
+  const w = liftWindow(l, today()), now = rome().min, r = status.of(l.official);
+  if (r && !r.open) return { k: 'closed', label: t('repClosed'), r };
+  if (r && w.known && w.open && (now < w.from || now > w.to)) return { k: 'outside', label: t('outside'), r };
+  if (r) return { k: 'open', label: t('repOpen'), r };
+  return { k: 'unknown', label: t('repUnknown') };
+}
+const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => { S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps(); open('directions'); } }, svg('go', 30), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
+const passLine = (l) => { const p = passOf(), c = covered(); if (!p) return null; if (c.has(l.id)) return box('good', 'ticket', t('passYes'), passName()); return (p.ask || []).includes(l.id) ? box('caution', 'ticket', t('passAsk'), passName()) : box('caution', 'ticket', t('passNo'), passName()); };
+function avoidTile(kind, id) {
+  const set = S.shut[kind], shut = set.has(id), lift = kind === 'lifts';
+  return tile(t(shut ? 'avoidUndo' : lift ? 'avoidLift' : 'avoidPiste'), () => { set[shut ? 'delete' : 'add'](id); saveShut(); app.shutChanged(); redraw(); }, shut ? 'undo' : 'avoid', { id: 'avoid' });
+}
+PAGES.place = ({ i, back }) => {
+  const body = [];
+  let names = [], sub = itemSub(i);
+  if (i.type === 'lift') {
+    const l = liftOf(i.id), st = statusOf(l); names = Object.values(l.names);
+    if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
+    body.push(goTiles(i, avoidTile('lifts', l.id)),
+      box(st.k === 'closed' ? 'late' : st.k === 'open' ? 'good' : '', st.k === 'closed' ? 'warn' : st.k === 'open' ? 'check' : 'info', st.label, st.r ? `${t('changed', { t: niceStamp(st.r.changed) })}. ${t('statusFrom')}` : t('openInfo')),
+      passLine(l), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
+    if (l.estimated || l.hours.length) body.push(quiet([l.hours.length ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '', l.estimated ? `${t('rideTime')}: ${t('estimated')}.` : ''].join(' ')));
+  } else if (i.type === 'piste') {
+    const p = pisteOf(i.id), r = status.of(p.official), es = p.edges.map((e) => S.net.edges[e]); names = Object.values(p.names);
+    sub = itemSub({ ...i, d: p.d, area: p.area });
+    if (S.shut.pistes.has(p.id)) body.push(box('late', 'avoid', t('avoidingPiste')));
+    if (p.freeride) body.push(box('late', 'warn', t('freerideNote'))); else body.push(goTiles(i, avoidTile('pistes', p.id)));
+    if (p.dOfficial && p.dOsm && p.dOfficial !== p.dOsm) body.push(box('caution', 'warn', t('diffConflict', { a: t(`d${p.dOsm}`), b: t(`d${p.dOfficial}`), c: t(`d${p.d}`) })));
+    if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
+    body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), `${t('changed', { t: niceStamp(r.changed) })}. ${t('statusFrom')}`) : box('', 'info', t('repUnknown'), t('openInfo')),
+      facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
+  } else {
+    const o = S.pois[i.id], food = eatOf(o); names = Object.values(o.nm || {});
+    const where = [o.z ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet'].includes(o.k) ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
+    if (food) body.push(eatDetails(o));
+    body.push(goTiles(i, tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
+    if (where) body.push(quiet(cap(where), '.', ['hut', 'food', 'bar', 'pharmacy', 'doctor', 'clinic'].includes(o.k) ? ` ${t('openUnknown')}` : '', o.k === 'toilets' ? ` ${o.c ? t('wcCustomers') : t('wcUnknown')}.` : ''));
+    if (['clinic', 'doctor', 'rescue', 'firstaid', 'aed'].includes(o.k)) body.push(box('caution', 'warn', t('firstAidNote')));
+    if (food) body.push(eatLinks(o));
+  }
+  const title = itemName(i), other = [...new Set(names)].filter((n) => n && !fold(title).includes(fold(n)));
+  return { title, sub: [sub, other.join(', ')].filter(Boolean).join(' · '), part: true, back, body };
+};
+
+// ---------------------------------------------------------------- directions
+const maxPicker = () => group(t('maxDiff'), seg('maxDiff', [1, 2, 3].map((d) => [d, t(`d${d}c`), pisteSign(d, '', 's')]), S.max, (d) => { S.max = d; saved.set('max', d); S.fail = null; redraw(); }));
+const passRow = () => row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'passRow' }, onclick: () => open('pass', { back: S.sheet && { ...S.sheet } }) });
+function whenPicker() {
+  const w = when(), now = rome(), tm = nextDay(now.date);
+  return group(t('leave'), h('div', { class: 'two' },
+    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { S.when = e.target.value === 'now' ? { ...rome(), now: true } : { date: e.target.value, min: w.min, now: false }; redraw(); } },
+      h('option', { value: 'now', selected: !!w.now }, t('now')), h('option', { value: now.date, selected: !w.now && w.date === now.date }, t('today')), h('option', { value: tm, selected: !w.now && w.date === tm }, t('tomorrow'))),
+    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false }; redraw(); } } })));
+}
+/** Why there is no route, in words: { title, text } */
+export function failText(f) {
+  const l = f.at !== null && f.at !== undefined ? liftName(liftOf(f.at)) : '', n = (f.lifts || []).slice(0, 4).map((i) => liftName(liftOf(i))).join(', ');
+  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t('nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t('needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
+    tour: `${t('nrTour')} ${f.detail === 'closed' && l ? t('nrTourAt', { l, t: hm(f.time) }) : l ? t('nrTourLift', { l }) : ''}`.trim() }[f.reason] || t('nrNone');
+  return { title: f.reason === 'needGps' || f.reason === 'near' ? '' : t('noRoute'), text };
+}
+const failBox = (f) => { const x = failText(f); return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
+let busy = false;
+async function find(kind, page, job) {
+  if (busy) return;
+  busy = true; S.fail = null; redraw(page);
+  // Give the screen a moment to show that something is happening.
+  await new Promise((r) => setTimeout(r, 30));
+  const r = await plan(kind, job).catch(() => (S.fail = { ok: false, reason: 'unsafe' }));
+  busy = false;
+  if (r.ok) { showRoute(); return; }
+  open(page); document.getElementById('noRoute')?.scrollIntoView({ block: 'center' });
+}
+export function showRoute() {
+  const r = S.route; if (!r) return;
+  S.follow = false; S.map?.setPicked(null); S.map?.setCurrent(null); S.map?.setRoute(r); open('route'); app.routeShown();
+  S.map?.fit(r.legs.flatMap((l) => l.line || []), Math.min(innerHeight * 0.64, 620) + 20, 90);
+}
+PAGES.directions = () => ({
+  title: t('directions'), body: [
+    cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('from'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
+      row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: () => choosePlace(t('to'), 'directions', false, (i) => { S.to = i; S.fail = null; }) }),
+      S.to && S.from.type !== 'gps' && row({ sign: plainSign('swap'), title: t('swap'), more: false, onclick: () => { [S.from, S.to] = [S.to, S.from]; S.fail = null; redraw(); } })),
+    S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow()), box('', 'info', '', t('checkOpen'))],
+  foot: btn('main', t(busy ? 'finding' : 'find'), () => find('route', 'directions', { from: S.from, to: S.to }), 'go', { id: 'find', disabled: !S.to || busy }),
+});
+
+// ---------------------------------------------------------------- the route found
+function passBox(p, label = 'lastPass') {
+  if (!p) return null;
+  const v = { p: p.name, t: hm(p.time) };
+  if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t('passLateText', v), { id: 'passLate' });
+  if (p.time > CAUTION) return box('caution', 'warn', t('passCaution', v));
+  return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
+}
+PAGES.route = () => {
+  const r = S.route; if (!r) return { title: '', body: [] };
+  const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
+  const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
+  return {
+    title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, close: () => { close(); }, body: [
+      facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
+      passBox(r.pass),
+      worst ? h('div', { class: 'box' }, pisteSign(worst, '', 's'), h('div', {}, h('b', {}, t('hardest', { c: t(`d${worst}`) })), r.unknown && h('span', {}, t('hardestUnknown')))) : null,
+      a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : box('good', 'home', t('homeAfterOk', { h: homeName(), t: a.latest ? hm(a.latest) : '16:00' }))) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
+      !homeItem() && cells(row({ sign: plainSign('home'), title: t('setHome'), sub: t('homeHint'), onclick: () => open('homepick', { back: 'route' }) })),
+      avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
+      r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
+      head(t('steps')),
+      h('div', { id: 'steps' }, cells(r.steps.map((s) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => { if (s.line.length > 1) { S.sheet.big = false; redraw(); S.map?.setCurrent(s); S.map?.fit(s.line, Math.min(innerHeight * 0.64, 620) + 20, 90); } } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false }))),
+      box('', 'info', '', `${t('checkOpen')} ${t('signsFirst')}`),
+      quiet(t('timesSlow'), ' ', r.useHours ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : t('offSeason'), r.useHours && r.noHours.length ? ` ${t('someHoursUnknown', { n: r.noHours.map((i) => liftName(liftOf(i))).join(', ') })}` : '')],
+    foot: [btn('', t('preview'), () => { S.sheet.big = !S.sheet.big; redraw(); }, 'list', { id: 'allSteps', style: 'width:auto;flex:none' }), btn('main', t('start'), startNav, 'located', { id: 'startNav' })],
+  };
+};
+
+// ---------------------------------------------------------------- Sellaronda
+PAGES.sellaronda = () => {
+  const home = homeItem(), ok = ringHome(), local = passOf();
+  return {
+    title: t('sellaronda'), sub: t('srRule'), body: [
+      group(t('whichWay'), seg('dir', [['cw', h('span', {}, t('orange'), h('small', {}, t('cw'))), h('span', { style: 'color:#c04e00' }, svg('cw', 32, 2.6))], ['ccw', h('span', {}, t('green'), h('small', {}, t('ccw'))), h('span', { style: 'color:#006b2c' }, svg('ccw', 32, 2.6))]], S.dir, (d) => { S.dir = d; S.fail = null; redraw(); }, 'dir')),
+      cells(row({ sign: plainSign('home'), title: home ? itemName(home) : t('choose'), sub: t('homeTown'), attrs: { id: 'home' }, onclick: () => open('homepick', { back: 'sellaronda', ring: true }) }),
+        row({ sign: plainSign('start'), title: itemName(S.srFrom), sub: t('startFrom'), attrs: { id: 'srFrom' }, onclick: () => choosePlace(t('startFrom'), 'sellaronda', true, (i) => { S.srFrom = i; S.fail = null; }) })),
+      home && !ok ? box('caution', 'info', '', t('homeRing')) : null,
+      local ? cells(row({ sign: plainSign('ticket'), title: t('passSr'), sub: passName(), onclick: () => open('pass', { back: { ...S.sheet } }) })) : null,
+      S.fail && failBox(S.fail), maxPicker(), whenPicker(), box('', 'info', '', t('srIntro')),
+      btn('', t('wayHome'), () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), 'undo', { id: 'findRest', disabled: !ok || busy }), quiet(t('wayHomeHint')), box('', 'info', '', t('checkOpen'))],
+    foot: btn('main', t(busy ? 'finding' : 'showRoute'), () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }), 'loop', { id: 'find', disabled: !ok || busy }),
+  };
+};
+PAGES.homepick = (arg = {}) => {
+  const back = arg.back ? () => open(arg.back, arg.arg) : null, now = homeItem(), done = (i) => { setHome(i); checkHome(true); app.changed(); if (back) back(); else close(); };
+  const areas = arg.ring ? RING : AREAS, all = homePlaces();
+  return { title: t('homeTown'), sub: t('homeHint'), back, body: [
+    cells(row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),
+    areas.map((a) => [head(areaName(a)), cells(all.filter((x) => x.a === a).map((x) => row({ sign: plainSign('town'), title: itemName(x.i), more: false, right: now === x.i ? svg('check', 26) : null, attrs: { 'data-home': x.n, 'aria-current': now === x.i ? 'true' : null }, onclick: () => done(x.i) })))])] };
+};
+
+// ---------------------------------------------------------------- ski pass
+PAGES.pass = (arg = {}) => {
+  const back = arg.back ? () => open(arg.back.name, arg.back.arg) : null, now = S.pass, list = S.passes ? S.passes.passes : [];
+  const pick = (id) => { S.pass = id; saved.set('pass', id); S.fail = null; app.passChanged(); if (back) back(); else close(); };
+  const line = (id, name, sub) => row({ sign: plainSign('ticket'), title: name, sub, more: false, right: now === id ? svg('check', 26) : null, attrs: { 'data-pass': id || 'dss', 'aria-current': now === id ? 'true' : null }, onclick: () => pick(id) });
+  const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => s + pisteOf(i).len, 0) / 1000)} km`);
+  return { title: t('passT'), sub: `${t('passT')} ${S.passes ? S.passes.season : ''}`, back, body: [cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
+};
+
+// ---------------------------------------------------------------- lifts
+const L = { area: 'near', state: 'all', text: '', limit: 60 };
+PAGES.lifts = () => {
+  const cur = status.current, at = S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : [11.8, 46.55], body = [];
+  if (status.state === 'loading') body.push(box('', 'refresh', t('statusLoad')));
+  else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', { class: 'big', style: 'flex:none' }, String(openN)), h('div', {}, h('b', {}, t('statusOpen', { n: known.length })), h('span', {}, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}.`), h('span', { class: 'small mute' }, t('statusFrom'))))); } else body.push(box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), '', { id: 'statusNone' }));
+  body.push(h('div', { class: 'two' }, official('tile'), tile(t('refresh'), () => status.refresh(true), 'refresh', { id: 'statusRefresh' })));
+  const sr = L.area === 'sr' ? new Set(['cw', 'ccw'].flatMap((d) => tourLifts(S.net, d).map((x) => x.l.id))) : null, order = { closed: 0, unknown: 1, outside: 2, open: 2 }, colour = { closed: 'color:var(--sos)', open: 'color:var(--ok)' };
+  const list = h('ul', { class: 'cells', id: 'liftList' }), more = h('div', {});
+  const draw = () => {
+    let all = S.net.lifts.filter((l) => (l.name || l.ref) && (L.area === 'near' || (sr ? sr.has(l.id) : l.area === L.area))).map((l) => ({ l, st: statusOf(l), m: metres(...at, ...l.line[0]) }));
+    if (L.text) { const w = fold(L.text); all = all.filter(({ l }) => fold(`${l.name} ${l.ref} ${Object.values(l.names).join(' ')}`).includes(w)); }
+    if (L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state));
+    all.sort((a, b) => (L.area === 'near' ? a.m - b.m : order[a.st.k] - order[b.st.k] || a.l.name.localeCompare(b.l.name)));
+    list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: `${cap(t(l.type))}, ${hoursText(l)}`, right: h('span', { style: colour[st.k] || 'color:var(--ink2)' }, st.label), more: false, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
+    if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
+    more.replaceChildren(...(all.length > L.limit ? [btn('', `${t('showAll')} (${all.length - L.limit})`, () => { L.limit += 80; draw(); }, 'plus')] : []));
+  };
+  draw();
+  const input = h('input', { type: 'search', id: 'liftQ', placeholder: t('findLift'), 'aria-label': t('findLift'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: L.text, oninput: (e) => { L.text = e.target.value; draw(); } });
+  body.push(chipRow('liftArea', [['near', t('nearMe')], ['sr', t('sellaronda')], ...AREAS.map((a) => [a, areaShort(a)])], L.area, (v) => { L.area = v; L.limit = 60; redraw(); }), seg('liftState', [['all', t('allS')], ['open', t('openS')], ['closed', t('closedS')], ['unknown', t('unknownS')]], L.state, (v) => { L.state = v; redraw(); }), h('label', { class: 'find' }, svg('search', 24), input), list, more, quiet(t('publishedHours', { d: niceDate(S.net.hoursDate) })));
+  return { title: t('status'), body, after: (el, fresh) => { if (fresh && (status.state === 'idle' || (status.state !== 'loading' && !status.current && navigator.onLine))) status.refresh(); } };
+};
+
+// ---------------------------------------------------------------- emergency
+function nearText() {
+  if (!S.pos) return '';
+  const { edges, stations } = locate(S.net, S.pos.lon, S.pos.lat, { reach: 400, liftReach: 600 }), e = edges.find((x) => pisteName(pisteOf(x.e.piste))), out = [];
+  if (e) { const p = pisteOf(e.e.piste); out.push(`${t('pisteOf', { c: t(`d${p.d}`) })} ${pisteName(p)} (${dist(e.d)})`); }
+  if (stations[0]) out.push(`${t(stations[0].l.type)} ${liftName(stations[0].l)} (${dist(stations[0].d)})`);
+  return out.join(', ');
+}
+PAGES.sos = () => {
+  const near = nearText(), med = S.pos ? search(S.index, '', { near: [S.pos.lon, S.pos.lat], kinds: ['clinic', 'aed', 'rescue', 'firstaid'], limit: 4 }) : [], xy = S.pos && `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
+  return { title: t('sosTitle'), body: [
+    h('a', { class: 'btn sosbtn', id: 'call112', href: 'tel:112' }, svg('phone', 34), t('sosCall')), h('a', { class: 'btn', href: 'tel:118' }, svg('phone', 26), t('sosCall2')), quiet(t('sosNote')),
+    S.pos ? h('div', { class: `box ${stale() ? 'late' : ''}` }, h('div', {}, h('b', {}, t('sosWhere')), h('span', { class: 'coords', id: 'coords' }, xy), h('span', { class: 'small' }, [t('accuracy', { m: `${Math.round(S.pos.accuracy)} m` }), S.pos.ele ? t('elevation', { m: `${Math.round(S.pos.ele)} m` }) : '', stale() ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : ''].filter(Boolean).join(', ')), near && h('span', {}, `${t('sosNear')}: ${near}`)), h('button', { class: 'round', style: 'background:var(--quiet)', 'aria-label': t('copy'), onclick: (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(xy).then(() => b.replaceChildren(svg('check', 26))); } }, svg('copy', 26)))
+      : [box('', 'locate', t('sosWhere'), t('sosNoPos')), btn('main', S.gps === 'wait' ? t('waitGps') : t('locate'), () => { startGps(true); redraw(); }, 'locate', { id: 'sosGps' })],
+    head(t('sosSay')), h('ol', { class: 'rows p' }, [t('sosSay1'), t('sosSay2'), t('sosSay3')].map((x) => h('li', {}, x))),
+    box('caution', 'warn', '', t('sosMark')), quiet(t('firstAidNote')),
+    med.length ? [head(t('nearestMed')), cells(med.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: dist(i.dist), onclick: () => showItem(i, { back: () => open('sos') }) })))] : null, quiet(t('gpsPrivate'))] };
+};
+
+// ---------------------------------------------------------------- menu, offline, key, sources
+const progress = (o, id) => { const p = Math.floor(o.have / Math.max(o.total, 1) * 100); return h('div', { class: 'box', id }, h('div', {}, h('b', {}, t('offlineBusy', { p })), h('div', { class: 'progress', style: 'margin:7px 0 4px' }, h('i', { style: `width:${p}%` })), h('span', { class: 'small' }, t('offlineKeep')))); };
+function offlineBox() {
+  const m = offline.map, p = offline.photo, out = [];
+  if (m.state === 'unsupported') return box('caution', 'warn', t('offlineNo'));
+  if (m.state === 'ready') out.push(box('good', 'check', t('offlineHave'), t('offlineHaveS'), { id: 'offlineReady' }));
+  else if (m.state === 'loading') out.push(progress(m, 'offlineBusy'));
+  else {
+    if (ios && !standalone) out.push(box('caution', 'info', '', t('installIos')[2]));
+    if (m.error) out.push(box('late', 'warn', t(m.error === 'full' ? 'offlineFull' : 'offlineFail')));
+    out.push(btn('main', `${t('offlineGet')} (${mb(Math.max(m.total - m.have, 1e6))})`, () => offline.download('map'), 'save', { id: 'download' }));
+  }
+  if (p.state === 'ready') out.push(box('good', 'photo', t('offlinePhotoHave')));
+  else if (p.state === 'loading') out.push(progress(p, 'photoBusy'));
+  else if (p.total) { if (p.error) out.push(box('late', 'warn', t(p.error === 'full' ? 'offlineFull' : 'offlineFail'))); out.push(btn('', `${t('offlinePhoto')} (${mb(Math.max(p.total - p.have, 1e6))})`, () => offline.download('photo'), 'photo', { id: 'downloadPhoto' })); }
+  return [...out, quiet(t('offlineOnlyStatus'))];
+}
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; redraw('menu'); });
+PAGES.menu = () => ({
+  title: t('menu'), body: [
+    head(t('offline')), offlineBox(),
+    !standalone && [head(t('install')), installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))],
+    cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
+    group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
+    cells(toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
+    box('caution', 'warn', '', t('closing')), box('', 'info', '', t('avalanche')), link('https://bollettini.aineva.it/', t('avalancheLink'))],
+});
+PAGES.areas = () => {
+  const sum = new Map(AREAS.map((a) => [a, { l: 0, m: 0 }]));
+  for (const l of S.net.lifts) if (sum.has(l.area)) sum.get(l.area).l++;
+  for (const p of S.net.pistes) if (sum.has(p.area) && !p.freeride && !p.foot) sum.get(p.area).m += p.len;
+  return { title: t('areas'), back: () => open('menu'), body: [cells(AREAS.map((a) => row({ sign: plainSign('peaks'), title: areaName(a), sub: t('areaFacts', { l: sum.get(a).l, k: Math.round(sum.get(a).m / 1000) }), onclick: () => { close(); const r = S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)); const ls = S.net.lifts.filter((l) => l.area === a).flatMap((l) => l.line); S.map?.fit(ls.length ? ls : r, 160, 120); } }))), quiet(t('nrNone'))] };
+};
+PAGES.legend = () => {
+  const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('img', { src: iconUrl(n), width: 38, height: 38, alt: '' }), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
+  return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
+    h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
+};
+PAGES.about = () => {
+  const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), li = (...x) => h('li', { class: 'pad' }, x);
+  return { title: t('aboutT'), body: [box('', 'info', t('notOfficial'), `${t('introPlan')} ${t('signsFirst')}`), box('good', 'locate', '', t('gpsPrivate')), quiet(t('dataDates', { o: niceDate(S.net.osm), h: niceDate(S.net.hoursDate) })), head(t('credits')),
+    h('ul', { class: 'cells small' }, li('© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'), li('Dolomiti Superski / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'), li('LTS (Landesverband der Tourismusorganisationen Südtirols) / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'),
+      li(a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': © Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0); Copernicus DEM © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
+      li('Contains modified Copernicus Sentinel data 2026. ', t('photoNote')), li(a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), Noto Sans (SIL OFL 1.1)')), quiet(t('priceRule'))] };
+};
+const introDone = () => { saved.set('intro', 1); close(); if (offline.map.state === 'partial' && (standalone || !ios)) open('menu'); };
+PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), box('', 'info', '', t('introLaw')), box('', 'peaks', '', t('avalanche')), box('caution', 'warn', '', t('closing')), box('good', 'locate', '', t('gpsPrivate')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });

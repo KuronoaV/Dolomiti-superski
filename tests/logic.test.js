@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { net, adj, find, DAY } from './helpers.js';
 import { T } from '../docs/js/i18n.js';
 import { rome, hm, nextDay, plannedStart } from '../docs/js/time.js';
-import { follow } from '../docs/js/progress.js';
+import { Tracker } from '../docs/js/guide.js';
+import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { missedLift, passCheck } from '../docs/js/tour.js';
 import { parse, url } from '../docs/js/status.js';
@@ -15,7 +16,7 @@ test('English and Italian have the same texts and placeholders', () => {
   const holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
   for (const k of Object.keys(T.en)) { assert.ok(T.it[k].length, k); assert.equal(holes(T.it[k]), holes(T.en[k]), k); }
   const js = readdirSync(new URL('../docs/js/', import.meta.url)).map((f) => readFileSync(new URL(`../docs/js/${f}`, import.meta.url), 'utf8')).join('\n');
-  for (const [, k] of js.matchAll(/\bt\('([\w-]+)'/g)) assert.ok(T.en[k] !== undefined, `missing text: ${k}`);
+  for (const [, k] of js.matchAll(/\bt\('([\w-]+)'(?=[,)])/g)) assert.ok(T.en[k] !== undefined, `missing text: ${k}`);
 });
 
 test('time is Rome time on any phone', () => {
@@ -47,18 +48,18 @@ test('lifts are never boarded after closing; unknown hours end at 16:00', () => 
 
 test('GPS progress: follows, tolerates noise and gaps, notices leaving the route', () => {
   const r = planRoute(net, adj, find('town', 'Corvara'), find('town', 'Arabba'), { max: 2, date: DAY, min: 540 });
-  const pts = r.steps.flatMap((s, i) => (s.line.length > 1 ? s.line.map((p) => [i, p]) : []));
-  let st = { step: 0, off: 0 }, noise = 0;
-  for (const [i, [lon, lat]] of pts) {
-    noise = (noise * 7 + 3) % 11;
-    st = follow(r.steps, st, { lon: lon + (noise - 5) * 1.5e-5, lat: lat + (5 - noise) * 1e-5, accuracy: 12 });
-    assert.ok(!st.lost, `lost at step ${i}`); assert.ok(Math.abs(st.step - i) <= 1, `at ${st.step}, really ${i}`);
+  const pts = r.steps.flatMap((s, i) => (s.line.length > 1 ? s.line.map((p) => [i, p]) : [])), k = new Tracker(r.steps, { from: pts[0][1] });
+  let noise = 0, time = Date.UTC(2026, 11, 28, 9), v, last = pts[0][1];
+  for (const [i, [lon, lat]] of pts) { // only the corners of the drawn lines: long gaps between two positions
+    noise = (noise * 7 + 3) % 11; time += 1000 * Math.max(1, metres(...last, lon, lat) / 7); last = [lon, lat];
+    v = k.update({ lon: lon + (noise - 5) * 1.5e-5, lat: lat + (5 - noise) * 1e-5, accuracy: 12 }, time);
+    assert.ok(!v.lost, `lost at step ${i}`); assert.ok(Math.abs(v.step - i) <= 1, `at ${v.step}, really ${i}`);
   }
-  assert.equal(st.step, r.steps.length - 1);
-  const weak = follow(r.steps, { step: 3, off: 0 }, { lon: 11.5, lat: 46.4, accuracy: 400 }); assert.ok(weak.weak && weak.step === 3);
-  let off = { step: 3, off: 0 };
-  for (let i = 0; i < 3; i++) off = follow(r.steps, off, { lon: 11.6, lat: 46.4, accuracy: 10 });
-  assert.ok(off.lost);
+  assert.equal(v.step, r.steps.length - 1);
+  k.jump(3); const weak = k.update({ lon: 11.5, lat: 46.4, accuracy: 400 }, time += 1000); assert.ok(weak.weak && weak.step === 3);
+  k.jump(3); const on = r.steps[3].line; for (let i = 0; i < 6; i++) k.update({ lon: on[0][0], lat: on[0][1], accuracy: 10 }, time += 1000);
+  for (let i = 0; i < 12; i++) v = k.update({ lon: 11.6, lat: 46.4, accuracy: 10 }, time += 1000);
+  assert.ok(v.lost);
 });
 
 test('reported status: old or withdrawn records are not used', () => {

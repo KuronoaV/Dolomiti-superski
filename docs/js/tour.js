@@ -162,6 +162,7 @@ export function restOfTour(net, adj, dir, starts, home, opts = {}) {
 }
 
 /** Where a destination can be reached on the network. */
+const VILLAGE = 4000; // metres from a valley station that can still be a walk or a short ski bus ride
 export function endsFor(net, place) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
   if (place.type === 'piste') {
@@ -174,6 +175,11 @@ export function endsFor(net, place) {
     return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30).map((n) => ({ kind: 'node', n }));
   }
   const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
+  // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.
+  if (!town && place.type === 'poi' && place.near > 250 && !['hut', 'bivouac', 'peak', 'pass'].includes(place.kind)) {
+    const { stations } = locate(net, lon, lat, { reach: 0, liftReach: VILLAGE }), level = stations.filter((x) => place.z === undefined || Math.abs(net.nodes[x.n].ele - place.z) < 160);
+    return level.filter((x) => x.d <= level[0].d + 400).slice(0, 6);
+  }
   const { edges, stations } = locate(net, lon, lat, { reach: town ? 700 : 250, liftReach: town ? 1300 : 250 });
   const near = Math.min(edges.length ? edges[0].d : Infinity, stations.length ? stations[0].d : Infinity);
   const max = town ? Math.max(near + 250, 600) : near + 40;

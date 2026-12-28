@@ -1,0 +1,98 @@
+// What all screens share: state, preferences, names. Positions live in memory only: they are never written to storage and never sent.
+import { liftWindow } from './router.js';
+import { fold } from './search.js';
+import { findHomes } from './tour.js';
+import { rome, hm, nextDay, plannedStart } from './time.js';
+import { t, getLang, cap } from './i18n.js';
+import { h, svg, LIFT_ICON } from './ui.js';
+import { iconUrl, POI_ICON } from './style.js';
+
+export const $ = (id) => document.getElementById(id);
+export const saved = { get(k) { try { return JSON.parse(localStorage.getItem(`ski.${k}`)); } catch { return null; } }, set(k, v) { try { if (v === null) localStorage.removeItem(`ski.${k}`); else localStorage.setItem(`ski.${k}`, JSON.stringify(v)); } catch { /* private mode */ } } };
+export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const today = () => rome().date;
+
+export const S = {
+  net: null, adj: null, pois: null, index: null, eat: null, passes: null, map: null, mapState: 'loading', photo: false,
+  max: saved.get('max') || 2, home: saved.get('home'), pass: saved.get('pass'), voice: saved.get('voice') ?? true, shut: { lifts: new Set(), pistes: new Set() },
+  gps: 'off', follow: false, compass: null, pos: null, posAt: 0, watch: null,
+  from: { type: 'gps' }, to: null, when: null, route: null, routeTo: null, routeFrom: null, nav: null, homeInfo: null, homeAfter: null, fail: null,
+  dir: 'cw', srFrom: { type: 'gps' }, sheet: null, resume: null, update: null,
+};
+{ // what was chosen earlier today
+  const c = saved.get('shut');
+  if (c && c.date === today()) S.shut = { lifts: new Set(c.lifts), pistes: new Set(c.pistes) }; else saved.set('shut', null);
+  const r = saved.get('dest');
+  if (r && r.date === today()) S.resume = r; else saved.set('dest', null);
+}
+export const saveShut = () => saved.set('shut', S.shut.lifts.size + S.shut.pistes.size ? { date: today(), lifts: [...S.shut.lifts], pistes: [...S.shut.pistes] } : null);
+
+// ---------------------------------------------------------------- names
+export const liftOf = (id) => S.net.lifts[id], pisteOf = (id) => S.net.pistes[id];
+const withNo = (name, ref) => (!ref ? name : !name ? t('liftNo', { n: ref }) : ` ${fold(name)} `.includes(` ${fold(ref)} `) ? name : `${name} (${ref})`);
+export const liftName = (l) => withNo(l.name, l.ref) || cap(t(l.type));
+export const pisteName = (p) => withNo(p.name, p.ref);
+export const placeName = (o) => (o.nm && (o.nm[getLang()] || o.nm.it)) || o.n;
+export const areaName = (a) => t(a), areaShort = (a) => t(`s_${a}`);
+export const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const niceStamp = (ms) => { const r = rome(new Date(ms)); return r.date === today() ? hm(r.min) : `${niceDate(r.date)}, ${hm(r.min)}`; };
+export const stale = () => Date.now() - S.posAt > 60000;
+
+/** Round sign as on the slopes: the colour, and the number where there is one. The word is always written beside it. */
+export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${d} ${cls}`, role: 'img', 'aria-label': t(`d${d}`) }, ref && String(ref).length < 4 ? h('b', {}, String(ref)) : svg('piste', 24, 2.6));
+export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
+export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
+export function kindIcon(i, cls = '') {
+  if (i.kind === 'lift') return liftSign(i.sub, cls);
+  if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
+  const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
+  if (n && n !== 'peak') return h('span', { class: `sign pic ${cls}` }, h('img', { src: iconUrl(n), alt: '' }));
+  return plainSign({ town: 'town', hamlet: 'town', pass: 'pass', peak: 'peaks' }[i.kind] || 'flag', cls);
+}
+export function itemName(i) {
+  if (!i) return t('choose');
+  if (i.type === 'gps') return t('myPos');
+  if (i.type === 'lift') return liftName(liftOf(i.id));
+  if (i.type === 'piste') return pisteName(pisteOf(i.id));
+  return placeName(S.pois[i.id]) || cap(t(i.kind));
+}
+export function itemSub(i) {
+  const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.kind)];
+  if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
+  return cap(bits.join(', '));
+}
+export const item = (type, id) => S.index.find((i) => i.type === type && i.id === id) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
+
+/** What is known about a place to eat, or null. */
+export const eatOf = (o) => (o && o.e && S.eat && S.eat.places[o.e]) || null;
+
+// ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position
+export const homePlaces = () => findHomes(S.index);
+let homeKey = null, homeHit = null;
+export function homeItem() {
+  const w = S.home; if (!w || !S.index) return null;
+  const key = JSON.stringify(w);
+  if (key !== homeKey) { homeKey = key; homeHit = S.index.find((i) => i.type === w.t && i.kind === w.k && i.area === w.a && i.name === w.n && (i.ref || '') === (w.r || '')) || null; }
+  return homeHit;
+}
+export const homeName = () => { const i = homeItem(); return i ? itemName(i) : ''; };
+export function setHome(i) { S.home = i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); }
+
+// ---------------------------------------------------------------- ski pass
+export const passOf = () => (S.pass && S.passes ? S.passes.passes.find((p) => p.id === S.pass) || null : null);
+export const passName = (p = passOf()) => (p ? p[getLang()] : 'Dolomiti Superski');
+let coverKey, cover = null;
+/** Set of lifts the chosen pass covers, or null for all of them. */
+export function covered() { const p = passOf(), k = p ? p.id : ''; if (k !== coverKey) { coverKey = k; cover = p ? new Set(p.lifts) : null; } return cover; }
+
+// ---------------------------------------------------------------- lift status and times
+export function hoursText(l, date = today()) {
+  const w = liftWindow(l, date);
+  if (!w.known) return t('hoursUnknown');
+  if (!w.open) return t('notToday');
+  return w.spans.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(', ');
+}
+export const when = () => S.when || plannedStart(rome());
+export const startTime = () => { const w = when(); return w.now ? { ...rome(), now: true } : w; };
+export { rome, hm, nextDay };
