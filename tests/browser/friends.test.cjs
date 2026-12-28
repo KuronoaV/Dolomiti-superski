@@ -16,7 +16,7 @@ test('a group: made on one phone, joined on the other, both see each other; noth
     await b.page.click('#btnFriends'); await b.page.fill('#myName', 'Bruno'); await b.page.fill('#code', code.slice(0, -1) + (code.endsWith('A') ? 'B' : 'A')); await b.page.click('#join'); assert.match(await text(b, '#toast'), /not right/);
     await b.page.fill('#code', code.toLowerCase()); await b.page.click('#join'); await b.page.waitForSelector('#shareOk');
     assert.deepEqual(await a.until(() => pals(a), (x) => x.length), ['Bruno, now']); assert.deepEqual(await b.until(() => pals(b), (x) => x.length), ['Anna, now']);
-    assert.match(await a.until(() => text(a, '#sheet .cells .item:has(.friend)'), (x) => /km/.test(x)), /Bruno.*now.*\d(\.\d)? km/);
+    assert.match(await a.until(() => text(a, '#sheet .cells .item:has(.friend)'), (x) => /km/.test(x)), /Bruno.*Now.*\d(\.\d)? km/);
     // what the relays get: right signatures, one room, no name and no place, always the same size, gone after three hours
     assert.ok(hub.log.every((x) => x.good)); assert.equal(new Set(hub.log.map((x) => x.host)).size, 4); const raw = JSON.stringify(hub.log); assert.ok(!/anna|bruno|11\.75|11\.8|46\.53|46\.4/i.test(raw)); assert.ok(!raw.includes(code.replace(/-/g, '')));
     assert.equal(new Set(hub.log.map((x) => x.e.content.length)).size, 2, 'one size for positions, one for names'); assert.equal(new Set(hub.log.map((x) => x.e.tags[0][1])).size, 2); for (const { e } of hub.log) { const s = +e.tags.find((x) => x[0] === 'expiration')[1] - e.created_at; assert.ok(e.content.length < 550 ? s > 10700 && s <= 10800 : s === 30 * 86400, `${s}`); assert.equal(e.tags.length, 2); }
