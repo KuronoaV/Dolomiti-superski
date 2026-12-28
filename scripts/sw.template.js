@@ -18,11 +18,15 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
     for (let p; (p = queue.shift());) {
       const key = keyOf(p);
       if (await cache.match(key)) continue;
-      const r = await fetch(key, { cache: 'reload' });
-      if (!r.ok) throw new Error(`${p}: ${r.status}`);
-      const buf = await r.arrayBuffer();
-      if (await digest(buf) !== FILES[p][0]) throw new Error(`${p}: checksum`); // a half-finished deployment must not be mixed in
-      await store(cache, key, buf, r);
+      // First what the page has just loaded (the browser still has it), then the net. Kept only if it is exactly the listed file.
+      let kept = false;
+      for (const [u, how] of [[SCOPE + p, 'force-cache'], [key, 'reload']]) {
+        const r = await fetch(u, { cache: how }).catch((x) => { if (how === 'reload') throw x; });
+        if (!r?.ok) { if (how === 'reload') throw new Error(`${p}: ${r.status}`); continue; }
+        const buf = await r.arrayBuffer();
+        if (await digest(buf) === FILES[p][0]) { await store(cache, key, buf, r); kept = true; break; }
+      }
+      if (!kept) throw new Error(`${p}: checksum`); // a half-finished deployment must not be mixed in
     }
   };
   await Promise.all([run(), run(), run(), run()]);

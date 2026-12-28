@@ -8,7 +8,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
-import { open, close, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, PAGES } from './sheet.js';
+import { open, close, trail, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
 import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -45,7 +45,7 @@ export async function startNav() {
   if (S.voice) setTimeout(() => { if (!S.nav || !S.voice) return; if (!hasVoice()) toast(t('noVoice'), 6000); else if (ios && first) toast(t('silent'), 7000); }, wait);
   S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
   begin(S.route, S.routeTo);
-  keepAwake(true); close();
+  keepAwake(true).then((ok) => { if (!ok && S.nav) toast(t('screenOff'), 9000); }); close(); trail();
   document.documentElement.dataset.nav = '';
   S.map?.setPicked(null); show(true); nav.changed();
   // Without a position the map would stay where the route page left it, with the whole route behind the card.
@@ -53,7 +53,7 @@ export async function startNav() {
 }
 function begin(route, to, at = 0) {
   const from = S.pos ? [S.pos.lon, S.pos.lat] : null, end = to.type === 'poi' ? to.p : null;
-  S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end, at }), step: at, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), userAt: 0, weakAt: null, on: null, done: null };
+  S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end, at }), step: at, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), told: S.nav?.told || new Set(), userAt: 0, weakAt: null, on: null, done: null };
   S.nav.view = S.nav.tracker.view;
   S.map?.setRoute(route, at); current();
 }
@@ -117,8 +117,8 @@ function shutLift() {
 /** A lift still ahead is reported closed now, or the skier has marked it: another way at once. */
 export function recheck() {
   const n = S.nav; if (!n || n.done || n.on) return;
-  const shut = closedNow(today()).closed, x = n.route.steps.find((s, i) => i >= n.step && s.k === 'lift' && !(i === n.step && n.view.riding) && shut.has(s.lift));
-  if (x) { speak(`${liftName(liftOf(x.lift))}: ${t('repClosed')}.`, true); reroute('shut'); }
+  const shut = closedNow(today()).closed, x = n.route.steps.find((s, i) => i >= n.step && s.k === 'lift' && !(i === n.step && n.view.riding) && shut.has(s.lift) && !n.told.has(s.lift));
+  if (x) { n.told.add(x.lift); speak(`${liftName(liftOf(x.lift))}: ${t('repClosed')}.`, true); reroute('shut'); }
 }
 function voice(p) {
   const n = S.nav, steps = n.route.steps, shut = shutLift();

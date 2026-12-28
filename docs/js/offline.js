@@ -58,20 +58,25 @@ export class Offline {
         for (let path; (path = queue.shift());) {
           const [hash, bytes] = this.files[path], key = keyOf(path, hash);
           for (let attempt = 0; ; attempt++) {
+            let saving = false;
             try {
               const r = await fetch(key, { cache: attempt ? 'reload' : 'default' });
               if (!r.ok) throw new Error(`${r.status}`);
               const buf = await r.arrayBuffer();
               if (await digest(buf) !== hash) throw new Error('checksum');
-              await cache.put(key, new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
+              saving = true; await cache.put(key, new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
               break;
-            } catch (e) { if (attempt >= 3 || e.name === 'QuotaExceededError') throw e; await new Promise((ok) => setTimeout(ok, 700 * 2 ** attempt)); }
+            } catch (e) {
+              // Safari reports a phone without free space as a TypeError. After sleep or a tunnel the net needs longer than a few seconds: a lost connection is tried again for about five minutes.
+              if (saving || attempt >= (e.name === 'TypeError' ? 24 : 3)) { queue.length = 0; throw saving ? new Error('full') : e; }
+              await new Promise((ok) => setTimeout(ok, Math.min(15000, 700 * 2 ** attempt)));
+            }
           }
           p.have += bytes; this.onChange();
         }
       };
-      await Promise.all([run(), run(), run(), run()]);
-    } catch (e) { p.error = e.name === 'QuotaExceededError' ? 'full' : 'failed'; }
+      const bad = (await Promise.allSettled([run(), run(), run(), run()])).find((x) => x.reason); if (bad) throw bad.reason;
+    } catch (e) { p.error = e.message === 'full' ? 'full' : 'failed'; }
     lock?.release?.();
     p.state = 'partial';
     await this.check();

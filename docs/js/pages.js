@@ -270,11 +270,11 @@ const progress = (o, id) => { const p = Math.floor(o.have / Math.max(o.total, 1)
 function offlineBox() {
   const m = offline.map, p = offline.photo, out = [];
   if (m.state === 'unsupported') return box('caution', 'warn', t('offlineNo'));
+  if (inSafari) out.push(quiet(t('safariWeek')));
   if (m.state === 'ready') out.push(box('good', 'check', t('offlineHave'), t('offlineHaveS'), { id: 'offlineReady' }));
   else if (m.state === 'loading') out.push(progress(m, 'offlineBusy'));
   else {
     if (m.error) out.push(box('late', 'warn', t(m.error === 'full' ? 'offlineFull' : 'offlineFail')));
-    if (inSafari) out.push(quiet(t('iosFirst')));
     out.push(btn(inSafari ? '' : 'main', `${t('offlineGet')} (${mb(Math.max(m.total - m.have, 1e6))})`, () => offline.download('map'), 'save', { id: 'download' }));
   }
   if (p.state === 'ready') out.push(box('good', 'photo', t('offlinePhotoHave')));

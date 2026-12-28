@@ -1,5 +1,5 @@
 // One sheet of glass at a time: part of the screen for a place or a route, nearly all of it for lists and forms.
-import { S, $ } from './core.js';
+import { S, $, ios } from './core.js';
 import { t } from './i18n.js';
 import { h, svg } from './ui.js';
 
@@ -8,7 +8,10 @@ export const PAGES = {};
 export const events = { change() {} };
 let drawn = null;
 
-export function open(name, arg) { S.sheet = { name, arg, big: false }; draw(true); events.change(); }
+export function open(name, arg) { S.sheet = { name, arg, big: false }; draw(true); trail(); events.change(); }
+/** Android's back button and gesture close the open page first and never end the guidance by accident. Not on iPhones: something to go back to would switch on the swipe from the screen's edge, over the map. */
+export function trail() { if (!ios && (S.sheet || S.nav) && history.state !== 'in') history.pushState('in', ''); }
+addEventListener('popstate', () => { ($('btnBack') || $('btnClose'))?.click(); trail(); });
 export function close() {
   if (!S.sheet) return;
   S.sheet = null; drawn = null; $('sheet')?.remove(); delete document.documentElement.dataset.sheet;
@@ -18,14 +21,17 @@ export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
 export function redraw(...names) { if (S.sheet && (!names.length || names.includes(S.sheet.name))) draw(false); }
 
 function draw(fresh) {
-  if (!S.sheet || (!S.net && S.sheet.name !== 'sos')) return; // the emergency page works before the map data is there, and without it
-  const { name, arg } = S.sheet, page = PAGES[name](arg), old = $('sheet'), same = !fresh && old && drawn === name;
+  if (!S.sheet) return;
+  const { name, arg } = S.sheet, page = S.net || name === 'sos' ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
     h('h2', { id: 'sheetTitle', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
+  // The keyboard covers the end of a list: it goes away with its own key and as soon as the list is moved.
+  const away = () => { const a = document.activeElement; if (a?.type === 'search') a.blur(); };
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') away(); }); el.querySelector('.body').addEventListener('touchmove', away, { passive: true });
   if (old) old.replaceWith(el); else $('ui').append(el);
   if (top) el.querySelector('.body').scrollTop = top;
   el.querySelectorAll('.chips').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });

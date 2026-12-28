@@ -62,7 +62,11 @@ function top() {
   if (S.mapState === 'nowebgl') list.push(['nogl', () => note('caution', 'warn', t('noWebgl'))]);
   if (S.mapState === 'off') list.push(['off', () => note('caution', 'peaks', t('mapOff'), t('mapOffS'), () => { saved.set('mapTry', null); location.reload(); }, { id: 'mapOff' })]);
   if (S.mapState === 'fail') list.push(['fail', () => note('late', 'warn', t('loadFail'), null, () => location.reload())]);
-  if (S.gaps) list.push(['gaps', () => note('caution', 'save', t('notSaved'), null, () => open('menu'))]);
+  // A download that runs or has stopped is seen without opening the menu.
+  const m = offline.map, pct = Math.floor(m.have / Math.max(m.total, 1) * 100);
+  if (m.state === 'loading') list.push([`dl${pct}`, () => note('', 'save', t('offlineBusy', { p: pct }), t('offlineKeep'), () => open('menu'))]);
+  else if (S.gaps) list.push(['gaps', () => note('caution', 'save', t('notSaved'), null, () => open('menu'))]);
+  else if (m.state === 'partial' && saved.get('offline')) list.push([`dl${m.error}`, () => note('caution', 'save', t(m.error === 'full' ? 'offlineFull' : 'offlineFail'), null, () => offline.download('map'))]);
   if (S.update) list.push(['update', () => note('', 'refresh', t('update'), null, () => S.update.postMessage('update'), { id: 'update' })]);
   if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
   if (S.net) { const x = homeNote(); if (x) list.push([`home${x.textContent}`, () => x]); }
@@ -115,7 +119,7 @@ gps.moved = (first) => {
 nav.changed = () => side();
 nav.ended = () => { if (S.reload) { location.reload(); return; } checkHome(true); render(); };
 status.changed = () => { redraw('lifts', 'place'); offLifts(); recheck(); };
-offline.changed = () => { redraw('menu'); if (S.gaps && offline.map.state === 'ready') { S.gaps = false; top(); } };
+offline.changed = () => { redraw('menu'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready') S.gaps = false; top(); };
 app.changed = () => render();
 app.shutChanged = () => { offLifts(); recheck(); };
 app.langChanged = () => { S.map?.setLang(getLang(), regions()); render(); };
@@ -129,9 +133,11 @@ function applyPass() {
 }
 function touched(ev) { if (S.nav) S.nav.userAt = Date.now(); if (S.follow && ev !== 'zoomstart') { S.follow = false; side(); } }
 
-async function start() {
-  render();
-  if ('serviceWorker' in navigator) {
+let kept = false;
+/** The part that keeps the app on the phone starts after the first map: it must not take the line away from what the skier waits for. */
+function keepOnPhone() {
+  if (!kept && 'serviceWorker' in navigator) {
+    kept = true;
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; offline.check(); return; } // the very first start, not an update
@@ -144,12 +150,16 @@ async function start() {
       document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); });
     }).catch(() => {});
   }
+}
+async function start() {
+  render();
+  if (navigator.serviceWorker?.controller) keepOnPhone(); else setTimeout(keepOnPhone, 30000);
   try {
     const [raw, pois, passes, eat] = await Promise.all([loadJson('data/ski.json'), loadJson('data/pois.json'), loadJson('data/passes.json'), loadJson('data/eat.json')]);
     S.net = buildNet(raw); S.adj = buildAdjacency(S.net); S.pois = pois; S.passes = passes; S.eat = eat; S.index = buildIndex(S.net, pois);
     if (S.pass && !passOf()) { S.pass = null; saved.set('pass', null); }
     if (S.home && !homeItem()) { S.home = null; saved.set('home', null); }
-  } catch { S.mapState = 'fail'; top(); return; }
+  } catch { S.mapState = 'fail'; if (!isOpen('sos')) close(); top(); keepOnPhone(); return; }
   if (!saved.get('intro') && !isOpen('sos')) open('intro'); else redraw(); // a page asked for too early opens now
   render(); offline.check();
   try {
@@ -175,9 +185,10 @@ async function start() {
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
-      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; applyPass(); offLifts(); if (saved.get('photo') && photo) { S.photo = true; S.map.setPhoto(true); } drawPosition(); if (S.route) S.map.setRoute(S.route); document.documentElement.dataset.map = 'ready'; render(); },
+      onStyle: () => { applyPass(); offLifts(); drawPosition(); if (S.route) S.map.setRoute(S.route); },
+      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo') && photo) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; render(); keepOnPhone(); },
     });
-  } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; }
+  } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; keepOnPhone(); }
   render();
   setInterval(tick, 5000);
 }

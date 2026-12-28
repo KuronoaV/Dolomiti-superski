@@ -26,7 +26,7 @@ const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'huts', 'food', 'fo
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
-  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onReady, onLost = () => {}, onGap = () => {} }) {
+  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onStyle = () => {}, onReady, onLost = () => {}, onGap = () => {} }) {
     Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
       container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
@@ -37,7 +37,9 @@ export class SkiMap {
     map.touchZoomRotate.enable();
     addImages(map);
     map.on('styleimagemissing', () => addImages(map));
-    map.on('load', () => { this.ready = true; this.#refresh(); onReady && onReady(); });
+    // Closed lifts, the ski pass and the route are shown as soon as there is a style, not only when the last tile has come.
+    map.once('style.load', () => { this.ready = true; onStyle(); });
+    map.on('load', () => onReady && onReady());
     map.on('error', (e) => { if (e.error?.message === COARSER) return; console.warn(e.error?.message || e); if (e.sourceId) onGap(e.sourceId === 'photo' || e.sourceId === 'sat' ? 'sat' : e.sourceId); });
     // Phones take the graphics memory away from apps in the background. In 3D the map comes back damaged: start flat again.
     let gone = null;
@@ -125,7 +127,13 @@ export class SkiMap {
     const v = Math.min(1, (h * 0.86) / (top + bottom)), u = Math.min(1, (w * 0.8) / (left + right)); // always leave some room for the picture itself
     this.map.fitBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom: 15, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
-  fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}) { this.tracking = false; this.map.easeTo({ center: p, zoom: Math.max(this.map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2], duration: 700 }); }
+  fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}) { const map = this.map; this.tracking = false; this.#ease(p, { bearing: map.getBearing(), pitch: map.getPitch(), zoom: Math.max(map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2] }, { duration: 700 }); }
+  /** Standing still, in a queue for example: when nothing would visibly move, nothing is drawn and the battery is left alone. */
+  #ease(p, to, how) {
+    const map = this.map, q = map.project(p), { clientWidth: w, clientHeight: h } = map.getContainer(), turn = Math.abs((to.bearing - map.getBearing() + 540) % 360 - 180);
+    if (Math.hypot(q.x - w / 2 - to.offset[0], q.y - h / 2 - to.offset[1]) < 6 && turn < 2 && Math.abs(to.zoom - map.getZoom()) < 0.02 && Math.abs(to.pitch - map.getPitch()) < 1) return;
+    map.easeTo({ center: p, ...to, ...how });
+  }
   center() { const c = this.map.getCenter(); return [c.lng, c.lat]; }
   zoomBy(d) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250 }); }
   north() { this.map.easeTo({ bearing: 0, duration: 400 }); }
@@ -135,12 +143,12 @@ export class SkiMap {
     const map = this.map, h = map.getContainer().clientHeight; this.tracking = true;
     if (this.is3d) this.#terrain(true);
     const free = h - top - bottom, y = top + free * (bearing === null ? 0.5 : 0.68) - h / 2;
-    map.easeTo({ center: p, bearing: bearing ?? map.getBearing(), pitch: this.is3d ? 58 : 0, zoom: zoom ?? map.getZoom(), offset: [(left - right) / 2, y], duration: ms, easing: (t) => t, essential: true });
+    this.#ease(p, { bearing: bearing ?? map.getBearing(), pitch: this.is3d ? 58 : 0, zoom: zoom ?? map.getZoom(), offset: [(left - right) / 2, y] }, { duration: ms, easing: (t) => t, essential: true });
   }
 
   /** pos: { lon, lat, accuracy, heading, stale } or null. Drawn only, never kept. */
   setPosition(pos) {
-    if (!pos) { this.marker?.remove(); this.marker = null; this.#set('accuracy', fc()); return; }
+    if (!pos) { this.marker?.remove(); this.marker = null; this.ring = ''; this.#set('accuracy', fc()); return; }
     if (!this.marker) {
       const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<i></i><b></b>';
       this.marker = new ml.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pos.lon, pos.lat]).addTo(this.map);
@@ -151,6 +159,8 @@ export class SkiMap {
     const turned = pos.heading !== null && pos.heading !== undefined;
     el.classList.toggle('heading', turned);
     if (turned) this.marker.setRotation(pos.heading);
+    // The arrow turns several times a second: the ring goes to the map only when it has changed.
+    const key = pos.accuracy > 12 ? [pos.lon, pos.lat, pos.accuracy].join() : ''; if (key === this.ring) return; this.ring = key;
     const ring = [], kx = 111320 * Math.cos(pos.lat * Math.PI / 180), r = Math.min(pos.accuracy, 2000);
     for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI; ring.push([pos.lon + Math.cos(a) * r / kx, pos.lat + Math.sin(a) * r / 111195]); }
     this.#set('accuracy', fc(r > 12 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []));

@@ -67,4 +67,5 @@ export async function keepAwake(on) {
   try {
     if (on && !lock) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } else if (!on) { await lock?.release(); lock = null; }
   } catch { lock = null; }
+  return !!lock;
 }

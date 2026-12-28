@@ -28,7 +28,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --no-save --no-package-lock playwright@1.63.0
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Install the browser (a stuck download is tried again)
+        run: for i in 1 2 3; do timeout 200 npx playwright install --with-deps ${{ matrix.engine }} && exit 0; sudo pkill apt-get || true; done; exit 1
       - run: node --test tests/browser/${{ matrix.part }}.test.cjs
         env: { BROWSER: "${{ matrix.engine }}" }
   # Runs only when GitHub Pages is switched on with "GitHub Actions" as its source. With "Deploy from a branch"
