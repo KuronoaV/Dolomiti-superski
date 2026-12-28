@@ -74,8 +74,8 @@ function top() {
 function render() { document.title = t('app'); document.documentElement.lang = getLang(); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); top(); side(); dock(); if (S.nav) showNav(); }
 
 /** A phone may stop the page while it draws the map (graphics memory). After one such start the map is drawn lighter, after two it stays off for a week or until asked for: search, directions and SOS must always open. */
-const deaths = () => { const x = saved.get('mapTry'); return x && today() < x.until ? x.n : 0; };
-const count = (n) => saved.set('mapTry', n ? { n, until: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } : null);
+const tries = () => { const x = saved.get('mapTry'); return x && today() < x.until ? x : null; };
+const count = (n) => saved.set('mapTry', n ? { n, until: tries()?.until || new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } : null); // a week from the first time, then full quality is tried again
 
 async function togglePhoto() {
   if (!S.map) { sayNoMap(); return; }
@@ -153,9 +153,10 @@ async function start() {
   if (!saved.get('intro') && !isOpen('sos')) open('intro'); else redraw(); // a page asked for too early opens now
   render(); offline.check();
   try {
-    if (deaths() > 1) throw new Error('off');
-    if (!document.createElement('canvas').getContext('webgl2')) throw new Error('webgl');
-    const light = deaths() === 1, calm = () => count(light ? 1 : 0); count(light ? 2 : 1);
+    const died = tries()?.n || 0; if (died > 1) throw new Error('off');
+    const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('webgl');
+    gl.getExtension('WEBGL_lose_context')?.loseContext(); // only a question: give its memory back at once
+    const light = died === 1, calm = () => count(light ? 1 : 0); count(light ? 2 : 1);
     addEventListener('pagehide', calm); document.addEventListener('visibilitychange', () => { if (document.hidden) calm(); });
     const [{ SkiMap }, photo] = await Promise.all([import('./map.js'), photoIndex().catch(() => null)]);
     const loop = (dir) => {

@@ -48,6 +48,10 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await p.click('#tabSos'); assert.ok(await p.isVisible('#call112')); await p.click('#btnClose'); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok')); await p.click('#btnClose');
     await Promise.all([p.waitForEvent('load'), p.click('#mapOff')]); await app.ready(); assert.equal(await app.state(state), 'ready'); assert.equal(await count(), 1);
     await app.until(count, (n) => n === 0, 20000); assert.equal(await count(), 0, 'a map that runs is trusted again');
+    // the lighter map ends a week after the first death, however often the app is opened in between
+    const soon = await p.evaluate(() => { const until = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10); localStorage.setItem('ski.mapTry', JSON.stringify({ n: 1, until })); return until; });
+    await p.evaluate(() => { window.__died = true; }); await p.goto(`${app.srv.url}elsewhere`); await p.goto(app.srv.url); await app.ready();
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ski.mapTry')).until), soon);
   }));
   test('while a route is open, nothing lies on the buttons of a note', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', type: 'poi', id: 0 } }, height: 700 }, async (app, p) => {
     await app.open(); await p.waitForSelector('#resume'); await app.plan('Selva', 'Corvara'); assert.equal(await p.$('#resume'), null); await p.click('#btnClose'); if (await p.$('#dropRoute')) await p.click('#dropRoute'); assert.ok(await p.isVisible('#resume'));
