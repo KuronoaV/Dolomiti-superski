@@ -44,6 +44,13 @@ test('no way out: the reason is said once and can be read', T, () => with_({}, a
   assert.ok(await p.evaluate(() => [...document.querySelectorAll('#navCard .words > *')].every((e) => e.scrollHeight <= e.clientHeight + 2)), 'text cut off');
 }));
 
+test('back on the way after "no route": the arrival is known again', T, () => with_({}, async (app, p) => {
+  const here = await app.state(base, 'Ciampinoi'); await app.plan('Ciampinoi', 'Corvara'); await app.start(); await app.run(still(here, at('09:01:00'), 20)); assert.match(await p.textContent('#navList'), /\d\d:\d\d/);
+  const k = Math.cos(here[1] * Math.PI / 180) * 111320, off = [here[0] - 400 / k, here[1] + 200 / 111195];
+  await app.state('async (S) => { S.max = 1; S.nav.to = { ...S.nav.to, p: [10.9, 46.0], id: S.nav.to.id }; }'); // nothing leads there
+  const out = await app.run(still(off, at('09:02:00'), 80)); assert.match(out.at(-1).text, /No route from here/); assert.match(await p.textContent('#navList'), /Arrival unknown/);
+  await app.run(still(here, at('09:04:00'), 40)); assert.match(await p.textContent('#navText'), /Take the/); assert.match(await p.textContent('#navList'), /\d\d:\d\d/);
+}));
 test('only a rough position: says what to switch on and goes on by hand', T, () => with_({}, async (app, p) => {
   const here = await app.state(base, 'Ciampinoi'); await app.plan('Ciampinoi', 'Corvara'); await app.start(); await app.run(still(here, at('09:01:00'), 40, { acc: 3000 }));
   assert.match(await p.textContent('#navCard'), /Precise Location/); await p.click('#navNext'); assert.equal(await app.state('(S) => S.nav.step'), 1);

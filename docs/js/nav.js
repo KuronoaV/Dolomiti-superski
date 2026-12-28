@@ -90,6 +90,7 @@ export function moved() {
     if (v.arrived) n.done = { p: here(), at: Date.now() };
     // During a break beside the piste the position wanders: only a real move is a reason for another route.
     if (v.lost) { if (!n.from || metres(...here(), ...n.from) > 60) reroute(); } else {
+      n.no = null; // back on the way by oneself
       const p = prompt(n.route.steps, v, n.said);
       if (p) voice(p);
     }
