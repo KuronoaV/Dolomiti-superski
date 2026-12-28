@@ -75,7 +75,8 @@ export function itemSub(i) {
     if (by) return cap(t('beside', { n: itemName(by) }));
     if (i.area && i.area !== 'other') return areaName(i.area);
   }
-  const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.kind)];
+  const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.type === 'poi' && i.kind === 'hut' && !e ? 'lodging' : i.kind)];
+  if (cap(bits[0]) === itemName(i)) bits.pop(); // a place without a name is called by its kind already
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
   return cap(bits.join(', '));
 }
@@ -108,7 +109,7 @@ export function hoursText(l, date = today()) {
   const w = liftWindow(l, date);
   if (!w.known) return t('hoursUnknown');
   if (!w.open) return t('notToday');
-  return w.spans.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(', ');
+  return w.spans.map(([a, b]) => `${hm(a)}–\u2060${hm(b)}`).join(', ');
 }
 export const when = () => S.when || plannedStart(rome());
 export const startTime = () => { const w = when(); return w.now ? { ...rome(), now: true } : w; };

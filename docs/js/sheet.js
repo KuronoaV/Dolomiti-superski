@@ -23,7 +23,7 @@ function draw(fresh) {
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
-    h('h2', { id: 'sheetTitle' }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
+    h('h2', { id: 'sheetTitle', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
   if (old) old.replaceWith(el); else $('ui').append(el);
@@ -46,10 +46,11 @@ function drag(head, el, { grow, shrink }) {
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
-  const high = `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`; root.style.setProperty('--dock', sideways() ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
+  const upper = S.sheet ? innerHeight - 8 - el.offsetHeight : el.getBoundingClientRect().top; // a sheet that is still sliding in counts where it will stand
+  const high = `${Math.round(innerHeight - upper)}px`; root.style.setProperty('--dock', sideways() ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
   // Warnings are never covered: with little height left the buttons over the map give way, most useful last, then all but a warning's first sentence.
   const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(); return b && b.height ? b.top + e.scrollHeight : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
-  const free = () => (low ? innerHeight : el.getBoundingClientRect().top) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
+  const free = () => (low ? innerHeight : upper) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
   set('least', false); set('tiny', false); set('tight', false); set('crowd', false);
   set('tight', free() < 220); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);
 }
@@ -66,6 +67,8 @@ addEventListener('resize', () => setDock());
 // ---------------------------------------------------------------- parts used on many pages
 export const btn = (cls, label, onclick, icon, attrs) => h('button', { class: `btn ${cls}`, onclick, ...attrs }, icon && svg(icon, 26), h('span', {}, label));
 export const link = (href, label, icon = 'out', attrs) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, svg(icon, 24), h('span', {}, label));
+/** A page outside the app, as a row of a list: what it is, and where it leads. */
+export const linkRow = (href, title, sub, attrs) => h('a', { class: 'item', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, h('span', { class: 't' }, h('b', {}, title), sub && h('small', {}, sub)), svg('out', 22));
 export const tile = (label, onclick, icon, attrs) => h('button', { class: 'tile', onclick, ...attrs }, svg(icon, 27), h('span', {}, label));
 export const linkTile = (href, label, icon, attrs) => h('a', { class: 'tile', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, svg(icon, 27), h('span', {}, label));
 /** kind: good, caution, late or '' */

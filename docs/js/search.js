@@ -54,10 +54,15 @@ function likeness(k, words) {
   return big ? sum : Infinity;
 }
 
+// Words that say what a place is, not what it is called: "Rifugio Pralongia" is on the map as "Pralongià", "Rudihütte" as "Rudi-Hütte".
+const SORT = /^(rifugio|rif|baita|malga|malghetta|agritur|agriturismo|capanna|chalet|ristoro|ristorante|restaurant|pizzeria|bar|caffe|cafe|berggasthof|berggasthaus|gasthof|gasthaus|albergo|hotel|hof|utia|ucia|hut|hutte|huette|skihutte|schutzhutte|alm|schwaige)$/;
+const bare = (q) => q.split(' ').map((w) => w.replace(/^(.{3,})(hutte|huette|alm|stube|schwaige)$/, '$1')).filter((w) => !SORT.test(w)).join(' ');
+
 /** The result has like: true when nothing fits exactly and these are only similar names. */
 export function search(items, text, opts = {}) {
-  const exact = find(items, text, opts, false);
-  if (exact.length || !fold(text)) return exact;
+  const exact = find(items, text, opts, false), q = fold(text), short = bare(q);
+  if (exact.length || !q) return exact;
+  if (short && short !== q) { const r = find(items, short, { ...opts, kinds: opts.kinds || ['hut', 'food', 'bar'] }, false); if (r.length) return r; }
   const similar = find(items, text, opts, true); similar.like = similar.length > 0;
   return similar;
 }

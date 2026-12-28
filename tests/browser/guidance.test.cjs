@@ -51,7 +51,7 @@ test('back on the way after "no route": the arrival is known again', T, () => wi
   const out = await app.run(still(off, at('09:02:00'), 80)); assert.match(out.at(-1).text, /No route from here/); assert.match(await p.textContent('#navList'), /Arrival unknown/);
   await app.run(still(here, at('09:04:00'), 40)); assert.match(await p.textContent('#navText'), /Take the/); assert.match(await p.textContent('#navList'), /\d\d:\d\d/);
   // asked for by hand while on the way: the answer is written, not only spoken
-  await p.click('#navList'); await p.click('#recalc'); await p.waitForSelector('#toast'); assert.match(await p.textContent('#toast'), /cannot be reached/);
+  await p.click('#navList'); await p.click('#recalc'); await p.waitForFunction(() => /cannot be reached/.test(document.getElementById('toast')?.textContent)); // another short message may still be there
 }));
 test('only a rough position: says what to switch on and goes on by hand', T, () => with_({}, async (app, p) => {
   const here = await app.state(base, 'Ciampinoi'); await app.plan('Ciampinoi', 'Corvara'); await app.start(); await app.run(still(here, at('09:01:00'), 40, { acc: 3000 }));

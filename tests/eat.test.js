@@ -40,4 +40,13 @@ test('awards come from a known guide, with a source page; only they give the sta
   for (const o of pois) assert.equal(!!o.star, o.e !== undefined && !!rows[o.e].a && rows[o.e].a.some((x) => RATED.includes(x[0])), o.n);
 });
 
+test('opening dates belong to this winter and name the list they come from', () => {
+  let n = 0; const day = (d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+  for (const r of rows) if (r.s) {
+    const [u, from, to, days = [], but = []] = r.s; n++; assert.equal(r.w, 'open'); assert.match(eat.urls[u], /^https:\/\//); assert.ok(day(from) && day(to) && from < to && from >= '2026-10-01' && to <= '2027-05-31', `${from} ${to}`);
+    assert.ok(days.every((d) => d >= 1 && d <= 7)); assert.ok(but.every((d) => day(d) && d >= from && d <= to));
+  }
+  assert.ok(n >= 60, `${n} seasons`);
+});
+
 test('no link to a taken-over website', () => { assert.ok(!/baitalisasalm\.it|casino|gambling/i.test(JSON.stringify(eat))); });

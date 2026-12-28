@@ -48,7 +48,8 @@ export async function startNav() {
   keepAwake(true); close();
   document.documentElement.dataset.nav = '';
   S.map?.setPicked(null); show(true); nav.changed();
-  if (S.pos) moved();
+  // Without a position the map would stay where the route page left it, with the whole route behind the card.
+  if (S.pos) moved(); else requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !S.pos) S.map?.fit(s.line, room()); });
 }
 function begin(route, to, at = 0) {
   const from = S.pos ? [S.pos.lon, S.pos.lat] : null, end = to.type === 'poi' ? to.p : null;
@@ -234,8 +235,8 @@ function card() {
 function setVoice(on) { const n = S.nav; S.voice = on; saved.set('voice', on); if (on) { unlock(); say(spokenStep(n.route.steps[n.step])); } else hush(); show(true); }
 function bar() {
   const n = S.nav, arrive = n.route.arrive + navDelta(), left = Math.max(1, Math.round(arrive - (navAt() + navDelta()))), long = left >= 60 ? `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : `${left} ${t('min')}`;
-  const known = !n.no && !shutLift(); // with no way on, a time of arrival would be invented
-  return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, known ? hm(arrive) : '–'), h('small', {}, known ? `${long}, ${dist(n.tracker.remaining)}` : t('arriveNo'))),
+  const known = !n.no && !shutLift(), done = n.done && hm(rome(new Date(n.done.at)).min); // with no way on, a time of arrival would be invented
+  return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, done || (known ? hm(arrive) : '–')), h('small', {}, done ? t('arriveT') : known ? `${long}, ${dist(n.tracker.remaining)}` : t('arriveNo'))),
     h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 27)),
     h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
     h('button', { id: 'navEnd', onclick: endNav }, t('end'))];
@@ -249,7 +250,7 @@ export function show(force) {
   const key = [n.step, dist(v.left), v.joined, v.lost, v.weak, !!n.done, v.riding, v.m < 45, !!n.finding, n.no && n.why, on, live(), n.on && dist(n.on.left), shutLift()?.i, S.gps, v.away !== null && v.away > 60 ? dist(v.away) : '', force ? Math.random() : ''].join();
   fill($('navCard'), key, card);
   fill($('navWarn'), w ? w.key + w.head + (w.text || '') : '', () => (w ? h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))) : []));
-  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.no, !!shutLift()].join(), bar);
+  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.no, !!n.done, !!shutLift()].join(), bar);
   if (w && w.say && !n.warned.has(w.key)) { n.warned.add(w.key); navigator.vibrate?.([300, 120, 300]); speak(w.say); }
   if ($('pocket')) pocketText();
   if (isOpen('navlist') && force) redraw('navlist');
@@ -276,10 +277,10 @@ PAGES.navlist = () => {
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets
 function pocketText() {
-  const n = S.nav, steps = n.route.steps, x = steps[n.step + 1], v = n.view, s = steps[n.step], w = navWarning(), on = sure() && v.joined && !v.lost, arrive = hm(n.route.arrive + navDelta());
+  const n = S.nav, steps = n.route.steps, x = steps[n.step + 1], v = n.view, s = steps[n.step], w = navWarning(), on = sure() && v.joined && !v.lost, arrive = n.done || n.no || shutLift() ? '' : `${t('arriveT')} ${hm(n.route.arrive + navDelta())}`;
   const far = n.done || n.no ? '' : n.on ? dist(n.on.left) : on ? dist(v.left) : '';
   const what = n.done ? t('arrived') : n.on ? t('stayOn', { l: liftName(n.on.lift) }) : n.no ? t('noWayHere') : n.finding ? t('offRoute') : x && on ? stepText(x).title : stepText(s).title;
-  fill($('pocketText'), [far, what, arrive, w && w.head].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('b', {}, w.head)), h('p', {}, arrive)]);
+  fill($('pocketText'), [far, what, arrive, w && w.head].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('b', {}, w.head)), arrive && h('p', {}, arrive)]);
 }
 function pocket() {
   const hold = h('button', { id: 'pocketOff' }, h('i', {}), h('span', {}, t('pocketHint')));

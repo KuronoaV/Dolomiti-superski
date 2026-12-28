@@ -30,6 +30,11 @@ run('search: a typing mistake, toilets by the word, the first place of the food 
   await p.fill('#q', 'malga panna'); await p.waitForTimeout(150); await p.click('#results button'); assert.match(await text(p, '#eatRating'), /Michelin/);
   await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'sellaronda'); await p.click('#toSr'); assert.ok(await p.isVisible('#dir'));
 });
+run('places to eat: closed today, open in winter, found under another spelling', { locale: 'it-IT' }, async (app, p) => { // 28 December 2026 is a Monday
+  await app.open(); await p.click('#tabEat'); const look = async (q) => { await p.fill('#eatQ', q); await p.waitForTimeout(120); const row = await text(p, '#eatList li'); await p.click('#eatList button'); const card = await text(p, '#sheet .body'); await p.click('#btnBack'); return `${row} / ${card}`; };
+  assert.match(await look('Bar Diga'), /Oggi chiuso.* \/ .*Oggi chiuso.*dal 4 dic al 28 mar, chiuso il lunedì, martedì.*Date di apertura/); assert.match(await look('Micheluzzi'), /Aperto dal 5 dic al 31 mar, chiuso il giovedì/);
+  assert.match(await look('Lino Brach'), /Chiuso d’inverno.* \/ .*Chiuso d’inverno/); assert.match(await look('Rudihütte'), /Rudi/); assert.match(await look('Rifugio Pralongia'), /Pralongià/);
+});
 
 run('no route: the reason is said, and the limit is not silently changed', {}, async (app, p) => {
   await app.open(); await p.click('#tabRoute'); await app.pick('#from', 'Moena'); await app.pick('#to', 'Canazei'); await p.click('#find'); await p.waitForSelector('#noRoute');
@@ -40,7 +45,7 @@ run('no route: the reason is said, and the limit is not silently changed', {}, a
 
 run('a valley ski pass: remembered, shown on the map, respected by directions', { locale: 'it-IT' }, async (app, p) => {
   await app.open(); await p.click('#btnMenu'); await p.click('#menuPass'); await p.click('[data-pass=gardena]'); await p.click('#btnClose'); assert.equal(await text(p, '#btnPass'), 'Val Gardena / Alpe di Siusi');
-  await p.click('#tabRoute'); await app.pick('#from', 'Selva'); await app.pick('#to', 'Arabba'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await text(p, '#noRoute'), /Il tuo skipass non basta\. Servono: /);
+  await p.click('#tabRoute'); await app.pick('#from', 'Selva'); await app.pick('#to', 'Arabba'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await text(p, '#noRoute'), /Il tuo skipass non copre questi impianti sul percorso: /);
   await p.reload(); await app.ready(); assert.equal(await text(p, '#btnPass'), 'Val Gardena / Alpe di Siusi'); assert.ok(await app.state('(S) => S.map.pass.covered.size > 80'));
 });
 

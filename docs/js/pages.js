@@ -62,7 +62,7 @@ export function statusOf(l) {
   if (r) return { k: 'open', label: t('repOpen'), r };
   return { k: 'unknown', label: t('repUnknown') };
 }
-const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => { S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps(); open('directions'); } }, svg('go', 30), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
+const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => { S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps(); open('directions'); } }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
 const passLine = (l) => { const p = passOf(), c = covered(); if (!p) return null; if (c.has(l.id)) return box('good', 'ticket', t('passYes'), passName()); return (p.ask || []).includes(l.id) ? box('caution', 'ticket', t('passAsk'), passName()) : box('caution', 'ticket', t('passNo'), passName()); };
 function avoidTile(kind, id) {
   const set = S.shut[kind], shut = set.has(id), lift = kind === 'lifts';
@@ -75,7 +75,7 @@ PAGES.place = ({ i, back }) => {
     const l = liftOf(i.id), st = statusOf(l); names = Object.values(l.names);
     if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
     body.push(goTiles(i, avoidTile('lifts', l.id)),
-      box(st.k === 'closed' ? 'late' : st.k === 'open' ? 'good' : '', st.k === 'closed' ? 'warn' : st.k === 'open' ? 'check' : 'info', st.label, st.r ? `${t('changed', { t: niceStamp(st.r.changed) })}. ${t('statusFrom')}` : t('openInfo')),
+      box(st.k === 'closed' ? 'late' : st.k === 'open' ? 'good' : '', st.k === 'closed' ? 'warn' : st.k === 'open' ? 'check' : 'info', st.label, st.r ? h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(st.r.changed) }))}. ${t('statusFrom')}`) : t('openInfo')),
       passLine(l), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
     if (l.estimated || l.hours.length) body.push(quiet([l.hours.length ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '', l.estimated ? `${t('rideTime')}: ${t('estimated')}.` : ''].join(' ')));
   } else if (i.type === 'piste') {
@@ -86,13 +86,13 @@ PAGES.place = ({ i, back }) => {
     if (p.dOfficial && p.dOsm && p.dOfficial !== p.dOsm) body.push(box('caution', 'warn', t('diffConflict', { a: t(`d${p.dOsm}`), b: t(`d${p.dOfficial}`), c: t(`d${p.d}`) })));
     if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
     if (p.otherRef) body.push(quiet(t('otherRef', { n: p.otherRef })));
-    body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), `${t('changed', { t: niceStamp(r.changed) })}. ${t('statusFrom')}`) : box('', 'info', t('repUnknown'), t('openInfo')),
+    body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(r.changed) }))}. ${t('statusFrom')}`)) : box('', 'info', t('repUnknown'), t('openInfo')),
       facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
   } else {
     const o = S.pois[i.id], food = eatOf(o); names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const where = [o.z ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet'].includes(o.k) ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
-    if (food) body.push(eatDetails(o));
     body.push(goTiles(i, tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
+    if (food) body.push(eatDetails(o));
     if (where) body.push(quiet(cap(where), '.', ['hut', 'food', 'bar', 'pharmacy', 'doctor', 'clinic'].includes(o.k) ? ` ${t('openUnknown')}` : '', o.k === 'toilets' ? ` ${o.c ? t('wcCustomers') : t('wcUnknown')}.` : ''));
     if (['clinic', 'doctor', 'rescue', 'firstaid', 'aed'].includes(o.k)) body.push(box('caution', 'warn', t('firstAidNote')));
     if (food) body.push(eatLinks(o));
@@ -206,7 +206,7 @@ PAGES.pass = (arg = {}) => {
   const pick = (id) => { S.pass = id; saved.set('pass', id); S.fail = null; app.passChanged(); if (back) back(); else close(); };
   const line = (id, name, sub) => row({ sign: plainSign('ticket'), title: name, sub, more: false, right: now === id ? svg('check', 26) : null, attrs: { 'data-pass': id || 'dss', 'aria-current': now === id ? 'true' : null }, onclick: () => pick(id) });
   const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => s + pisteOf(i).len, 0) / 1000)} km`);
-  return { title: t('passT'), sub: `${t('passT')} ${S.passes ? S.passes.season : ''}`, back, body: [cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
+  return { title: t('passT'), sub: S.passes ? S.passes.season : '', back, body: [cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
 };
 
 // ---------------------------------------------------------------- lifts
@@ -214,7 +214,7 @@ const L = { area: 'near', state: 'all', text: '', limit: 60 };
 PAGES.lifts = () => {
   const cur = status.current, at = S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : [11.8, 46.55], body = [];
   if (status.state === 'loading') body.push(box('', 'refresh', t('statusLoad')));
-  else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', { class: 'big', style: 'flex:none' }, String(openN)), h('div', {}, h('b', {}, t('statusOpen', { n: known.length })), h('span', {}, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}.`), h('span', { class: 'small mute' }, t('statusFrom'))))); } else body.push(box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), '', { id: 'statusNone' }));
+  else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', {}, h('b', {}, h('span', { class: 'big' }, String(openN)), ` ${t('statusOpen', { n: known.length })}`), h('span', { class: 'small' }, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}. ${t('statusFrom')}`)))); } else body.push(box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), '', { id: 'statusNone' }));
   body.push(h('div', { class: 'two' }, official('tile'), tile(t('refresh'), () => status.refresh(true), 'refresh', { id: 'statusRefresh' })));
   const sr = L.area === 'sr' ? new Set(['cw', 'ccw'].flatMap((d) => tourLifts(S.net, d).map((x) => x.l.id))) : null, order = { closed: 0, unknown: 1, outside: 2, open: 2 }, colour = { closed: 'color:var(--sos)', open: 'color:var(--ok)' };
   const list = h('ul', { class: 'cells', id: 'liftList' }), more = h('div', {});
@@ -223,7 +223,7 @@ PAGES.lifts = () => {
     if (L.text) { const w = fold(L.text); all = all.filter(({ l }) => fold(`${l.name} ${l.ref} ${Object.values(l.names).join(' ')}`).includes(w)); }
     if (L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state));
     all.sort((a, b) => (L.area === 'near' ? a.m - b.m : order[a.st.k] - order[b.st.k] || a.l.name.localeCompare(b.l.name)));
-    list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: `${cap(t(l.type))}, ${hoursText(l)}`, right: h('span', { style: colour[st.k] || 'color:var(--ink2)' }, st.label), more: false, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
+    list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: [h('b', { style: colour[st.k] || null }, st.label), ` · ${hoursText(l)}`], more: false, attrs: { 'aria-label': [liftName(l), t(l.type), st.label, hoursText(l)].join(', ') }, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
     if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
     more.replaceChildren(...(all.length > L.limit ? [btn('', `${t('showAll')} (${all.length - L.limit})`, () => { L.limit += 80; draw(); }, 'plus')] : []));
   };
@@ -238,7 +238,7 @@ function nearText() {
   if (!S.pos || !S.net) return '';
   const { edges, stations } = locate(S.net, S.pos.lon, S.pos.lat, { reach: 400, liftReach: 600 }), e = edges.find((x) => pisteName(pisteOf(x.e.piste))), out = [];
   if (e) { const p = pisteOf(e.e.piste); out.push(`${t('pisteOf', { c: t(`d${p.d}`) })} ${pisteName(p)} (${dist(e.d)})`); }
-  if (stations[0]) out.push(`${t(stations[0].l.type)} ${liftName(stations[0].l)} (${dist(stations[0].d)})`);
+  if (stations[0]) { const k = t(stations[0].l.type), n = liftName(stations[0].l); out.push(`${n === cap(k) ? k : `${k} ${n}`} (${dist(stations[0].d)})`); }
   return out.join(', ');
 }
 const where = () => `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;

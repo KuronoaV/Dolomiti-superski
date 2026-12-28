@@ -12,7 +12,7 @@ HUT = "rifugio|h.tte|baita|utia|.tia|malga|alm|schwaige|baito|refuge|capanna|ber
 QUERIES = {
     "ski": """(way["piste:type"];relation["piste:type"];way["aerialway"];node["aerialway"];
       relation["route"~"piste|ski"];way["railway"="funicular"];);out body;>;out skel qt;""",
-    "food": 'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"];out tags center qt;',
+    "food": 'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|food_court)$"];out tags center qt;',
     "service": """(nwr["amenity"~"^(toilets|doctors|clinic|hospital|pharmacy|first_aid)$"];nwr["emergency"~"^(first_aid|ski_patrol|defibrillator|mountain_rescue|ambulance_station|air_rescue_service)$"];
       nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];);out tags center qt;""",
     "place": """(node["place"~"^(city|town|village|hamlet|suburb|locality)$"];node["natural"~"^(peak|saddle)$"];

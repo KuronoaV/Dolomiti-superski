@@ -98,7 +98,7 @@ def kind(t):
     if t.get("place") in ("hamlet", "suburb"): return "hamlet"
     if t.get("mountain_pass") == "yes" or t.get("natural") == "saddle": return "pass"
     if t.get("natural") == "peak": return "peak"
-    if tr in ("hotel", "guest_house", "chalet"): return "hut"
+    if tr in ("hotel", "guest_house"): return "hut"  # "chalet" is a private house for rent
     return None
 
 
