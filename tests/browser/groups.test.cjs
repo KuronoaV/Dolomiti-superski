@@ -21,7 +21,7 @@ test('names: the administrator names the group, everybody changes their own name
     await to(a, '#manage'); assert.match(await a.until(() => text(a, '#sheet'), (x) => /Bruno B\./.test(x)), /Bruno B\..*Sharing now/); await to(a, '#editTitle'); await a.page.fill('#newName', 'Sellaronda <b>&'); await to(a, '#saveName'); await a.page.waitForSelector('#editTitle'); assert.match(await text(a, '#editTitle'), /Sellaronda <b>&/);
     assert.match(await b.until(() => text(b, '#sheetTitle'), (x) => /Sella/.test(x)), /^Sellaronda <b>&/); assert.equal((await kept(b)).title, 'Sellaronda <b>&'); assert.equal((await kept(b)).adm, undefined, 'the key stays with the administrator');
     // it is still there for somebody who comes when nobody shares any more
-    await to(a, '#btnClose'); await to(a, '#btnFriends'); await to(a, '#shareOn'); await to(b, '#shareOn'); const c = await open(hub, 'Carla'); all.push(c); await join(c, code); assert.match(await c.until(() => text(c, '#sheetTitle'), (x) => /Sella/.test(x)), /^Sellaronda <b>&/); assert.match(await c.until(() => text(c, '#sheet'), (x) => /not sharing now/.test(x)), /not sharing now: Anna Maria, Bruno B\./); assert.equal(await pals(c), '');
+    await to(a, '#btnClose'); await to(a, '#btnFriends'); await to(a, '#shareOn'); await to(b, '#shareOn'); const c = await open(hub, 'Carla'); all.push(c); await join(c, code); assert.match(await c.until(() => text(c, '#sheetTitle'), (x) => /Sella/.test(x)), /^Sellaronda <b>&/); assert.match(await c.until(() => text(c, '#sheet'), (x) => /not sharing now: Anna Maria, Bruno/.test(x)), /not sharing now: Anna Maria, Bruno B\./, 'both names, one after the other'); assert.equal(await pals(c), '');
     alive(a, b, c);
   } finally { await end(all); }
 });
