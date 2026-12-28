@@ -1,5 +1,5 @@
 // Start-up, the map and the controls that float over it. Positions live in memory only and are never stored.
-import { S, $, saved, item, itemName, homeItem, homeName, passOf, passName, covered, areaShort, stale, rome, hm, today, sameMap } from './core.js';
+import { S, $, saved, item, itemName, homeItem, homeName, saveShut, passOf, passName, covered, areaShort, stale, rome, hm, today, sameMap } from './core.js';
 import { buildNet, decode } from './net.js';
 import { buildAdjacency } from './router.js';
 import { buildIndex } from './search.js';
@@ -14,8 +14,8 @@ import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from '.
 import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat } from './nav.js';
 import './eat.js';
 import { say } from './voice.js';
-import { friends, sharing, phase, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
-import { counted, keep as keepDay, topSpeed, day, track, untrack, tracker, drawTrace } from './day.js';
+import { friends, sharing, phase, again, chalk, grouped, meetAt, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
+import { counted, keep as keepDay, topSpeed, day, track, trackOn, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
 const RANK = { gardena: 1, badia: 1, arabba: 1, fassa: 1, kronplatz: 1, cortina: 1, dreizinnen: 2, civetta: 2, sanpellegrino: 2, fiemme: 1, sanmartino: 2, pusteria: 2 };
@@ -33,7 +33,7 @@ function side() {
       h('button', { id: 'btn3d', class: three ? 'on' : '', 'aria-pressed': String(three), onclick: () => (S.map ? S.map.toggle3d() : sayNoMap()) }, h('b', {}, '3D'))),
     h('div', { class: 'glass stack zoom' }, h('button', { id: 'zoomIn', 'aria-label': t('zoomIn'), onclick: () => S.map?.zoomBy(1) }, svg('plus', 28)), h('button', { id: 'zoomOut', 'aria-label': t('zoomOut'), onclick: () => S.map?.zoomBy(-1) }, svg('minus', 28))),
     h('button', { class: `glass fab${S.follow ? ' on' : ''}${S.gps === 'wait' ? ' wait' : ''}`, id: 'btnGps', 'aria-label': t(S.nav ? 'recentre' : 'locate'), 'aria-pressed': String(S.gps !== 'off'), onclick: tapLocate }, svg(S.gps === 'on' ? 'located' : 'locate', 30))]);
-  const word = phase(); fill($('left'), [getLang(), word, friends.list.size].join(), () => [h('button', { class: `glass fab friends${sharing() ? ' on' : ''}${friends.state === 'wait' ? ' wait' : ''}`, id: 'btnFriends', 'aria-label': word ? `${t('friends')}: ${t(word)}` : t('friends'), onclick: () => open('friends') }, svg('friends', 30), word && !/shareOn|shareWait|waitGps/.test(word) ? h('i', { class: 'no' }, '!') : word && friends.list.size ? h('i', {}, String(friends.list.size)) : null),
+  const word = phase(); const n = friends.count(); fill($('left'), [getLang(), word, n].join(), () => [h('button', { class: `glass fab friends${sharing() ? ' on' : ''}${friends.state === 'wait' ? ' wait' : ''}`, id: 'btnFriends', 'aria-label': word ? `${t('friends')}: ${t(word)}` : t('friends'), onclick: () => open('friends') }, svg('friends', 30), word && !/shareOn|shareWait|waitGps/.test(word) ? h('i', { class: 'no' }, '!') : word && n ? h('i', {}, String(n)) : null),
     h('button', { class: 'glass sos fab', id: 'tabSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, h('b', {}, 'SOS'))]);
 }
 /** Between the round buttons: start without a destination, then the figures of the tracker. */
@@ -61,6 +61,8 @@ function homeNote() {
   if (p.latest && p.latest - min < 45) return note('caution', 'home', by, p.pass ? t('passOk', { p: p.pass.name, t: hm(p.pass.time) }) : null, goHome);
   return by ? note('ok', 'home', by, p.pass ? t('passOk', { p: p.pass.name, t: hm(p.pass.time) }) : null, goHome) : null;
 }
+/** The way home is open and says the same itself. */
+const toHome = () => { const i = homeItem(), r = S.route; return !!i && !!r && !r.tour && r.date === today() && S.routeFrom?.type === 'gps' && S.routeTo?.type === i.type && S.routeTo.id === i.id; };
 let told = ''; // the warning a screen reader has read, without its numbers: they change every minute
 /** From the warning straight to the way home. */
 function goHome() { S.to = homeItem(); S.from = { type: 'gps' }; S.when = null; S.route = null; S.fail = null; open('directions'); find('route', 'directions', { from: S.from, to: S.to }); }
@@ -80,7 +82,8 @@ function top() {
   else if (m.state === 'partial' && saved.get('offline')) list.push([`dl${m.error}`, () => note('caution', 'save', t(m.error === 'full' ? 'offlineFull' : 'offlineFail'), null, () => offline.download('map'))]);
   if (S.update && !S.track) list.push(['update', () => note('', 'refresh', t('update'), null, () => S.update.postMessage('update'), { id: 'update' })]);
   if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
-  if (S.net) { const x = homeNote(), said = x && !x.classList.contains('ok') ? [...x.querySelector('.grow').childNodes].map((y) => y.textContent.replace(/\.$/, '')).join('. ') : '', like = said.replace(/\d/g, ''); if (x) list.push([`home${x.textContent}`, () => x]); if (like !== told) { told = like; if (said) { announce(said); if ($('pocket') && S.voice) { navigator.vibrate?.([300, 120, 300]); say(said); } } } }
+  const more = S.net && !S.sheet && !S.resume && again(); if (more) list.push([`again${more.name}`, () => h('div', { class: 'glass note', id: 'again' }, svg('friends', 28), h('span', { class: 'grow' }, more.name ? t('againN', { n: more.name }) : t('againQ')), h('button', { class: 'btn', onclick: () => { more.yes(); top(); } }, t('yes')), h('button', { class: 'btn', onclick: () => { more.no(); top(); } }, t('no')))]);
+  if (S.net) { const x = homeNote(), said = x && !x.classList.contains('ok') ? [...x.querySelector('.grow').childNodes].map((y) => y.textContent.replace(/\.$/, '')).join('. ') : '', like = said.replace(/\d/g, ''); if (x && !(isOpen('route') && toHome())) list.push([`home${x.textContent}`, () => x]); if (like !== told) { told = like; if (said) { announce(said); if ($('pocket') && S.voice) { navigator.vibrate?.([300, 120, 300]); say(said); } } } }
   if (S.pos && stale()) { const n = Math.max(1, Math.round((Date.now() - S.posAt) / 60000)); list.push([`stale${n}`, () => note('caution', 'locate', t('gpsStale', { n }))]); }
   if (S.route && !S.nav && !S.sheet) { const n = S.route.tour ? t('sellaronda') : itemName(S.routeTo); list.push([`route${n}`, () => h('div', { class: 'glass note', style: 'padding:6px 6px 6px 16px' }, h('button', { id: 'backroute', class: 'grow', style: 'display:flex;align-items:center;gap:12px;min-height:48px', onclick: showRoute }, svg('list', 26), h('span', {}, n)), h('button', { class: 'round', id: 'dropRoute', 'aria-label': t('close'), onclick: () => { S.route = null; S.map?.setRoute(null); render(); } }, svg('close', 24)))]); }
   const key = $('notes').dataset.key; fill($('notes'), [getLang(), ...list.map((x) => x[0])].join('|'), () => list.map((x) => x[1]()));
@@ -120,22 +123,22 @@ function resumeRoute() {
 
 // ---------------------------------------------------------------- wiring
 events.change = () => { if (S.net) render(); };
-day.changed = () => render();
+day.changed = () => { if (!S.track) chalk(true); render(); };
 gps.changed = () => { if (S.gps === 'off') untrack(true); render(); redraw('sos', 'menu', 'friends'); };
 gps.moved = (first) => {
   if (S.net) { checkRide(); counted(); shareMoved(); }
-  if (first && S.map && !S.map.inArea([S.pos.lon, S.pos.lat])) { S.follow = false; toast(t('gpsOutside'), 6000); }
-  if (S.nav) navMoved(); else { if (S.follow && !$('pocket') && (first || !S.sheet)) S.map?.map.isMoving() || centre(first ? 14.6 : 0); if (checkHome(first)) top(); }
+  if (first === true && S.map && !S.map.inArea([S.pos.lon, S.pos.lat])) { S.follow = false; toast(t('gpsOutside'), 6000); }
+  if (S.nav) navMoved(); else { if (S.follow && !$('pocket') && (first || !S.sheet)) S.map?.map.isMoving() || centre(first === true ? 14.6 : 0); if (checkHome(first)) top(); }
   if (first) { side(); redraw('eat', 'lifts', 'friends'); }
   sosMoved();
   side(); mid();
 };
-nav.changed = () => side();
+nav.changed = () => side(); nav.shares = sharing;
 nav.ended = () => { if (S.reload && !S.track) { location.reload(); return; } checkHome(true); render(); };
 status.changed = (home) => { redraw('lifts', 'place'); offLifts(); recheck(); if (home === true) top(); };
 offline.changed = () => { redraw('menu'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready') S.gaps = false; top(); };
 app.changed = () => render();
-app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
+app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
 setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), top ? `${t('topSpeed')} ${top}` : '', x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => { offLifts(); recheck(); };
@@ -182,7 +185,7 @@ async function start() {
     if (S.home && !homeItem()) { S.home = null; saved.set('home', null); }
   } catch { S.mapState = 'fail'; if (!isOpen('sos')) close(); top(); keepOnPhone(); return; }
   if (!isOpen('intro')) { if (!saved.get('intro') && !S.sheet) open('intro'); else redraw(); } // a page asked for too early opens now
-  render(); offline.check(); resume(); if (!isOpen('intro')) readLink();
+  render(); offline.check(); resume(); trackOn(); if (!isOpen('intro')) readLink();
   try {
     if (died > 1) throw new Error('off');
     const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('webgl');
@@ -213,6 +216,8 @@ async function start() {
   render();
   setInterval(tick, 5000);
 }
+/** The app was open all night: a lift marked as closed yesterday is not avoided today. */
+function newDay() { const x = saved.get('shut'); if (!x || x.date === today()) return; S.shut.lifts.clear(); S.shut.pistes.clear(); saveShut(); app.shutChanged(); }
 let beat = 0;
 function tick() {
   if (document.hidden) return;
@@ -222,5 +227,5 @@ function tick() {
   mid(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }
   if (isOpen('lifts') && !status.current && status.state === 'ok') { status.data = null; status.state = 'offline'; redraw('lifts'); }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.nav && !S.track) location.reload(); return; } if (S.nav || S.track || $('pocket')) keepAwake(true); restartGps(); awake(); tick(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.nav && !S.track) location.reload(); return; } if (S.nav || S.track || $('pocket')) keepAwake(true); restartGps(); awake(); newDay(); tick(); });
 start();

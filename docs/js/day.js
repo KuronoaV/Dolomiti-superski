@@ -1,28 +1,25 @@
 // My day: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of today are kept.
-import { S, $, saved, today, rome, hm, plainSign } from './core.js';
-import { locate } from './router.js';
+import { S, $, saved, skiDay, rome, hm, plainSign } from './core.js';
 import { cabinDown } from './guide.js';
 import { t, getLang } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
 import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen } from './sheet.js';
 import { startGps, stopGps, keepAwake } from './gps.js';
-import { Tally, Trace, kmh } from './tally.js';
+import { Tally, Trace, kmh, under } from './tally.js';
 import { pocket } from './nav.js';
 
 let sure = 0, down = null, tally = null, date = null, wrote = 0, drew = 0;
 const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
-if (saved.get('day') && saved.get('day').date !== today()) saved.set('day', null); // only today's
-function now() { if (!tally || date !== today()) { if (tally) { trace.clear(); drawTrace(true); } date = today(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
-/** The piste under the skis, with its height there. */
-function piste(p) {
-  const x = locate(S.net, ...p, { reach: 45, liftReach: 0 }).edges[0]; if (!x) return null;
-  const a = S.net.nodes[x.e.a].ele, b = S.net.nodes[x.e.b].ele; return { ele: a + (b - a) * x.t };
-}
+if (saved.get('day') && saved.get('day').date !== skiDay()) saved.set('day', null); // only today's
+function now() { if (!tally || date !== skiDay()) { if (tally) { trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
+/** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day is kept, no place. */
+export function trackOn() { const d = saved.get('track'); if (d === skiDay()) track(true); else if (d) saved.set('track', null); }
 export function counted() {
   if (!S.net || !S.pos) return;
+  if (S.track && S.pos.accuracy > 1000 && !S.track.rough) { S.track.rough = true; toast(`${t('roughT')}. ${t('roughS')}`, 12000); }
   const p = [S.pos.lon, S.pos.lat], x = now(), c = S.ride ? null : cabinDown(S.net, S.trail);
   if (c) down = { lift: c, since: down?.lift === c && S.posAt - down.seen < 30000 ? down.since : S.trail[0].time, seen: S.posAt };
-  x.add({ p, time: S.posAt, acc: S.pos.accuracy, speed: S.pos.speed }, S.ride || (down && S.posAt - down.seen < 8000 ? down : null), () => piste(p));
+  x.add({ p, time: S.posAt, acc: S.pos.accuracy, speed: S.pos.speed }, S.ride || (down && S.posAt - down.seen < 8000 ? down : null), (was) => under(S.net, p, was));
   if (S.track) { if (trace.add({ p, time: S.posAt, acc: S.pos.accuracy })) dirty = true; if (dirty) drawTrace(); }
   if (Date.now() - wrote > 20000) keep();
   if (isOpen('day') && Date.now() - drew > 1500) { drew = Date.now(); redraw('day'); }
@@ -31,14 +28,15 @@ export function keep() { if (!tally || !(tally.top || tally.dist || tally.lifts)
 // ---------------------------------------------------------------- the tracker: position, speed and the way done, without a destination
 export const day = { changed() {} };
 export function drawTrace(force = false) { if (!S.map || (!force && (Date.now() - drawn < 2500 || $('pocket')))) return; drawn = Date.now(); dirty = false; S.map.setTrace(trace.lines); }
-export function track() {
+/** quiet: it goes on by itself, nothing new to say */
+export function track(quiet = false) {
   if (S.track) return; mine = S.gps === 'off'; startGps(true); if (S.gps === 'off') return;
-  S.track = { since: Date.now() }; trace.cut();
-  day.changed(); keepAwake(true).then((on) => { if (S.track) toast(t(!on ? 'screenOffPlain' : $('trkPocket')?.offsetWidth ? 'trackOn' : 'trackOnSmall'), 8000); });
+  S.track = { since: Date.now() }; saved.set('track', skiDay()); trace.cut();
+  day.changed(); keepAwake(true).then((on) => { if (S.track && quiet !== true) toast(t(!on ? 'screenOffPlain' : $('trkPocket')?.offsetWidth ? 'trackOn' : 'trackOnSmall'), 8000); });
 }
 /** still: somebody else needs the position (friends). */
 export function untrack(still = false) {
-  if (!S.track) return; S.track = null; trace.cut(); drawTrace(true); keep(); keepAwake(!!S.nav || !!$('pocket'));
+  if (!S.track) return; S.track = null; saved.set('track', null); trace.cut(); drawTrace(true); keep(); keepAwake(!!S.nav || !!$('pocket'));
   if (mine && !still && !S.nav) stopGps(); day.changed();
 }
 /** The speed to show as now: none when the last position is old. */
@@ -50,6 +48,8 @@ export function tracker(el, stop) {
     h('button', { class: 'round', id: 'trkPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 24)), h('button', { class: 'round stop', id: 'trkStop', 'aria-label': t('trackStop'), onclick: stop }, svg('stop', 24)))]);
   $('trkOpen').setAttribute('aria-label', `${t('day')}: ${speed} km/h, ${sub}`); fill($('trkOpen'), [speed, sub].join(), () => [h('b', {}, speed, h('span', {}, ' km/h')), h('small', {}, parts.map((p) => h('span', {}, p)))]);
 }
+/** The figures of the day, for the ranking of the group. */
+export const figures = () => (S.net ? now().figures() : {});
 export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} km/h` : ''; };
 const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
@@ -58,8 +58,9 @@ PAGES.day = (arg = {}) => {
   const x = now(), any = !!(x.top || x.dist || x.lifts), v = speedNow(x);
   return { title: t('day'), back: arg.menu ? () => open('menu') : null, body: [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
-    facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
+    facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('runsT'), any ? String(x.runs) : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
+    saved.get('group') && !saved.get('group').out && cells(row({ sign: plainSign('cup'), title: t('rankT'), sub: t('rankS'), attrs: { id: 'dayRank' }, onclick: () => open('rank', { day: true }) })),
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),
     quiet(t('dayHow')),

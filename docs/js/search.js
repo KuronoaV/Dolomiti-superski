@@ -102,11 +102,11 @@ function find(items, text, { near = null, kinds = null, limit = 30 }, loose) {
   }
   out.sort((a, b) => a.s - b.s || a.i.name.localeCompare(b.i.name));
   // One piste mapped in several parts with the same name is one result: the longest part stands for it.
-  const same = new Map(), hidden = new Set();
+  const same = new Map(), hidden = new Set(); // also when an accent or the number is missing on one part
   for (const o of out) if (o.i.kind === 'piste') {
-    const k = `${o.i.name}|${o.i.ref}|${o.i.d}|${o.i.area}`, first = same.get(k);
-    if (!first) { same.set(k, o); continue; }
-    if (metres(...first.i.p, ...o.i.p) < 2500) { hidden.add(o); if (o.i.len > first.i.len) first.i = o.i; }
+    const k = `${fold(o.i.name) || o.i.ref}|${o.i.d}|${o.i.area}`, all = same.get(k) || [], first = all.find((x) => (x.i.ref === o.i.ref || !x.i.ref || !o.i.ref) && metres(...x.i.p, ...o.i.p) < 2500);
+    if (!first) { same.set(k, [...all, o]); continue; }
+    hidden.add(o); if (o.i.len > first.i.len) first.i = o.i;
   }
   return out.filter((o) => !hidden.has(o)).slice(0, limit).map((o) => ({ ...o.i, dist: near ? o.d : null }));
 }

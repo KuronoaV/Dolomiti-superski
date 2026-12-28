@@ -1,17 +1,28 @@
 // The figures of one day on skis, from the positions of the phone: only numbers come out, no place is kept.
 import { metres } from './net.js';
+import { locate } from './router.js';
+import { fold } from './search.js';
 
 const LIMIT = 36, CLEAR = 20, HOLD = 25000; // m/s (130 km/h); metres; how long a top speed waits for the news that it was a lift
 export const kmh = (v) => Math.round(v * 3.6);
-const fresh = () => ({ top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0 });
+/** A run can be mapped in several parts, some without the number or with another accent: by its name it is one, as long as all of them together. */
+const lengths = new WeakMap(), runKey = (r) => (!r.connection && !r.foot && (r.name || r.ref) ? `${fold(r.name) || r.ref}|${r.area}` : null);
+function wholeRun(net, key) { let all = lengths.get(net); if (!all) { all = new Map(); for (const r of net.pistes) { const k = runKey(r); if (k) all.set(k, (all.get(k) || 0) + r.len); } lengths.set(net, all); } return all.get(key) || 0; }
+/** The piste under the skis: the height there, and which run it is. Where two runs lie side by side or share the snow, one stays on the run one came on. was: that run. */
+export function under(net, p, was) {
+  const all = locate(net, ...p, { reach: 45, liftReach: 0 }).edges; if (!all.length) return null;
+  const run = (x) => runKey(net.pistes[x.e.piste]), x = (was && all.find((y) => y.d <= all[0].d + 15 && run(y) === was)) || all[0], a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele;
+  return { ele: a + (b - a) * x.t, run: run(x), len: wholeRun(net, run(x)) };
+}
+const fresh = () => ({ top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0, runs: 0 });
 
 export class Tally {
   /** old: figures of the same day from before the app was closed */
-  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = null; this.road = -Infinity; }
+  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = null; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
   figures() { return Object.fromEntries(Object.keys(fresh()).map((k) => [k, Math.round(this[k] * 10) / 10])); }
   /**
-   * f: { p: [lon, lat], time, acc, speed (m/s or null) }; ride: the lift somebody sits on, or null; piste(): { ele } of the piste one is on, or null.
-   * The highest speed counts only when it is held over at least two seconds, agrees with the way covered, was reached on a piste and not on a lift.
+   * f: { p: [lon, lat], time, acc, speed (m/s or null) }; ride: the lift somebody sits on, or null; piste(was): what `under` says, was: the run one was on.
+   * The highest speed counts only when two readings in a row have it, the three seconds around them agree with the way covered, and it was reached on a piste and not on a lift.
    */
   add(f, ride, piste) {
     const said = Number.isFinite(f.speed) && f.speed >= 0 ? f.speed : null, last = this.few[this.few.length - 1];
@@ -20,11 +31,11 @@ export class Tally {
     while (this.few.length > 2 && f.time - this.few[1].time >= 2900) this.few.shift();
     if (ride) {
       if (this.ride?.id !== ride.lift.id || ride.seen - this.ride.seen > 600000) this.ride = { id: ride.lift.id, from: ride.since, seen: ride.seen, told: false };
-      this.ride.seen = ride.seen; if (!this.ride.told && ride.seen - this.ride.from > 30000) { this.ride.told = true; this.lifts++; }
+      this.ride.seen = ride.seen; if (!this.ride.told && ride.seen - this.ride.from > 30000) { this.ride.told = true; this.lifts++; this.#again(); }
       this.wait = this.wait.filter((w) => w.time < ride.since - 60000); this.now = null; this.at = null; this.high = null; this.#settle(f.time); return;
     }
     const v = this.#held(); this.now = said ?? v;
-    const on = f.acc <= 40 && (this.now === null || this.now > 0.6 || !this.at) ? piste() : null;
+    const on = f.acc <= 40 && (this.now === null || this.now > 0.6 || !this.at) ? piste(this.last) : null; if (on) this.last = on.run;
     const a = this.few[0], b = this.few[this.few.length - 1]; if (b) b.ele = on ? on.ele : null;
     if (v > 8 && b && !on) { this.road = f.time; this.wait = []; } // fast where there is no piste: a car, a bus or a train
     if (on) {
@@ -32,19 +43,25 @@ export class Tally {
       if (falls && f.time - this.road > 60000 && v !== null && v > 2 && v <= LIMIT && v > this.top) { this.wait = this.wait.filter((w) => w.v >= v); if (this.wait[this.wait.length - 1]?.v !== v) this.wait.push({ v, time: f.time }); }
       if (!this.at || f.time - this.at.time > 60000) { this.at = f; this.high = on.ele; }
       const m = metres(...this.at.p, ...f.p), secs = (f.time - this.at.time) / 1000;
-      if (m >= Math.max(15, f.acc * 2)) { if (m / secs <= LIMIT && m / secs > 0.8) { this.dist += m; this.ski += secs; } this.at = f; } // a weak position wanders that far by itself while one stands in the queue
-      if (on.ele > this.high + 5) this.high = on.ele; else if (this.high - on.ele >= 5) { if (this.high - on.ele < 150) this.down += this.high - on.ele; this.high = on.ele; }
+      if (m >= Math.max(15, f.acc * 2)) { if (m / secs <= LIMIT && m / secs > 0.8) { this.dist += m; this.ski += secs; this.#run(on, m); } this.at = f; } // a weak position wanders that far by itself while one stands in the queue
+      if (on.ele > this.high + 5) this.high = on.ele; else if (this.high - on.ele >= 5) { if (this.high - on.ele < 150) { this.down += this.high - on.ele; if (this.ride && (this.ride.fell = (this.ride.fell || 0) + this.high - on.ele) > 30) this.ride = null; } this.high = on.ele; } // skied down again: the same lift is a new ride
     }
     this.#settle(f.time);
   }
-  /** The speed held over the last positions, or null: the lowest that was reported, never more than the way covered allows. */
+  /** A run is done when a good part of it was skied: 400 m, or less on a short one. Once between two lifts, so that a position that wanders to the run beside and back counts nothing twice. */
+  #run(on, m) {
+    if (on.ele > this.low + 60) this.#again(); this.low = Math.min(this.low, on.ele); if (!on.run) return; // higher again, also where the lift was not noticed
+    const was = this.done.get(on.run) || 0, need = Math.max(120, Math.min(400, (on.len || 0) * 0.4)); if (was + m < need) this.done.set(on.run, was + m); else if (was !== Infinity) { this.done.set(on.run, Infinity); this.runs++; }
+  }
+  #again() { this.done.clear(); this.low = Infinity; this.last = null; }
+  /** The speed that two readings in a row had, or null: never more than the way covered over the last three seconds allows. A single reading may be a mistake of the phone. */
   #held() {
     const q = this.few, a = q[0], b = q[q.length - 1]; if (q.length < 2) return null;
     const secs = (b.time - a.time) / 1000; if (secs < 1.8) return null;
     const way = metres(...a.p, ...b.p) / secs;
     if (q.some((x) => x.speed === null)) return q.every((x) => x.acc <= 10) && secs >= 2.9 ? Math.min(way, ...q.flatMap((x, i) => { const y = q.slice(i + 1).find((z) => z.time - x.time >= 900); return y ? [metres(...x.p, ...y.p) / (y.time - x.time) * 1000] : []; })) : null; // a single jump is no speed
     for (let i = 1; i < q.length; i++) if (Math.abs(q[i].speed - q[i - 1].speed) / ((q[i].time - q[i - 1].time) / 1000) > 7) return null; // nobody speeds up or stops like that
-    const low = Math.min(...q.map((x) => x.speed)); return way > low * 0.6 - 1.5 ? low : null; // turns make the way between two points shorter, never that much
+    const low = Math.min(...q.slice(-2).map((x) => x.speed)); return way > low * 0.6 - 1.5 ? low : null; // turns make the way between two points shorter, never that much
   }
   #settle(time) { for (const w of this.wait) if (time - w.time >= HOLD && w.v > this.top) { this.top = w.v; this.topAt = w.time; } this.wait = this.wait.filter((w) => time - w.time < HOLD); }
 }

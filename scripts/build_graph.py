@@ -132,6 +132,7 @@ for k, r in enumerate(TRACED):
                          tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], "name": r["name"], **({"piste:ref": r["ref"]} if r["ref"] else {})})
 TRACED_WAYS = {r["way"]: r for r in TRACED}
 fix.ONLY_OPEN |= {r["way"] for r in TRACED if r.get("only_open")}
+fix.DRAWN |= {r["way"] for r in TRACED if r.get("view")}  # shown, never used for directions
 # Lifts rebuilt in 2025: stations as in the lift register of the Province of Bolzano (the other 214 lifts of the register agree with the map, compared on 2026-12-28)
 STATIONS = {(231657362, -1): (12.170044, 46.700802),  # Kameriot, 749 m
             (1580244395, 0): (11.981056, 46.747637)}  # Dolomiti (305), 1343 m

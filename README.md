@@ -27,8 +27,9 @@ versions "Add to Home screen"), then the same download.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
-  Or one message with the place where one is now, for any messenger.
-- Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, distance, descent and lifts, worked out on the phone.
+  The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
+- In the group: a meeting point (a place on the map and a time) that anybody can set for all, and a ranking of the day (top speed, runs, km, descent) for those who take part.
+- Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, runs, distance, descent and lifts, worked out on the phone.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -38,16 +39,16 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  929 pistes are matched with 838 of the 957 active official records; where the two disagree the app shows and uses the harder grade, unless the operator's own map
+  932 pistes are matched with 841 of the 957 active official records; where the two disagree the app shows and uses the harder grade, unless the operator's own map
   of this winter was read and clearly prints the easier one (`sure` in `scripts/corrections.py`).
-  The other 119 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
+  The other 116 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
 - **The whole map was read a second time** (December 2026): every run, number, colour and joint of the twelve areas was compared with the operators' printed maps for 2026/27, the official records,
   the run register of South Tyrol, aerial photos and Sentinel-2 snow pictures, and each finding was checked by another reader; the finished map was then checked once more. About 180 corrections came out of it: lines that are not runs
   (among them the "skiweg Moena", never opened, and the road Saltria - Monte Pana, where a ski bus runs) are gone, runs that missed the groomed slope are drawn again,
   wrong numbers and colours are changed, and places where one simply skis or steps across are joined. All of them are listed with their reason in `scripts/corrections.py`.
-- **Three kinds of runs are marked:** fun slopes are only drawn and never used for directions; three runs that are often shut are used only while they are reported open that day;
+- **Three kinds of runs are marked:** fun slopes are only drawn and never used for directions; runs that are often shut, or whose line is not certain, are used only while they are reported open that day;
   links that nobody checks or secures (Cortina) are named so in the step.
-- **Runs that OpenStreetMap does not have:** 26 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
+- **Runs that OpenStreetMap does not have:** 29 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
   aerial photos of the Province of Trento, Sentinel-2 pictures and, for one link at Falzarego, a public GPS track of OpenStreetMap (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. Such a line may be some metres off.
 - **Lift hours** come from the official records: the ones of the day whenever there is a signal, the stored ones otherwise. For nine lifts without hours there they were read on the operators' pages. A lift with unknown hours is used only between 9:00 and 16:00.
   The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
@@ -88,12 +89,15 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   It is off until switched on, sends every 20 seconds at most, ends at 20:00 (or after three hours for those who start later) and can be stopped at any time, which replaces the last note by an empty one.
   The empty note is written down on the phone before it goes out: without a signal, or when the phone stops the app at that moment, it goes out as soon as the app is open with a signal. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
   The phone keeps the code and the name until the skier leaves the group, never a position.
+- **Ranking and meeting point** lie sealed in a third room that changes every day and is forgotten at four in the morning. Nobody is in the ranking unasked. A note there holds a name, four figures of the day and, from whoever set it,
+  the meeting point: a place chosen from the map, never where somebody stands. The figures are what each phone has counted itself while the app was open; nobody checks them.
+  A run counts when a good part of it was skied (400 m, less on a short one), once between two lifts.
 - **The admin of a group** has powers although there is no server to enforce them. The code is a fingerprint (PBKDF2) of the admin's public key, so everybody with the code can check who the admin is, and nobody else can pass for one.
   Nobody can be shut out of a group whose code they know, so removing somebody changes the code: each of the others gets the new one in a letter that only their phone can open (ECDH on secp256k1, AES-256-GCM), and moves by itself.
   A phone hears all relays before it sends a position (a slow one for a few seconds). The name of the group and who is in it lie sealed in a second room with a fixed number, for 30 days; the word that the code has changed, with the letters, for 240 days, so that it still reaches whoever comes back months later. Positions never lie there.
   Which phone is behind a throwaway sender is proven by a signature inside the sealed note, so nobody can pass for somebody else. A member with a changed app can still invent further members: a group is as trustworthy as those in it.
   The admin's key and the names of the members are only on the admin's phone. Groups from before this was added go on without an admin.
-- **Top speed** counts only when it is held for about two seconds, agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
+- **Top speed** counts only when two readings in a row have it, it agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
   The line that the tracker draws stays in memory and is gone when the app is closed; it can also be taken off by hand.
 - **Opening hours and reviews from Google Maps** may not be copied into another app, and Google's interface needs a key with a bill. Every place therefore has a button that opens its page there.
   The hours shown in the app are the ones in OpenStreetMap, with the year somebody last changed or checked the place.
@@ -102,15 +106,14 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 
 - The link from Monte Pana to the Saslong finish is left out: it is in OpenStreetMap and printed on the 2026/27 maps of Val Gardena (black) and Alpe di Siusi (red), but it has no official record or status,
   no groomed band was visible in April 2026, and it was reported not to exist.
-- Official runs that no open source shows clearly enough to draw them: Variante Tschein (30B, Carezza), Crosspiste Sonnleiten (38b, Sesto), Larici (37, San Martino, only its start is drawn),
-  Raccordo Monzoni (62, San Pellegrino), Ski Cross Monzoni (61, San Pellegrino, closed), Panorama (57, Feldthurns), Steinermandl II (15, Gitschberg), Daniela (Val Gardena), Sponata - Gardenaccia variante (Alta Badia), Campo scuola Col da Fae (Campitello)
+- Official runs that no open source shows clearly enough to draw them: Passo Sella (red, 300 m), Larici (37, San Martino, only its start is drawn),
+  Raccordo Monzoni (62, San Pellegrino), Ski Cross Monzoni (61, San Pellegrino, closed), Panorama (57, Feldthurns), Steinermandl II (15, Gitschberg), Daniela (Val Gardena), Sponata - Gardenaccia variante and La Crusc 2 variante (53b, Alta Badia), Campo scuola Col da Fae (Campitello)
   and the red link at Passo Gardena past the valley station of lift 42. The link at Falzarego from the foot of the drag lift 3 to run 4 is on the map, but used only while it is reported open: its record says closed.
 - The run from Croda Rossa on to Padola is left out: the operator says that this link is not open yet and a bus replaces it.
 - Hours are unknown for 69 of 468 lifts. Most are practice lifts; the larger ones are Piz Seteur 2, Fedare - Nuvolao, Croda Negra, Rio Canedo, Castellazzo, Antermoia, Panorama (501),
   Ra Valles - Cima Tofana, Guggenberg, San Marco, Col de Varda, Berglift and La Loita. The app says so at the step.
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
 - About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
-- The official My Dolomiti app could not be run for a comparison: it exists only for phones, and its website refuses automatic requests. What was compared instead is listed below.
 - Opening hours were published for 45 of the 103 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
 - Opening dates are known only for 62 huts of the Val di Fassa, daily hours for about 430 of the 3000 places, 80 of them at the pistes.
@@ -123,11 +126,14 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   downhill on pistes and in the allowed direction on lifts, inside the opening hours.
 - **Second planner:** a second route planner, written separately on the raw map data, was run against this one: 13,398 pairs of places in all twelve areas with two limits of difficulty. It found
   twelve mistakes (28 December), all corrected and now tests. What is left are different preferences (this app avoids riding a lift down) and practice slopes on their own. Both use the same map data: a mistake in that would not show.
+- **The official app:** My Dolomiti was run on a simulated phone. About 230 journeys, from two neighbouring lifts to whole valleys, were asked of both; where the two joined runs and lifts differently, the place was looked at
+  on aerial photos. 15 joints missing here were added; at the others no groomed way could be seen, and they were left as they are. The names of its runs were looked up on its map, so far for about 70 of the 121 records that had no run here:
+  most are on this map under another name, four were missing and three of them are drawn now.
 - **Published tours:** 19 tours and pieces of advice of the operators (Sellaronda, Olympia, Great War, Santa Croce, Marmolada, Fassa, Latemar and others) were compared with the directions, also with the reported closures of the day.
 - **Lifts of South Tyrol:** positions compared with the lift register of the Province of Bolzano; two lifts rebuilt in 2025 (Kameriot, Dolomiti) were moved to their new stations.
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
   Without any fault (a wrong or late instruction, an unnecessary new route): 94 % with a GPS error of up to 12 m, 73 % with 18 to 25 m. Several of the rest are the last 100 m on foot in Cortina, where the arrival is shown too early.
-- **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening; and by hand through the four real relays with made-up places.
+- **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening, ranking, meeting point; and by hand through the four real relays with made-up places.
 - **Top speed and tracker:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on simulated iPhones with iOS 18.6 and 26.2), every word on it
@@ -142,7 +148,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | What | Source | Licence |
 | --- | --- | --- |
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
-| 26 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
+| 29 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |

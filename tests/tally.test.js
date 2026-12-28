@@ -1,15 +1,15 @@
 // Top speed and figures of the day: checked with a simulated skier whose true values are known.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tally, Trace, kmh } from '../docs/js/tally.js';
+import { Tally, Trace, kmh, under } from '../docs/js/tally.js';
 import { seated, cabinDown } from '../docs/js/guide.js';
-import { locate } from '../docs/js/router.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute } from '../docs/js/plan.js';
 import { dice, drive } from './drive.js';
 import { net, adj, find, DAY } from './helpers.js';
+import { fold } from '../docs/js/search.js';
 
-const piste = (f) => () => { const x = locate(net, ...f.p, { reach: 45, liftReach: 0 }).edges[0]; if (!x) return null; const a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele; return { ele: a + (b - a) * x.t }; };
+const piste = (f) => (was) => under(net, f.p, was);
 /** Adds the speed a phone reports: the true one of the simulated skier with a small error, and now and then nonsense. */
 function ski(fixes, { report = true, wild = 0, seed = 5 } = {}) {
   const tally = new Tally(), rnd = dice(seed); let trail = [], ride = null, true_ = 0;
@@ -31,6 +31,30 @@ test('a day on skis: speed, way, height and lifts come out close to the truth', 
   assert.ok(f.down > r.down * 0.75 && f.down < r.down * 1.25, `${f.down} m down of ${r.down}`);
   assert.ok(Math.abs(f.lifts - r.steps.filter((s) => s.k === 'lift').length) <= 1, `${f.lifts} lifts`);
 });
+/** The runs of a journey, once between two lifts, that must count (clearly long enough) or may count (nearly). */
+function runsOf(r) {
+  const must = [], may = []; let m = new Map(); const end = () => { for (const [k, x] of m) { const need = Math.max(120, Math.min(400, net.pistes.filter((p) => (fold(p.name) || p.ref) === k).reduce((s, p) => s + p.len, 0) * 0.4)); if (x >= need * 1.2) must.push(k); if (x >= need * 0.55) may.push(k); } m = new Map(); };
+  for (const l of r.legs) { if (l.k === 'lift') end(); else if (l.k === 'piste') { const p = net.pistes[l.piste], k = fold(p.name) || p.ref; if (!p.connection && !p.foot && (p.name || p.ref)) m.set(k, (m.get(k) || 0) + l.len); } } end(); return { must: must.length, may: may.length };
+}
+test('the runs that were skied are counted, neither the links between them nor the run beside', () => {
+  for (const [a, b] of [['Selva', 'Arabba'], ['Arabba', 'Selva'], ['Corvara', 'Canazei'], ['Ortisei', 'San Cassiano'], ['Riscone', 'San Vigilio'], ['Alleghe', 'Pecol']]) { const { r, fixes } = way(a, b), n = ski(fixes).tally.figures().runs, real = runsOf(r); assert.ok(n >= real.must - 1 && n <= real.may + 1, `${a} ${b}: ${n} counted, ${real.must} to ${real.may} skied`); }
+});
+test('the same run again after a lift counts again, a short look at it does not', () => {
+  const x = new Tally(), east = (m) => [11.8 + m / 76500, 46.5]; let s = 0; const go = (from, to, ele, run) => { for (let m = from; m < to; m += 10) x.add({ p: east(m), time: 1e12 + s++ * 1000, acc: 6, speed: 10 }, null, () => ({ ele: ele - m * 0.2, run, len: 1500 })); };
+  go(0, 900, 2300, '1|A'); assert.equal(x.runs, 1); const at = x.runs; for (let i = 0; i < 60; i++) x.add({ p: east(900), time: 1e12 + s++ * 1000, acc: 6, speed: 3 }, { lift: { id: 4 }, since: 1e12 + (s - i) * 1000, seen: 1e12 + s * 1000 }, () => null);
+  go(0, 900, 2300, '1|A'); assert.equal(x.runs, at + 1); go(900, 1000, 2300, '2|B'); assert.equal(x.runs, at + 1);
+});
+test('laps on the same lift: every ride counts, and every run', () => {
+  let rides = 0, lifts = 0, runs = 0, n = 0; for (const l of net.lifts.filter((x) => /chair|gondola/.test(x.type) && x.len > 700 && x.len < 1800 && !x.mid.length)) {
+    const at = (i) => ({ type: 'poi', kind: 'station', p: [net.nodes[i].lon, net.nodes[i].lat] }), r = planRoute(net, adj, at(l.b), at(l.a), { max: 3, date: DAY, min: 600, quiet: true }); if (!r.ok || r.steps.some((s) => s.k !== 'piste')) continue;
+    const lap = [{ k: 'lift', line: l.line, ride: l.min, lift: l.id }, ...r.steps], f = ski(drive([...lap, ...lap, ...lap], { seed: 3 }).map((x) => ({ ...x, piste: false }))).tally.figures(); rides += 3; lifts += f.lifts; runs += f.runs / runsOf(r).may || 0; if (++n >= 12) break;
+  }
+  assert.ok(Math.abs(lifts - rides) <= 2, `${lifts} lifts counted of ${rides}`); assert.ok(runs > rides * 0.6, `${runs} of ${rides}`);
+});
+test('a peak that lasts one second is not lost', () => {
+  const x = new Tally(), v = (s) => (s === 40 || s === 41 ? 25 : Math.max(15, 25 - Math.min(Math.abs(s - 40), Math.abs(s - 41)) * 3)); let m = 0; for (let s = 0; s < 100; s++) { m += v(s); x.add({ p: [11.8 + m / 76500, 46.5], time: 1e12 + s * 1000, acc: 6, speed: v(s) }, null, () => ({ ele: 2300 - m * 0.2 })); }
+  assert.equal(kmh(x.figures().top), 90);
+});
 test('jumps of the position and impossible speeds never become the top speed', () => {
   const { fixes } = way('Selva', 'Arabba'), { tally, true_ } = ski(fixes, { wild: 0.05 });
   assert.ok(tally.top <= true_ + 2.5, `${kmh(tally.top)} of ${kmh(true_)}`); assert.ok(tally.top > true_ * 0.6);
@@ -43,7 +67,7 @@ test('riding a fast lift, sitting in a bus and standing still count for nothing'
   const l = net.lifts.find((x) => x.type === 'cable_car' && x.len > 1500), fast = [], at = (t) => { const n = l.line.length - 1, a = l.line[0], b = l.line[n]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
   for (let s = 0; s * 10 < l.len; s++) { const p = at(s * 10 / l.len); fast.push({ lon: p[0], lat: p[1], time: 1e12 + s * 1000, accuracy: 6 }); }
   assert.ok(ski(fast).tally.top < 1, 'lift');
-  const bus = []; for (let s = 0; s < 300; s++) bus.push({ lon: 11.9 + s * 0.0003, lat: 46.9, time: 1e12 + s * 1000, accuracy: 6 }); assert.deepEqual(ski(bus).tally.figures(), { top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0 });
+  const bus = []; for (let s = 0; s < 300; s++) bus.push({ lon: 11.9 + s * 0.0003, lat: 46.9, time: 1e12 + s * 1000, accuracy: 6 }); assert.deepEqual(ski(bus).tally.figures(), { top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0, runs: 0 });
   const rnd = dice(9), e = net.edges.find((x) => x.len > 500), still = []; for (let s = 0; s < 900; s++) still.push({ lon: e.line[1][0] + (rnd() - 0.5) * 6e-5, lat: e.line[1][1] + (rnd() - 0.5) * 4e-5, time: 1e12 + s * 1000, accuracy: 8 });
   const y = ski(still).tally.figures(); assert.ok(y.dist < 60 && y.top < 3, JSON.stringify(y));
 });

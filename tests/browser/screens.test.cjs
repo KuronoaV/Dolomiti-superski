@@ -23,7 +23,7 @@ run('what has to be read once stands in one place, the full credits on a page of
 run('search, a hut, directions with a difficulty limit, step list', { here: SELVA }, async (app, p) => {
   await app.open(); await p.click('#btnSearch'); await p.fill('#q', 'emilio comici'); await p.waitForTimeout(150);
   assert.match(await text(p, '#results'), /Rifugio Emilio Comici/); await p.click('#results button'); assert.match(await text(p, '#sheet h2'), /Rifugio Emilio Comici/);
-  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d\)|Hours not known here)$/);
+  assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d\)|Hours and price unknown.*)$/);
   await p.click('#goHere'); await p.click('#maxDiff [data-value="2"]'); await p.click('#find'); await p.waitForSelector('#startNav');
   const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
   assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));
@@ -96,8 +96,8 @@ run('tilting with two fingers gives 3D, back down gives 2D, the button does both
 
 run('satellite pictures, places to eat, language', { here: SELVA }, async (app, p) => {
   await app.open(); await p.click('#btnPhoto'); await p.waitForTimeout(400); assert.equal(await p.getAttribute('#btnPhoto', 'aria-pressed'), 'true'); assert.match(await text(p, '#toast'), /Picture of 26 February 2026/); assert.match(await text(p, '#dock'), /Copernicus/);
-  await p.click('#btnPhoto'); await p.click('#tabEat'); assert.ok(await p.locator('#eatList li').count() >= 40); await p.click('#eatPrice [data-value=award]'); await p.click('#eatWhere [data-value=all]'); assert.match(await text(p, '#eatList'), /Michelin/);
-  await p.click('#eatPrice [data-value=award]'); await p.click('#eatPrice [data-value="1"]'); const n = await p.locator('#eatList li').count(); assert.ok(n > 5); assert.equal(await p.locator('#eatList .euro').count(), n);
+  await p.click('#btnPhoto'); await p.click('#tabEat'); assert.ok(await p.locator('#eatList li').count() >= 40); await p.click('#eatKind [data-value=award]'); await p.click('#eatWhere [data-value=all]'); assert.match(await text(p, '#eatList'), /Michelin/);
+  assert.ok(await p.locator('#eatList .euro').count() > 5); await p.click('#eatKind [data-value=award]');
   await p.click('#btnClose'); await p.click('#btnMenu'); await p.click('#lang [data-value=it]'); assert.equal(await text(p, '#sheet h2'), 'Menu'); await p.click('#btnClose'); assert.match(await text(p, '#dock'), /Mangiare/); assert.equal(await p.getAttribute('html', 'lang'), 'it');
 });
 
@@ -132,7 +132,7 @@ run('runs only drawn, not patrolled, often shut, or with two records say so on t
   assert.ok(await app.state(`async (S) => { const at = (f) => import(new URL("js/" + f, document.baseURI).href), { planRoute } = await at("plan.js"), { stepText } = await at("words.js"), L = (n) => S.index.find((i) => i.type === "lift" && i.name.startsWith(n));
     const r = planRoute(S.net, S.adj, L("Duca d'Aosta - Forcella"), S.index.find((i) => i.type === "town" && /Falzarego/.test(i.name)) || L("Falzarego"), { max: 3, date: "2026-12-28", min: 600 }); if (!r.ok) return false;
     const bare = r.steps.filter((s) => s.legs.some((l) => l.e && S.net.pistes[l.e.piste].uncontrolled)); return bare.length > 0 && bare.every((s) => /in parte non controllato/.test(stepText(s).sub)); }`));
-  const sets = await app.state('async (S) => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return S.net.pistes.filter((p) => p.onlyOpen).map((p) => [p.official, c.openPistes.has(p.id)]); }'); assert.deepEqual(Object.fromEntries(sets), { '1_215922': true, '1_76378592': false, '7_1764755370': false });
+  const sets = await app.state('async (S) => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return S.net.pistes.filter((p) => p.onlyOpen).map((p) => [p.official, c.openPistes.has(p.id)]); }'); assert.deepEqual(Object.fromEntries(sets), { '1_215922': true, '1_76378592': false, '5_1772023882': false, '7_1764755370': false, '7_6839580': false });
 });
 
 for (const open of [true, false]) run(`a way home over a run that is often shut: asked before anybody is alarmed (${open ? 'open' : 'shut'})`, { at: '2026-12-28T13:00:00Z', here: { lon: 12.4115, lat: 46.6473 }, status: OPENS([['7_1764755370', open]]) }, async (app, p) => {

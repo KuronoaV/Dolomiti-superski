@@ -60,8 +60,8 @@ export function eatDetails(o) {
   out.push(h('div', { class: 'cells' },
     text && h('div', { class: 'pad', id: 'eatText' }, text),
     when && !when.shut && h('div', { class: 'pad', id: 'eatSeason' }, when.head),
-    !when?.shut && h('div', { class: 'pad', id: 'eatHours' }, hours ? [hours, h('span', { class: 'mute' }, ` (${t('hoursSrc', { y: e.hy })})`)] : h('span', { class: 'mute' }, t('hoursNot'))),
-    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', e.py && h('span', { class: 'mute' }, ` (${e.py})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
+    !when?.shut && h('div', { class: 'pad', id: 'eatHours' }, !hours && !e.p ? h('span', { class: 'mute' }, t('hoursPriceNot'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t))) : hours ? [hours, h('span', { class: 'mute' }, ` (${t('hoursSrc', { y: e.hy })})`)] : h('span', { class: 'mute' }, t('hoursNot'))),
+    (e.p || hours || when?.shut) && h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', e.py && h('span', { class: 'mute' }, ` (${e.py})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
     e.a && h('div', { class: 'pad', id: 'eatRating' }, h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))))));
   if (e.f && e.f.length) out.push(h('div', { class: 'tags' }, e.f.map((f) => h('span', {}, t(`f_${f}`)))));
   return out;
@@ -76,7 +76,7 @@ export function eatLinks(o) {
 }
 
 // ---------------------------------------------------------------- the list
-const F = { where: 'piste', kinds: 'all', price: 0, award: false, text: '', limit: 40 };
+const F = { where: 'piste', kinds: 'all', award: false, text: '', limit: 40 };
 const GROUPS = { all: null, hut: ['hut', 'self', 'apres'], restaurant: ['restaurant', 'gourmet', 'farm'], pizzeria: ['pizzeria'], bar: ['bar', 'apres', 'cafe', 'snack', 'ice'] };
 /** The name counts too: Rifugio Comici is a restaurant and a hut. For pizza also the description. */
 const NAMED = { hut: /\b(rifugio|baita|malga|capanna)\b|h[uü]tte|[uü]tia|alm\b|schwaige/i, pizzeria: /pizz/i };
@@ -92,7 +92,6 @@ export function eatList() {
     if (!q && (F.where === 'piste' ? o.d > 250 : F.where === 'village' && o.d <= 250)) continue; // a name is looked for everywhere
     if (AREAS.includes(F.where) && o.a !== F.where) continue;
     if (kinds && !kinds.includes(e.t) && !named(F.kinds, o, e)) continue;
-    if (F.price && e.p !== F.price) continue;
     if (F.award && !rated(e)) continue;
     const said = q && fold(about(e)).includes(q); if (q && !said && !hits.has(i.id)) continue;
     out.push({ i, o, e, m: metres(...at, ...i.p), shut: !!season(e)?.shut, like: !!found.like && !said });
@@ -114,7 +113,6 @@ PAGES.eat = () => {
   draw();
   return { title: t('eatT'), body: [
     chipRow('eatWhere', [['piste', t('eatOnPiste')], ['village', t('eatVillage')], ['all', t('eatAll')], ...AREAS.map((a) => [a, areaShort(a)])], F.where, (v) => change('where', v)),
-    chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('many_pizzeria'))], ['bar', t('chBar')]], F.kinds, (v) => change('kinds', v)),
-    chipRow('eatPrice', [['award', t('eatAwards'), 'star'], [1, '€'], [2, '€€'], [3, '€€€']], [F.award ? 'award' : null, F.price], (v) => (v === 'award' ? change('award', !F.award) : change('price', F.price === v ? 0 : v))),
+    chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('many_pizzeria'))], ['bar', t('chBar')], ['award', t('eatAwards'), 'star']], [F.kinds, F.award ? 'award' : null], (v) => (v === 'award' ? change('award', !F.award) : change('kinds', v))),
     h('label', { class: 'find' }, svg('search', 24), input), !(S.pos && !stale()) && quiet(t('eatFromMap')), list, more, quiet(t('priceRule'))] };
 };

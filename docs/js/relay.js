@@ -1,7 +1,7 @@
 // Sealed notes between the phones of one group, over free open relays (Nostr: NIP-01 messages, NIP-78 application data, NIP-40 expiry). No account, no server of our own.
 // A relay sees a random room number that changes every day, a throwaway sender and unreadable bytes. Only who has the group's code can read or write a note.
 export const RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://offchain.pub', 'wss://relay.nostr.net'];
-const KIND = 30078, SIZE = 352, DOOR = 448, ROUNDS = 300000, MONTH = 30 * 86400, SEASON = 240 * 86400; // every note has the same size, whatever is in it; those about the group itself have a larger one
+const KIND = 30078, SIZE = 352, DOOR = 448, BOARD = 512, ROUNDS = 300000, MONTH = 30 * 86400, SEASON = 240 * 86400; // every note has the same size, whatever is in it; those about the group itself have a larger one
 const enc = new TextEncoder(), hex = (a) => [...a].map((x) => x.toString(16).padStart(2, '0')).join('');
 const unhex = (s) => Uint8Array.from(s.match(/../g).map((x) => parseInt(x, 16)));
 const b64 = (a) => btoa(String.fromCharCode(...a)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -27,13 +27,13 @@ export const showCode = (c) => c.match(/.{4}/g).join('-');
 const roots = new Map(), raw = (bytes, name) => crypto.subtle.importKey('raw', bytes, name, false, ['deriveBits']);
 const slow = async (bytes, salt) => crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ROUNDS }, await raw(bytes, 'PBKDF2'), 256);
 async function derive(root, info, n) { return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(info) }, root, n * 8)); }
-/** What a group shares on one day, and this phone's own throwaway sender. me: random, made when joining. door: where the notes about the group itself lie, the same every day; box: where a letter for this phone lies; self: the key by which the administrator knows this phone, never seen by a relay; boss, chair: the administrator's key and the sender of their notes, if this phone has read one before. */
+/** What a group shares on one day, and this phone's own throwaway sender. me: random, made when joining. door: where the notes about the group itself lie, the same every day; box: where a letter for this phone lies; board: where the ranking and the meeting point of this day lie, from another throwaway sender; self: the key by which the administrator knows this phone, never seen by a relay; boss, chair: the administrator's key and the sender of their notes, if this phone has read one before. */
 export async function openRoom(code, me, day, { boss = null, chair = null } = {}) {
   if (!roots.has(code)) {
     roots.set(code, await raw(await slow(enc.encode(code), 'dolomiti-ski-map group 1'), 'HKDF'));
   }
   await lib(); const root = roots.get(code), aes = async (info) => crypto.subtle.importKey('raw', await derive(root, info, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), self = await derive(await raw(enc.encode(me), 'HKDF'), 'id', 32), id = pubOf(self);
-  return { code, room: hex(await derive(root, `room ${day}`, 16)), key: await aes(`key ${day}`), size: SIZE, secret: await derive(root, `me ${me} ${day}`, 32), door: { room: hex(await derive(root, 'door', 16)), key: await aes('door key'), size: DOOR }, box: await boxOf(root, id), greeter: await derive(root, `hello ${me}`, 32), self, id, boss, chair };
+  return { code, day, room: hex(await derive(root, `room ${day}`, 16)), key: await aes(`key ${day}`), size: SIZE, secret: await derive(root, `me ${me} ${day}`, 32), door: { room: hex(await derive(root, 'door', 16)), key: await aes('door key'), size: DOOR }, box: await boxOf(root, id), greeter: await derive(root, `hello ${me}`, 32), board: { room: hex(await derive(root, `board ${day}`, 16)), key: await aes(`board key ${day}`), size: BOARD }, scribe: await derive(root, `board ${me} ${day}`, 32), self, id, boss, chair };
 }
 const boxOf = async (root, id) => hex(await derive(root, `box ${id}`, 16));
 const sha = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
@@ -77,6 +77,8 @@ const own = async (adm, what) => derive(await raw(unhex(adm), 'HKDF'), what, 32)
 export const gone = (room, seconds) => signed(room, room.secret, { v: 1, off: 1 }, seconds);
 /** Somebody is in the group (name), or has left it (null). */
 export const hello = async (room, name) => signed(room.door, room.greeter, { v: 1, ...(name === null ? { h: 0 } : { h: 1, n: name }), ...await proof(room.door, room.greeter, room) }, MONTH);
+/** What this phone adds to the day of the group: n (name), f (its figures, if its owner takes part in the ranking), m (the meeting point, if it was set here). Never where anybody is. */
+export const notice = async (room, note, seconds) => signed(room.board, room.scribe, { v: 1, ...note, ...await proof(room.board, room.scribe, room) }, seconds);
 const terms = (door, from, { r, g, k, x }) => sha(`dolomiti-ski-map charter 1 ${JSON.stringify([door.room, from, r, g, k, x])}`);
 /** What the administrator says about the group. r: number that grows, g: name of the group, k: the administrator's phone, x: '' or 'moved' (there is a new code) or 'end' */
 export async function charter(room, adm, { r, g = '', k, x = '' }) { await lib(); const chair = await own(adm, 'charter'); return signed(room.door, chair, { v: 1, a: pubOf(unhex(adm)), r, g, k, x, s: hex(await secp.schnorr.signAsync(await terms(room.door, pubOf(chair), { r, g, k, x }), unhex(adm))) }, x ? SEASON : MONTH); } // the word that the code has changed must still lie there for whoever comes back months later
@@ -93,7 +95,7 @@ export async function readLetter(room, n) { try { if (n.to !== room.id || !(awai
 const FIRST = 3000, LONGEST = 60000, SILENT = 15000, PATIENCE = 2500;
 const put = (ws, e) => ws.send(JSON.stringify(['EVENT', e]));
 export class Lines {
-  /** note(sender, content, made, door): from another phone, made: when it was signed, door: it is about the group itself (where it lay); state(): the number of open lines has changed; only: no positions, only the door */
+  /** note(sender, content, made, door): from another phone, made: when it was signed, door: it is about the group itself (the place where it lay); state(): the number of open lines has changed; only: no positions, only the door and the board */
   constructor(room, { note, state = () => {}, only = false, relays = RELAYS, dial = (u) => new WebSocket(u) }) { Object.assign(this, { room, note, state, dial, only }); this.all = relays.map((url) => ({ url, ws: null, up: false, read: false, wait: FIRST, timer: null, asked: 0, since: 0, heard: false, failed: false })); this.clear = false; this.seen = new Set(); this.work = Promise.resolve(); this.newest = null; this.on = false; this.got = () => {}; this.took = () => {}; }
   get up() { return this.all.filter((l) => l.up).length; }
   async start() {
@@ -109,8 +111,8 @@ export class Lines {
     ws.onopen = () => {
       if (l.ws !== ws) { ws.close(); return; }
       clearTimeout(l.timer); l.up = true; l.since = Date.now(); l.asked = 0; // a relay that closes at once is not dialled every three seconds all day
-      const { room, door, box, chair } = this.room, ask = (d, limit, from) => ({ kinds: [KIND], '#d': d, limit, ...(from && { authors: [from] }) }); // asked for one by one: many notes in one place do not hide those in another
-      ws.send(JSON.stringify(['REQ', 'group', ...(this.only ? [] : [ask([room], 500)]), ask([door.room], 500), ask([box], 50), ...(chair ? [ask([door.room, box], 10, chair)] : [])]));
+      const { room, door, box, chair, board } = this.room, ask = (d, limit, from) => ({ kinds: [KIND], '#d': d, limit, ...(from && { authors: [from] }) }); // asked for one by one: many notes in one place do not hide those in another
+      ws.send(JSON.stringify(['REQ', 'group', ...(this.only ? [] : [ask([room], 500)]), ask([door.room], 500), ask([board.room], 200), ask([box], 50), ...(chair ? [ask([door.room, box], 10, chair)] : [])]));
       this.#rest(l); this.state();
     };
     ws.onmessage = (m) => this.#read(l, m.data);
@@ -123,17 +125,17 @@ export class Lines {
     let m; try { m = JSON.parse(data); } catch { return; }
     if (!Array.isArray(m)) return;
     if (m[0] === 'EOSE') { this.#opened(l); return; }
-    if (m[0] === 'OK') { l.asked = 0; if (m[2] === true && m[1] === this.newest?.id) { this.took(l.url, m[1]); this.got(); } return; }
+    if (m[0] === 'OK') { l.asked = 0; if (m[2] === true && m[1] === this.word?.id) this.known(); if (m[2] === true && m[1] === this.newest?.id) { this.took(l.url, m[1]); this.got(); } return; }
     const e = m[0] === 'EVENT' && m[2]; if (e) this.#rest(l); if (!e || typeof e.content !== 'string' || typeof e.pubkey !== 'string' || e.content.length > 1000 || e.pubkey === this.from || this.seen.has(e.id)) return;
     this.work = this.work.then(() => this.#check(e)).catch(() => { /* a note that cannot be read is no note */ });
   }
   /** A position goes out only after everything that lies on the relays has been read: the group may have a new code since yesterday, and whoever was taken out still has the old one. One relay may not know yet: so all of them are heard first, but a slow one is waited for only a few seconds. */
   #opened(l) { const ws = l.ws; this.work = this.work.then(() => { if (!this.on || l.ws !== ws || !l.up || l.heard) return; l.heard = true; l.failed = false; if (!this.clear && !this.patience) { this.patience = setTimeout(() => { this.clear = true; this.#ready(); }, PATIENCE); for (const x of this.all) if (!x.ws) { x.wait = FIRST; this.#open(x); } } this.#ready(); }); } // the signal is back: the others are dialled now, not at the end of their pause
-  #ready() { if (!this.on) return; if (this.all.some((l) => l.heard) && this.all.every((l) => l.heard || l.failed)) this.clear = true; if (this.clear) for (const l of this.all) if (l.heard && !l.read) { l.read = true; if (this.newest && !this.held) this.#put(l, this.newest); } }
+  #ready() { if (!this.on) return; if (this.all.some((l) => l.heard) && this.all.every((l) => l.heard || l.failed)) this.clear = true; if (this.clear) for (const l of this.all) if (l.heard && !l.read) { l.read = true; if (this.newest && !this.held) this.#put(l, this.newest); if (this.word && !this.held) try { put(l.ws, this.word); } catch { /* with the next one */ } } }
   /** One after the other, so that the copies from the other relays are known. Only a note that is right hides its copies: otherwise one relay could keep a friend from everybody. */
   async #check(e) {
     if (!this.on || this.seen.has(e.id)) return;
-    const d = Array.isArray(e.tags) && e.tags.find((x) => x?.[0] === 'd')?.[1], door = d === this.room.box ? { ...this.room.door, room: d } : d === this.room.door.room && this.room.door, note = await unseal(door || this.room, e.pubkey, e.content); if (!note) return;
+    const d = Array.isArray(e.tags) && e.tags.find((x) => x?.[0] === 'd')?.[1], door = d === this.room.box ? { ...this.room.door, room: d } : d === this.room.door.room ? this.room.door : d === this.room.board.room && this.room.board, note = await unseal(door || this.room, e.pubkey, e.content); if (!note) return;
     const id = await digest(e); if (hex(id) !== e.id || !(await secp.schnorr.verifyAsync(unhex(e.sig), id, unhex(e.pubkey))) || !this.on) return;
     if (this.seen.size > 5000) this.seen.clear(); this.seen.add(e.id); await this.note(e.pubkey, note, e.created_at, door);
   }
@@ -149,6 +151,8 @@ export class Lines {
     const e = await signed(this.room, this.room.secret, note, seconds); if (no !== this.no) return false; this.newest = e; made(e);
     return new Promise((done) => { const t = setTimeout(() => done(false), ms); this.got = () => { clearTimeout(t); done(true); }; for (const l of this.all) if (l.read && !this.held) this.#put(l, e); });
   }
+  /** Something for the board: like a position it goes out only where everything has been read, on the other lines later. known(): the first relay has it. */
+  tell(e, known = () => {}) { this.word = e; this.known = known; for (const l of this.all) if (l.read && !this.held) try { put(l.ws, e); } catch { /* the next one goes out */ } }
   /** Back from the background or from a valley without signal: dial at once instead of waiting. fresh: also the lines that look open. */
   wake(fresh = false) { if (!this.on || !this.ready) return; if (fresh) this.#anew(); for (const l of this.all) { l.wait = FIRST; if (fresh && l.ws) { const ws = l.ws; l.ws = null; l.up = l.read = l.heard = false; ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone already */ } } this.#open(l); } this.state(); }
   stop() { this.on = false; clearTimeout(this.patience); for (const l of this.all) { clearTimeout(l.timer); clearTimeout(l.rest); const ws = l.ws; l.ws = null; l.up = l.read = false; if (ws) { ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone already */ } } } }

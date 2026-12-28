@@ -1,14 +1,14 @@
 // The pages of the app: search, places, directions, Sellaronda, ski pass, lifts, emergency, menu.
-import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay } from './core.js';
+import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, placeName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay } from './core.js';
 import { metres } from './net.js';
-import { liftWindow, locate, ridesDown } from './router.js';
+import { liftWindow, locate, project, ridesDown } from './router.js';
 import { search, fold } from './search.js';
 import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
 import { t, setLang, getLang, cap } from './i18n.js';
 import { h, svg, dist, mb, LIFT_ICON } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
-import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
+import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
 import { status, plan, closedNow, inDoubt, runInDoubt, runReport, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
@@ -18,7 +18,7 @@ import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './o
 import { Offline } from './offline.js';
 
 /** set by app.js */
-export const app = { changed() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false };
+export const app = { changed() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {} };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
@@ -33,8 +33,8 @@ PAGES.search = (arg) => {
   const choose = arg && arg.choose, near = S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : null, list = h('ul', { class: 'cells', id: 'results' });
   const pick = (i) => { document.activeElement.blur(); if (choose) choose(i); else showItem(i, { back: () => open('search', arg) }); };
   const fill = () => {
-    const kinds = chip < 0 ? null : CHIPS[chip][1], idle = !query.trim() && !kinds;
-    let found = idle ? homePlaces().map((x) => ({ ...x.i, dist: null })) : search(S.index, query, { near, kinds: kinds || undefined, limit: 50 });
+    const kinds = chip < 0 ? null : CHIPS[chip][1], idle = !query.trim() && !kinds, first = idle && near && arg?.first;
+    let found = idle && !first ? homePlaces().map((x) => ({ ...x.i, dist: null })) : search(S.index, query, { near, kinds: kinds || first || undefined, limit: 50 });
     if (arg && arg.home) found = found.filter((i) => i.kind !== 'piste');
     const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && S.pos && !stale() ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
@@ -44,7 +44,7 @@ PAGES.search = (arg) => {
   const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
   const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === chip))); fill(); });
   fill();
-  return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0) input.focus(); } };
+  return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0 && !returning()) input.focus(); } };
 };
 const choosePlace = (title, back, gps, done, extra) => openSearch({ title, gps, back: () => open(back), choose: (i) => { done(i); open(back); }, ...extra });
 
@@ -65,10 +65,11 @@ export function statusOf(l) {
   if (r) return { k: 'open', label: t('repOpen'), r };
   return { k: 'unknown', label: t('repUnknown') };
 }
-/** From a place straight to the way there. The form comes first while something is open: the difficulty was never chosen, the position is not known yet, or a later start is planned. From the way it is one step back. */
+/** From a place straight to the way there. The form comes first while something is open: the difficulty was never chosen, or a later start is planned. From the way it is one step back. */
 export function takeMe(i) {
   S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps();
-  if (saved.get('max') && when().now && S.from.type === 'gps' && S.pos && !stale()) find('route', 'directions', { from: S.from, to: i }); else open('directions');
+  if (!S.pos || stale()) open('directions'); // the form shows that the position is being looked for
+  if (saved.get('max') && when().now && S.from.type === 'gps') find('route', 'directions', { from: S.from, to: i }); else open('directions');
 }
 const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe(i) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
 const passLine = (l) => { const p = passOf(), c = covered(); if (!p) return null; if (c.has(l.id)) return box('good', 'ticket', t('passYes'), passName()); return (p.ask || []).includes(l.id) ? box('caution', 'ticket', t('passAsk'), passName()) : box('caution', 'ticket', t('passNo'), passName()); };
@@ -108,6 +109,7 @@ PAGES.place = ({ i, back }) => {
     if (said) body.push(quiet(said));
     if (food) body.push(eatLinks(o)); else if (sells) body.push(officeLinks(o));
   }
+  if (['lift', 'town', 'hamlet', 'hut', 'food', 'bar'].includes(i.kind) && app.grouped()) body.push(btn('', t('meetHere'), () => app.meetAt(i, () => open('place', { i, back })), 'flag', { id: 'meetHere' }));
   const title = itemName(i), other = [...new Set(names)].filter((n) => n && !fold(title).includes(fold(n)));
   return { title, sub: [sub, other.join(', ')].filter(Boolean).join(' · '), part: true, back, body };
 };
@@ -148,7 +150,9 @@ export function showRoute() {
   S.map?.fit(r.legs.flatMap((l) => l.line || []), room());
 }
 const chooseTo = () => choosePlace(t('toQ'), 'directions', false, (i) => { S.to = i; S.fail = null; });
-PAGES.directions = () => (S.to ||= homeItem(), {
+/** The way home is offered as the destination, but not to somebody who is there, nor in the morning when nobody knows where they are. */
+const homeward = () => { const i = homeItem(); return i && (S.pos ? metres(S.pos.lon, S.pos.lat, ...i.p) > 1500 : rome().min > 12 * 60) ? i : null; };
+PAGES.directions = () => (S.to ||= homeward(), {
   title: t('directions'), body: [
     cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('fromQ'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
       row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: chooseTo }),
@@ -230,24 +234,24 @@ PAGES.pass = (arg = {}) => {
 const L = { area: 'near', state: 'all', text: '', limit: 60 };
 PAGES.lifts = () => {
   const cur = status.current, at = S.pos && !stale() ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : [11.8, 46.55], body = [];
+  const again = h('button', { class: 'round', id: 'statusRefresh', 'aria-label': t('refresh'), onclick: () => status.refresh(true) }, svg('refresh', 24));
   if (status.state === 'loading') body.push(box('', 'refresh', t('statusLoad')));
-  else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', {}, h('b', {}, h('span', { class: 'big' }, String(openN)), ` ${t('statusOpen', { n: known.length })}`), h('span', { class: 'small' }, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}. ${t('statusFrom')}`)))); } else body.push(box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), S.net.lifts.some((l) => l.day === today()) ? '' : oldHours(S.net.lifts), { id: 'statusNone' }));
-  body.push(h('div', { class: 'two' }, official('tile'), tile(t('refresh'), () => status.refresh(true), 'refresh', { id: 'statusRefresh' })));
+  else if (cur) { const known = S.net.lifts.map((l) => status.of(l.official)).filter(Boolean), openN = known.filter((r) => r.open).length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', {}, h('b', {}, h('span', { class: 'big' }, String(openN)), ` ${t('statusOpen', { n: known.length })}`), h('span', { class: 'small' }, `${t('statusChecked', { t: niceStamp(cur.at) })}, ${t('statusNewest', { t: niceStamp(cur.newest) })}. ${t('statusFrom')}`)), again)); } else { const none = box('caution', 'warn', t(status.state === 'stale' ? 'statusStale' : 'statusNo'), S.net.lifts.some((l) => l.day === today()) ? '' : oldHours(S.net.lifts), { id: 'statusNone' }); none.append(again); body.push(none); }
   const sr = L.area === 'sr' ? new Set(['cw', 'ccw'].flatMap((d) => tourLifts(S.net, d).map((x) => x.l.id))) : null, order = { closed: 0, doubt: 0, unknown: 1, outside: 2, open: 2 }, colour = { closed: 'color:var(--sos)', open: 'color:var(--ok)' };
   const list = h('ul', { class: 'cells', id: 'liftList' }), more = h('div', {});
   const draw = () => {
     let all = S.net.lifts.filter((l) => (l.name || l.ref) && (L.area === 'near' || (sr ? sr.has(l.id) : l.area === L.area))).map((l) => ({ l, st: statusOf(l), m: metres(...at, ...l.line[0]) }));
     if (L.text) { const w = fold(L.text); all = all.filter(({ l }) => fold(`${l.name} ${l.ref} ${Object.values(l.names).join(' ')}`).includes(w)); }
-    if (L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state || (L.state === 'closed' && st.k === 'doubt')));
+    if (cur && L.state !== 'all') all = all.filter(({ st }) => (L.state === 'open' ? st.k === 'open' || st.k === 'outside' : st.k === L.state || (L.state === 'closed' && st.k === 'doubt')));
     all.sort((a, b) => (L.area === 'near' ? a.m - b.m : order[a.st.k] - order[b.st.k] || a.l.name.localeCompare(b.l.name)));
-    list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: [h('b', { style: colour[st.k] || null }, st.label), ` · ${hoursText(l)}`], more: false, attrs: { 'aria-label': [liftName(l), t(l.type), st.label, hoursText(l)].join(', ') }, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
+    list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: st.k === 'unknown' && !cur ? hoursText(l) : [h('b', { style: colour[st.k] || null }, st.label), ` · ${hoursText(l)}`], more: false, attrs: { 'aria-label': [liftName(l), t(l.type), st.label, hoursText(l)].join(', ') }, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
     if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
     more.style.minHeight = L.text ? '60vh' : ''; // room to keep the field at the top with one hit
     more.replaceChildren(...(all.length > L.limit ? [btn('', `${t('showAll')} (${all.length - L.limit})`, () => { L.limit += 80; draw(); }, 'plus')] : []));
   };
   draw();
   const input = h('input', { type: 'search', id: 'liftQ', onfocus: () => rise(input), placeholder: t('findLift'), 'aria-label': t('findLift'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: L.text, oninput: (e) => { L.text = e.target.value; draw(); rise(input); } });
-  body.push(chipRow('liftArea', [['near', t('nearMe')], ['sr', t('sellaronda')], ...AREAS.map((a) => [a, areaShort(a)])], L.area, (v) => { L.area = v; L.limit = 60; redraw(); }), seg('liftState', [['all', t('allS')], ['open', t('openS')], ['closed', t('closedS')], ['unknown', t('unknownS')]], L.state, (v) => { L.state = v; redraw(); }), h('label', { class: 'find' }, svg('search', 24), input), list, more);
+  body.push(chipRow('liftArea', [['near', t('nearMe')], ['sr', t('sellaronda')], ...AREAS.map((a) => [a, areaShort(a)])], L.area, (v) => { L.area = v; L.limit = 60; redraw(); }), cur && seg('liftState', [['all', t('allS')], ['open', t('openS')], ['closed', t('closedS')], ['unknown', t('unknownS')]], L.state, (v) => { L.state = v; redraw(); }), h('label', { class: 'find' }, svg('search', 24), input), list, more, official());
   return { title: t('status'), body, after: (el, fresh) => { if (fresh && (status.state === 'idle' || (status.state !== 'loading' && !status.current && navigator.onLine))) status.refresh(); } };
 };
 
@@ -260,6 +264,12 @@ export function nearText(lon, lat) {
   const st = stations.find((x) => x.l.name || x.l.ref); if (st) out.push(`${t(st.l.type)} ${liftName(st.l)} (${dist(st.d)})`); // a nameless lift helps nobody who has to find the place
   return out.join(', ');
 }
+/** Where somebody is, in a few words for a list: the lift they sit on, the hut they stand at, the piste under the skis, else what is near. */
+export function placeWords(lon, lat, lift = null) {
+  if (!S.net) return ''; const l = lift === null ? null : S.net.lifts[lift]; if (l && project(l.line, lon, lat).d < 150) return t('ridingOn', { l: `${t(l.type)} ${l.name ? liftName(l) : ''}`.trim() });
+  let hut = null, best = 45; for (const o of S.pois) if (/^(hut|food|bar)$/.test(o.k) && Math.abs(o.p[1] - lat) < 0.001) { const d = metres(...o.p, lon, lat); if (d < best) { best = d; hut = o; } } if (hut) return placeName(hut);
+  const e = locate(S.net, lon, lat, { reach: 60, liftReach: 0 }).edges.find((x) => pisteName(pisteOf(x.e.piste))), p = e && pisteOf(e.e.piste); return p ? `${t('pisteOf', { c: t(`d${p.d}`) })} ${pisteName(p)}` : nearText(lon, lat).split(', ')[0];
+}
 const where = () => `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
 /** The parts of the emergency page that change with every step. The buttons to call never move or change. */
 function sosPlace() {
@@ -268,7 +278,7 @@ function sosPlace() {
     : [box('', 'locate', t('sosWhere'), t('sosNoPos')), btn('main', S.gps === 'wait' ? t('waitGps') : t('locate'), () => { startGps(true); redraw(); }, 'locate', { id: 'sosGps' })];
 }
 function sosMed() {
-  const med = S.pos && S.index ? search(S.index, '', { near: [S.pos.lon, S.pos.lat], kinds: ['clinic', 'aed', 'rescue', 'firstaid'], limit: 4 }) : [];
+  const near = S.pos && [S.pos.lon, S.pos.lat], of = (kinds, limit) => search(S.index, '', { near, kinds, limit }), med = near && S.index ? [...of(['aed'], 1), ...of(['clinic', 'rescue', 'firstaid'], 3)].sort((a, b) => a.dist - b.dist) : []; // one defibrillator, and those who treat people
   return med.length ? [head(t('nearestMed')), cells(med.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: dist(i.dist), onclick: () => showItem(i, { back: () => open('sos') }) }))), quiet(t('firstAidNote'))] : [];
 }
 let sosAt = 0;

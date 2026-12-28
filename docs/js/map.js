@@ -200,7 +200,7 @@ export class SkiMap {
       m.setLngLat(f.p); m.ids = all.map((x) => x.id); const key = all.map((x) => [x.id, x.name, x.text, x.old].join('|')).join('||'); if (m.key === key) continue; m.key = key; fresh = true;
       const el = m.getElement(), [dot, tag] = el.children, many = all.length > 1, made = (n, text) => { const e = document.createElement(n); e.textContent = text; return e; };
       el.classList.toggle('many', many); el.classList.toggle('old', all.every((x) => x.old)); el.setAttribute('aria-label', all.map((x) => `${x.name}, ${x.text}`).join('; ')); el.style.setProperty('--pal', many ? '#0b2f6b' : f.color);
-      dot.textContent = many ? all.length : [...f.name][0].toUpperCase(); const most = all.length > 4 ? 3 : 4, rows = all.slice(0, most).map((x) => { const r = document.createElement('i'); r.append(made('strong', x.name), made('small', x.text)); return r; }); if (all.length > most) rows.push(made('small', `+${all.length - most}`)); tag.replaceChildren(...rows);
+      dot.replaceChildren(many ? String(all.length) : f.icon ? f.icon() : [...f.name][0].toUpperCase()); const most = all.length > 4 ? 3 : 4, rows = all.slice(0, most).map((x) => { const r = document.createElement('i'); r.append(made('strong', x.name), made('small', x.text)); return r; }); if (all.length > most) rows.push(made('small', `+${all.length - most}`)); tag.replaceChildren(...rows);
     }
     if (fresh) this.#names(packs);
   }

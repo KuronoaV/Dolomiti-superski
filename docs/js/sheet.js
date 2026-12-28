@@ -6,7 +6,10 @@ import { h, svg } from './ui.js';
 /** Pages: name -> (arg) => { title, sub, part, body, foot, close, after } */
 export const PAGES = {};
 export const events = { change() {} };
-let drawn = null, opener = null, keys = false;
+let drawn = null, opener = null, keys = false, coming = false;
+const left = new Map(); // page -> where its list and its rows of chips stood when another page was opened: back leads there again
+/** On the way back to a page that was open before. */
+export const back = () => coming;
 
 for (const e of ['keydown', 'pointerdown']) addEventListener(e, () => { keys = e === 'keydown'; }, true);
 /** For screen readers: the focus follows into a page, through its changes and back to the button that opened it. The ring is drawn for a keyboard only. */
@@ -18,12 +21,12 @@ for (const e of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(
 addEventListener('scroll', () => { still = Date.now(); }, { capture: true, passive: true });
 const busy = () => (finger && Date.now() - finger < 8000) || Date.now() - still < 350;
 function settle() { if (busy()) { setTimeout(settle, 200); return; } later = false; redraw(S.sheet?.name); }
-const typing = (a) => a?.tagName === 'INPUT' && (a.type === 'search' || a.type === 'text');
+const typing = (a) => a?.tagName === 'INPUT' && /^(search|text|time)$/.test(a.type);
 const tapped = () => (window.event?.type === 'click' && window.event.target.closest?.('button')) || document.activeElement;
 /** Said once by a screen reader: only what is added to a region that is already there is read reliably. */
 export const announce = (text) => { const el = h('div', {}, text); $('live')?.append(el); setTimeout(() => el.remove(), 8000); };
 
-export function open(name, arg) { if (!S.sheet) opener = tapped()?.id || null; S.sheet = { name, arg, big: false }; draw(true); trail(); events.change(); }
+export function open(name, arg) { if (!S.sheet) { opener = tapped()?.id || null; left.clear(); } else keepPlace(); S.sheet = { name, arg, big: false }; draw(true); trail(); events.change(); }
 /** Android's back button and gesture close the open page first and never end the guidance by accident. Not on iPhones: something to go back to would switch on the swipe from the screen's edge, over the map. */
 export function trail() { if (!ios && (S.sheet || S.nav) && history.state !== 'in') history.pushState('in', ''); }
 addEventListener('popstate', () => { ($('btnBack') || $('btnClose'))?.click(); trail(); });
@@ -43,12 +46,16 @@ export function redraw(...names) {
   if (!a.dataset.wait) { a.dataset.wait = 1; a.addEventListener('blur', () => setTimeout(() => { delete a.dataset.wait; redraw(S.sheet?.name); }, 400), { once: true }); } // after the tap that ended the typing
 }
 
+function keepPlace() { const el = $('sheet'); if (el && drawn === S.sheet.name) left.set(drawn, { top: el.querySelector('.body').scrollTop, chips: [...el.querySelectorAll('.chips')].map((c) => c.scrollLeft) }); }
+/** Back, one page: what it shows stands where it stood. */
+const returns = (go) => () => { coming = true; try { go(); } finally { coming = false; } };
+
 function draw(fresh) {
   if (!S.sheet) return;
   const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install', 'message'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
-  const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
+  const was = fresh && coming && left.get(name), top = same ? old.querySelector('.body').scrollTop : was?.top || 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : was?.chips || [];
   const part = page.part && !S.sheet.big, done = page.close || close, kept = same ? [tapped(), document.activeElement].find((x) => old.contains(x) && x.matches('button, a, #sheetTitle')) : null;
-  const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
+  const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: returns(page.back) }, svg('prev', 28)),
     h('h2', { id: 'sheetTitle', tabindex: '-1', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });

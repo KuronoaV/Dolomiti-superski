@@ -3,15 +3,16 @@ import { S, stale, standalone, ios } from './core.js';
 import { t } from './i18n.js';
 import { toast } from './sheet.js';
 
-/** moved(first): a new position; changed(): on, off or waiting */
+/** moved(first): a new position, first: true, or 'again' after a pause; changed(): on, off or waiting */
 export const gps = { moved() {}, changed() {} };
 let first = false;
 
-export function startGps(follow = false) {
+/** again: only taken up once more after a pause, everything on the screen stays as it was */
+export function startGps(follow = false, again = false) {
   if (follow) S.follow = true;
   if (S.watch !== null) { gps.changed(); return; }
   if (!navigator.geolocation) { toast(t('gpsFail')); return; }
-  S.gps = S.pos ? 'on' : 'wait'; first = true;
+  S.gps = S.pos ? 'on' : 'wait'; first = again && S.pos ? 'again' : true;
   S.watch = navigator.geolocation.watchPosition(got, (e) => {
     if (e.code === 1) { stopGps(); toast(t('gpsDenied'), 9000); } else if (!S.pos) toast(t('gpsFail'));
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
@@ -66,7 +67,7 @@ export function startCompass(quiet) {
 /** iOS pauses positioning in the background: start again, so that an old position is not taken for a new one. */
 export function restartGps() {
   if (S.watch === null) return;
-  navigator.geolocation.clearWatch(S.watch); S.watch = null; startGps();
+  navigator.geolocation.clearWatch(S.watch); S.watch = null; startGps(false, true);
 }
 
 let lock = null, wish = false;

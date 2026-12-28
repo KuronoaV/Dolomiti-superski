@@ -1,0 +1,62 @@
+// A day with the app as it really goes: the phone is locked and opened again, the page is thrown away and loaded again, one goes back from a place to the list, the night passes.
+const test = require('node:test'), assert = require('node:assert/strict'), { launch, relay } = require('./helpers.cjs');
+const AT = '2026-12-28T10:35Z', PREFS = { intro: 1, lang: 'en', max: 3 }, ANNA = { lon: 11.75106, lat: 46.53199 }, BRUNO = { lon: 11.84434, lat: 46.48815 }, SELVA = { lon: 11.7606, lat: 46.5558 };
+const text = (a, s) => a.page.$eval(s, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => ''), wake = (a) => a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+const clock = (a, at) => a.page.evaluate((x) => window.__clock(x), Date.parse(at)), at = (a, p, time) => a.page.evaluate(([p, t]) => { if (t) window.__clock(t); window.__here = p; window.__fix(p); }, [p, time && Date.parse(time)]);
+const with_ = async (opts, f) => { const a = await launch({ at: AT, ...opts, prefs: { ...PREFS, ...opts.prefs } }); try { await a.open(); await f(a, a.page); assert.deepEqual(a.errors, []); } finally { await a.close(); } };
+const two = async (f, more = {}) => {
+  const hub = relay(), a = await launch({ at: AT, here: ANNA, relay: hub, ...more, prefs: { ...PREFS, ...more.prefs } }), b = await launch({ at: AT, here: BRUNO, relay: hub, prefs: PREFS }); try {
+    await Promise.all([a.open(), b.open()]); await a.page.click('#btnFriends'); await a.page.fill('#myName', 'Anna'); await a.page.click('#newGroup'); await a.page.waitForSelector('#shareOk'); const code = (await text(a, '#groupCode')).trim();
+    await b.page.click('#btnFriends'); await b.page.fill('#myName', 'Bruno'); await b.page.fill('#code', code); await b.page.click('#join'); await b.page.waitForSelector('#shareOk'); await b.page.waitForSelector('.pal', { state: 'attached' }); await f(a, b, hub, code); assert.deepEqual([...a.errors, ...b.errors], []);
+  } finally { await a.close(); await b.close(); }
+};
+
+test('after an hour with a locked phone the friends have the new place within seconds', () => two(async (a, b) => {
+  await a.page.click('#btnClose'); await clock(b, '2026-12-28T11:35Z'); await a.page.evaluate((p) => { window.__here = p; }, { ...ANNA, lat: 46.53299 }); await clock(a, '2026-12-28T11:35Z'); await wake(a);
+  const seen = await b.until(() => b.state('async () => { const f = [...(await import(new URL("js/friends.js", document.baseURI).href)).friends.list.values()][0]; return f && [f.p[1], f.time]; }'), (x) => x?.[0] === 46.53299, 8000); assert.equal(seen[0], 46.53299); assert.ok(Math.abs(seen[1] - Date.parse('2026-12-28T11:35Z')) < 20000);
+}));
+
+test('the dark pocket screen stays after an arrival while the position is shared; a rough position is named as such', () => two(async (a) => {
+  await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Emilio Comici'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#goHere'); await a.page.waitForSelector('#startNav'); await a.start(); await a.page.click('#navPocket'); await a.page.waitForSelector('#pocket');
+  await a.state('async (S) => { S.nav.done = { p: [S.pos.lon, S.pos.lat], at: Date.now() - 400000 }; (await import(new URL("js/nav.js", document.baseURI).href)).beat(); }'); assert.equal(await a.state((S) => S.nav), null); assert.ok(await a.page.$('#pocket'), 'still dark: the friends go on seeing where one is');
+  await a.page.dispatchEvent('#pocketOff', 'pointerdown'); await a.page.waitForSelector('#pocket', { state: 'detached' }); await a.page.click('#btnFriends'); await a.page.evaluate((p) => window.__fix({ ...p, accuracy: 3200 }), ANNA); assert.match(await a.until(() => text(a, '#rough'), Boolean), /Only a rough position.*Precise Location/);
+}));
+
+test('the tracker goes on when the phone has thrown the page away, but not the next day', async () => {
+  const day = { date: '2026-12-28', top: 15, topAt: 1, dist: 5000, down: 900, ski: 800, lifts: 2, runs: 3 };
+  await with_({ here: ANNA, prefs: { track: '2026-12-28', day } }, async (a, p) => { await p.waitForSelector('#trkStop'); assert.match(await a.until(() => text(a, '#trkOpen'), (x) => /54/.test(x)), /max 54/); await p.click('#trkStop'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.ok(!/11\.75|46\.53/.test(await p.evaluate(() => JSON.stringify({ ...localStorage })))); });
+  await with_({ here: ANNA, at: '2026-12-29T08:30Z', prefs: { track: '2026-12-28', day } }, async (a, p) => { await p.waitForSelector('#btnTrack'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.equal(await a.state((S) => S.gps), 'off'); });
+});
+
+test('a night with the app open: yesterday\'s closed lift is not avoided, and nobody is told in the morning that sharing has ended', () => two(async (a) => {
+  await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Comici I'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#avoid'); assert.equal(await a.state((S) => S.shut.lifts.size), 1); await a.page.click('#btnClose');
+  await clock(a, '2026-12-29T07:30Z'); await wake(a); assert.equal(await a.state((S) => S.shut.lifts.size), 0); assert.equal(await a.page.evaluate(() => localStorage.getItem('ski.shut')), null); await a.page.waitForTimeout(1200); assert.ok(!/ended|over for/i.test(await text(a, '#toast')), await text(a, '#toast')); assert.match(await a.until(() => text(a, '#again'), Boolean), /again today/);
+}));
+
+test('unlocking the phone keeps the zoom', () => with_({ here: ANNA }, async (a, p) => {
+  await a.ready(); await p.click('#btnGps'); await a.until(() => a.state((S) => S.map.map.getZoom()), (z) => z > 14); await p.click('#zoomOut'); await p.waitForTimeout(500); await p.click('#zoomOut'); await p.waitForTimeout(600); const z = await a.state((S) => S.map.map.getZoom()); assert.ok(z < 13.5, String(z));
+  await clock(a, '2026-12-28T10:50Z'); await wake(a); await p.waitForTimeout(1200); assert.ok(Math.abs(await a.state((S) => S.map.map.getZoom()) - z) < 0.05);
+}));
+
+test('back from a place: the list stands where it stood, its chips too, and the keyboard stays away', () => with_({ here: ANNA }, async (a, p) => {
+  await p.click('#btnGps'); for (const [tab, chips, row] of [['#tabEat', '#eatWhere', '#eatList li button'], ['#tabLifts', '#liftArea', '#liftList li button']]) {
+    await p.click(tab); await p.waitForSelector(row); await p.evaluate((c) => { document.querySelector('#sheet .body').scrollTop = 1200; document.querySelector(c).scrollLeft = 260; }, chips); await p.waitForTimeout(500); const was = await p.evaluate((c) => [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft], chips); assert.ok(was[0] > 1000 && was[1] > 200);
+    await p.locator(row).nth(20).click(); await p.click('#btnBack'); assert.deepEqual(await p.evaluate((c) => [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft], chips), was); await p.click('#btnClose');
+  }
+  await p.click('#btnSearch'); await p.fill('#q', 'dantercepies'); await p.waitForTimeout(200); const rows = await p.$$eval('#results li', (l) => l.map((e) => e.textContent.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))); assert.equal(new Set(rows).size, rows.length, 'every run once, also with an accent missing on one part');
+  await p.click('#results li:first-child button'); await p.click('#btnBack'); assert.equal(await p.inputValue('#q'), 'dantercepies'); assert.notEqual(await p.evaluate(() => document.activeElement.id), 'q');
+}));
+
+test('less to tap: a place leads straight to the way there, the way home is offered only from afar; a warning stands on the screen once', async () => {
+  await with_({ here: ANNA }, async (a, p) => { await p.click('#btnSearch'); await p.fill('#q', 'Emilio Comici'); await p.waitForTimeout(200); await p.click('#results li:first-child button'); assert.equal(await a.state((S) => S.gps), 'off'); await p.click('#goHere'); await p.waitForSelector('#startNav'); });
+  await with_({ here: SELVA, at: '2026-12-28T08:00Z' }, async (a, p) => { await a.home('Selva'); await p.click('#tabRoute'); assert.ok(!/Selva/.test(await text(a, '#to')), 'in the morning nobody is sent home'); await p.click('#btnClose'); await p.click('#btnGps'); await a.until(() => a.state((S) => S.gps), (x) => x === 'on'); await p.click('#tabRoute'); assert.ok(!/Selva/.test(await text(a, '#to')), 'nor somebody who is there'); });
+  await with_({ here: { lon: 11.8790, lat: 46.4960 }, at: '2026-12-28T13:20Z' }, async (a, p) => {
+    await a.home('Selva'); await p.click('#btnGps'); await p.waitForSelector('#notes .note.late, #notes .note.caution', { timeout: 60000 }); await p.click('#notes .note.late, #notes .note.caution'); await p.waitForSelector('#startNav, #find'); const say = await a.until(() => p.evaluate(() => [...document.querySelectorAll('#notes .note, #sheet .box')].map((e) => e.textContent).filter((x) => /15:30/.test(x)).length), (n) => n === 1); assert.equal(say, 1);
+    await p.click('#btnClose'); await p.waitForSelector('#notes .note.late, #notes .note.caution');
+  });
+});
+
+test('emergency page: one defibrillator, and those who treat people; lifts without a status: only their hours', () => with_({ here: SELVA }, async (a, p) => {
+  await p.click('#btnGps'); await p.click('#tabSos'); await p.waitForSelector('#sosMed .item'); const med = await p.$$eval('#sosMed .item', (l) => l.map((e) => e.textContent)); assert.equal(med.length, 4); assert.ok(med.filter((x) => /AED|efibrillator/.test(x)).length === 1, med.join(' | '));
+  await p.click('#btnClose'); await p.click('#tabLifts'); await p.waitForSelector('#statusNone'); assert.equal(await p.$('#liftState'), null); assert.ok(!/unknown/i.test(await text(a, '#liftList li:first-child'))); assert.ok(await p.$('#statusRefresh'));
+}));

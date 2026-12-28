@@ -13,6 +13,8 @@ export const saved = { get(k) { try { return JSON.parse(localStorage.getItem(`sk
 export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const today = () => rome().date;
+/** The day on skis: a night out belongs to the day before. */
+export const skiDay = () => rome(new Date(Date.now() - 4 * 3600000)).date;
 
 export const S = {
   net: null, adj: null, pois: null, index: null, eat: null, passes: null, map: null, mapState: 'loading', photo: false,
@@ -50,7 +52,7 @@ export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${
 export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
 export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
 export function kindIcon(i, cls = '') {
-  if (i.type === 'spot') return plainSign('friends', cls);
+  if (i.type === 'spot') return plainSign(i.id === 'meet' ? 'flag' : 'friends', cls);
   if (i.kind === 'lift') return liftSign(i.sub, cls);
   if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
   const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
@@ -60,7 +62,7 @@ export function kindIcon(i, cls = '') {
 export function itemName(i) {
   if (!i) return t('choose');
   if (i.type === 'gps') return t('myPos');
-  if (i.type === 'spot') return `${i.name}, ${niceStamp(i.time)}`;
+  if (i.type === 'spot') return i.time ? `${i.name}, ${niceStamp(i.time)}` : i.name;
   if (i.type === 'lift') return liftName(liftOf(i.id));
   if (i.type === 'piste') return pisteName(pisteOf(i.id));
   return placeName(S.pois[i.id]) || cap(t(i.kind));
@@ -77,7 +79,7 @@ function beside(i) {
   return i.by;
 }
 export function itemSub(i) {
-  if (i.type === 'spot') return t('spotT');
+  if (i.type === 'spot') return t(i.id === 'meet' ? 'meetT' : 'spotT');
   if (i.type === 'poi' && !placeName(S.pois[i.id])) { // the title already says what it is
     const by = beside(S.index.find((x) => x.type === 'poi' && x.id === i.id) || i);
     if (by) return cap(t('beside', { n: itemName(by) }));
