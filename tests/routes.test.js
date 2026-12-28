@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda, startSets } from '../docs/js/plan.js';
-import { checkRoute, liftWindow } from '../docs/js/router.js';
-import { crossings, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
+import { checkRoute, liftWindow, ridesDown } from '../docs/js/router.js';
+import { crossings, endsFor, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
 
@@ -235,4 +235,20 @@ test('the first walk never leads down a rock face: from a high hut the app says 
   for (const i of huts) for (const from of [i, { type: 'gps', p: i.p, z: i.z }]) for (const x of startSets(net, from).sets.flat()) if (x.kind === 'node' && x.d > 250) assert.ok(Math.abs(net.nodes[x.n].ele - i.z) <= 200, `${i.name}: ${Math.round(x.d)} m on foot from ${i.z} m to ${net.nodes[x.n].ele} m`);
   const hut = index.find((i) => /Pisciad/.test(i.name) && i.kind === 'hut'); assert.equal(planRoute(net, adj, hut, index.find((i) => i.kind === 'town' && /Colfosco/.test(i.name)), { date: DAY, min: 600 }).reason, 'far');
   assert.ok(startSets(net, { type: 'gps', p: hut.p }).sets.flat().length); // a phone that gives no height
+});
+
+const topOf = (name) => { const q = net.nodes[net.lifts.find((l) => l.name.startsWith(name)).b]; return { type: 'gps', p: [q.lon, q.lat], z: q.ele }; };
+test('the way down is on skis, a lift goes down only where no piste does', () => {
+  const T = (n, a) => findHomes(index).find((h) => h.n === n && (!a || h.a === a)).i, go = (from, to, max, min = 600) => { const r = planRoute(net, adj, topOf(from), T(to), { max, date: DAY, min }); connected(r, max, `${from} → ${to}`); return r; };
+  for (const [from, to, max] of [['Pecol - Col dei Rossi', 'Canazei', 2], ['Canazei - Pecol', 'Canazei', 2], ['Belvedere', 'Alba', 2], ['Piz la Ila', 'La Villa', 2], ['Alba – Ciampac', 'Alba', 3], ['Malga Ciapela-Coston', 'Malga Ciapela', 2], ['Pozza - Buffaure', 'Pozza', 2]]) {
+    const r = go(from, to, max); assert.equal(r.byLift, null, `${from} → ${to}`); assert.ok(!r.legs.some((l) => ridesDown(net, l)), `${from} → ${to} on skis`);
+  }
+  assert.deepEqual(go('Alba – Ciampac', 'Alba', 2).byLift, { why: 'harder', needs: 3 }); // the only piste is black, and the limit comes first
+  assert.deepEqual(go('Campitello - Col Rodella', 'Campitello', 3).byLift, { why: 'none' }); // no piste to this village
+  // Safety first: too late for the lift that the way on skis needs, but the gondola still takes people down.
+  const l = net.lifts.find((x) => x.name.startsWith('Pecol - Col dei Rossi')), end = liftWindow(l, DAY).to, r = go('Canazei - Pecol', 'Canazei', 2, end - 4);
+  assert.deepEqual(r.byLift, { why: 'time' }); assert.ok(r.legs.some((x) => ridesDown(net, x)));
+});
+test('the lifts with the name of a village belong to it', () => {
+  for (const [n, lift] of [['Alba', 'Alba – Ciampac'], ['Pozza', 'Pozza - Buffaure'], ['Cortina', 'Cortina - Colfiere']]) { const l = net.lifts.find((x) => x.name === lift); assert.ok(l, lift); assert.ok(endsFor(net, findHomes(index).find((h) => h.n === n).i).some((e) => e.n === l.a), `${n}: ${lift}`); }
 });

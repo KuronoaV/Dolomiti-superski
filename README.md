@@ -37,7 +37,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
   784 pistes are matched with 718 official records; where the two disagree the app shows and uses the harder grade.
 - **Lift hours** come from the official records. A lift with unknown hours is used only between 9:00 and 16:00.
-  Riding a lift down is offered only where the map data allows it, with a note to ask the staff.
+  The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
+  or where skiing would miss the last lift or the last pass; the page of the route says which. It is allowed only where the map data says so, with a note to ask the staff.
 - **15:30** is the advice of the [Val di Fassa ski area](https://www.fassa.com/en/ski-lifts-slopes/ski-tours/sellaronda) for crossing the last pass.
 - **During navigation** a late last pass has priority over every other message, a closed lift is never given as an instruction,
   and a plan made for another day, hour or place is planned again for now, from the skier's position. Warnings are never covered, also on small phones and with large text (tested).

@@ -13,7 +13,7 @@ export const PACE = {
 export const BOARD_MARGIN = 5, UNKNOWN_HOURS = [9 * 60, 16 * 60];
 export const LINK_SILENT = 25; // metres: shorter mapping gaps are not worth a separate instruction
 const START_SEARCH = 250, LIFT_REACH = 1500;
-const usable = (e) => !e.freeride && !e.unsure;
+export const usable = (e) => !e.freeride && !e.unsure;
 const walk = (d) => (d > 12 ? d / PACE.walk / 60 : 0); // minutes on foot
 /** Longest gap per kind of link; anything longer is a data error. */
 const GAP = { walk: 110, 'slope area': 260, other: 80 };
@@ -58,6 +58,12 @@ export function boardTime(lift, date, t) {
   const span = (w.known ? w.spans.map(([a, b]) => [a, b - BOARD_MARGIN]) : [UNKNOWN_HOURS]).sort((a, b) => a[0] - b[0]).find(([, to]) => t <= to);
   return span ? Math.max(t, span[0]) : null;
 }
+
+/** People come to ski: a lift that takes them down counts as this many extra minutes, so that every way down on skis is preferred. */
+const RIDE_DOWN = 600, SKI_DROP = 40;
+const drop = (net, u, v) => net.nodes[u].ele - net.nodes[v].ele;
+/** A leg on a lift that takes people down a slope, not across a valley. */
+export const ridesDown = (net, leg) => leg.k === 'lift' && !leg.l.across && drop(net, leg.u, leg.v) > SKI_DROP;
 
 /** Opening window of a lift on a date ('YYYY-MM-DD'), in minutes after midnight. */
 export function liftWindow(lift, date) {
@@ -148,10 +154,11 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  * Fastest allowed route.
  * starts/ends: [{kind:'node', n, d?} | {kind:'edge', e, t, d?}]  (d = metres from the real place)
  * opts: max (1 blue, 2 red, 3 black), depart (minutes after midnight), date, useHours, closed (Set of lift ids),
- *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids)
+ *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids),
+ *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
 export function findRoute(net, adj, starts, ends, opts = {}) {
-  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null } = opts;
+  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, down = false } = opts;
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste));
@@ -201,7 +208,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
           if (t === null) { blocked.add(l.id); continue; }
         }
         dt = t - time[u] + x.ride;
-        pen = 2 + (x.rev && !l.across ? 12 : 0);
+        pen = 2 + (l.across || drop(net, u, x.to) <= SKI_DROP ? 0 : down ? 12 : RIDE_DOWN);
         if (preferLifts && !preferLifts.has(l.id)) pen += 15;
       } else if (x.k === 'w') {
         if (x.w.limit > max) continue;

@@ -92,3 +92,8 @@ run('satellite pictures, places to eat, language', { here: SELVA }, async (app, 
   await p.click('#eatPrice [data-value=award]'); await p.click('#eatPrice [data-value="1"]'); const n = await p.locator('#eatList li').count(); assert.ok(n > 5); assert.equal(await p.locator('#eatList .euro').count(), n);
   await p.click('#btnClose'); await p.click('#btnMenu'); await p.click('#lang [data-value=it]'); assert.equal(await text(p, '#sheet h2'), 'Menu'); await p.click('#btnClose'); assert.match(await text(p, '#dock'), /Mangiare/); assert.equal(await p.getAttribute('html', 'lang'), 'it');
 });
+
+run('the way down is on skis; where only a lift goes down, the page of the route says why', { here: { lon: 11.7903, lat: 46.4456 } }, async (app, p) => {
+  await app.open(); await app.plan('Belvedere', 'Canazei'); assert.equal(await p.$('#byLift'), null); assert.ok(!/Go down by/.test(await text(p, '#steps'))); await p.click('#btnClose');
+  await app.plan('Belvedere', 'Campitello'); assert.match(await text(p, '#byLift'), /^Down by Campitello - Col Rodella \(141\): no open, connected piste leads down there/); assert.match(await text(p, '#steps'), /Go down by the .* Campitello - Col Rodella/);
+});

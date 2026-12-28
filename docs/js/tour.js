@@ -1,7 +1,7 @@
 // Sellaronda tours, pass crossings and the 15:30 rule. Pure functions.
 import { metres } from './net.js';
 import { fold } from './search.js';
-import { UNKNOWN_HOURS, findRoute, liftWindow, boardTime, startsFrom, locate, waitMinutes, project } from './router.js';
+import { UNKNOWN_HOURS, findRoute, liftWindow, boardTime, startsFrom, locate, waitMinutes, project, usable } from './router.js';
 
 export const DEADLINE = 15 * 60 + 30, CAUTION = 15 * 60;
 
@@ -162,6 +162,24 @@ export function restOfTour(net, adj, dir, starts, home, opts = {}) {
   return out;
 }
 
+/** The valley stations that carry the name of a village (Alba – Ciampac, Pozza - Buffaure) belong to it, also at its far end. */
+export function ownStations(net, place) {
+  if (place.kind !== 'town' && place.kind !== 'hamlet') return [];
+  const names = new Set((place.keys || []).map((k) => k.split(/[ -]/)[0]).filter((w) => w.length > 3 && !['sankt', 'santa', 'monte', 'passo'].includes(w))), out = [];
+  for (const l of net.lifts) {
+    const q = net.nodes[l.a], d = metres(...place.p, q.lon, q.lat);
+    if (d <= 1500 && Math.abs(q.ele - (place.z ?? q.ele)) < 90 && fold(l.name).split(/[^\p{L}\d]+/u).some((w) => names.has(w))) out.push({ kind: 'node', n: l.a, d, l, p: [q.lon, q.lat] });
+  }
+  return out;
+}
+
+const RUNS = new WeakMap();
+/** Where a piste simply ends, with no other one and no lift going on from there. */
+function runEnds(net) {
+  if (!RUNS.has(net)) { const on = new Set([...net.edges.filter(usable).flatMap((e) => (e.both ? [e.a, e.b] : [e.a])), ...net.lifts.map((l) => l.a)]); RUNS.set(net, [...new Set(net.edges.filter((e) => usable(e) && !e.foot && !on.has(e.b)).map((e) => e.b))]); }
+  return RUNS.get(net);
+}
+
 /** Where a destination can be reached on the network. */
 const VILLAGE = 4000; // metres from a valley station that can still be a walk or a short ski bus ride
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
@@ -188,9 +206,13 @@ export function endsFor(net, place, around = false) {
   const max = town ? Math.max(near + 250, 600) : near + 40;
   const z = place.z;
   const flat = (e) => !town || z === undefined || Math.abs(net.nodes[e].ele - z) < 90;
+  const at = stations.filter((x) => x.d <= max && flat(x.n));
+  // No slope at the village itself: a valley run that ends within the same walk as the lifts is as good a way to arrive.
+  const runs = town && near > 700 ? runEnds(net).map((n) => ({ kind: 'node', n, d: metres(lon, lat, net.nodes[n].lon, net.nodes[n].lat) })).filter((x) => x.d <= 1300 && flat(x.n)) : [];
   return [
+    ...runs,
     ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
-    ...stations.filter((x) => x.d <= max && flat(x.n)),
+    ...at, ...ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)),
   ];
 }
 

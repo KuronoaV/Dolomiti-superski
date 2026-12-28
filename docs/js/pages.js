@@ -1,7 +1,7 @@
 // The pages of the app: search, places, directions, Sellaronda, ski pass, lifts, emergency, menu.
 import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay } from './core.js';
 import { metres } from './net.js';
-import { liftWindow, locate } from './router.js';
+import { liftWindow, locate, ridesDown } from './router.js';
 import { search, fold } from './search.js';
 import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
 import { t, setLang, getLang, cap } from './i18n.js';
@@ -161,6 +161,7 @@ function passBox(p, label = 'lastPass') {
   if (p.time > CAUTION) return box('caution', 'warn', t('passCaution', v));
   return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
 }
+const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
 PAGES.route = () => {
   const r = S.route; if (!r) return { title: '', body: [] };
   const c = closedNow(r.date), avoided = c.closed.size + c.closedPistes.size, a = S.homeAfter, worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste').map((s) => s.d));
@@ -171,6 +172,7 @@ PAGES.route = () => {
       S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
+      r.byLift && box(r.byLift.why === 'time' ? 'caution' : '', LIFT_ICON[downLifts(r)[0].type] || 'chair', '', t({ time: 'downTime', harder: 'downHarder', none: 'downNone' }[r.byLift.why], { n: downLifts(r).map(liftName).join(', '), c: r.byLift.needs && t(`d${r.byLift.needs}`) }), { id: 'byLift' }),
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
       r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
       worst ? h('div', { class: 'box' }, pisteSign(worst, '', 's'), h('div', {}, h('b', {}, t('hardest', { c: t(`d${worst}`) })), r.unknown && h('span', {}, t('hardestUnknown')))) : null,

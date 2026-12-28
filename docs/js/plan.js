@@ -1,5 +1,5 @@
 // Turns "from here to there" into a route, or into an honest reason why there is none.
-import { findRoute, startsFrom, toSteps, checkRoute, liftWindow } from './router.js';
+import { findRoute, startsFrom, toSteps, checkRoute, liftWindow, ridesDown } from './router.js';
 import { DEADLINE, endsFor, passCheck, planTour, restOfTour, tourLifts } from './tour.js';
 
 /** Are lift hours usable for this date? In summer every lift is shut and hours only get in the way of looking at routes. */
@@ -43,6 +43,24 @@ export function startSets(net, from) {
 /** Lifts on a route that the ski pass does not cover. */
 const outside = (legs, pass) => [...new Set(legs.filter((l) => l.k === 'lift' && !pass.has(l.l.id)).map((l) => l.l.id))];
 
+const late = (r) => (passCheck(r.legs)?.time ?? 0) > DEADLINE, downs = (net, r) => r.legs.filter((l) => ridesDown(net, l)).length;
+/** People come to ski: every way down is on skis, however long it takes. Only where skiing would miss the last lift or the last pass is a lift down as good. */
+function skiFirst(net, go) {
+  const r = go({});
+  if (r?.ok && !late(r)) return r;
+  const q = go({ down: true });
+  return q?.ok && (!r?.ok || !late(q)) ? { ...q, hurry: downs(net, q) > (r?.ok ? downs(net, r) : 0) } : r;
+}
+/** Why a route still goes down by lift: 'time', 'harder' (the piste needs that difficulty), or 'none' (no open, connected piste). */
+function whyDown(net, r, go, max) {
+  const n = downs(net, r);
+  if (!n) return null;
+  const skis = (o) => { const x = go(o); return x?.ok && downs(net, x) < n; };
+  if (r.hurry || skis({ useHours: false })) return { why: 'time' };
+  for (let m = max + 1; m <= 3; m++) if (skis({ max: m })) return { why: 'harder', needs: m };
+  return { why: 'none' };
+}
+
 /** opts: { max, date, min, closed, closedPistes, pass } */
 export function planRoute(net, adj, from, to, opts) {
   const { max = 3, date, min, closed = null, closedPistes = null, pass = null } = opts;
@@ -54,14 +72,14 @@ export function planRoute(net, adj, from, to, opts) {
   let way = [sets, ends];
   const attempt = (o) => { for (const s of way[0]) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, pass, ...o }); if (r.ok) return r; } return null; };
   const anyhow = { max: 3, useHours: false, closed: null, closedPistes: null, pass: null };
-  let r = attempt({});
+  let r = skiFirst(net, attempt);
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
     const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts.filter(walkable(net, from))], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
     const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
-    if (other) r = attempt({}); else way = [sets, ends];
+    if (other) r = skiFirst(net, attempt); else way = [sets, ends];
   }
-  if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date }, max);
+  if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, byLift: opts.quiet ? null : whyDown(net, r, attempt, max) }, max);
   if (opts.quiet) return { ok: false, reason: 'none' };
   // Explain the failure instead of silently relaxing a limit: one limit at a time first, then all together.
   const open = { closed: null, closedPistes: null }, shut = !!((closed && closed.size) || (closedPistes && closedPistes.size));
@@ -99,9 +117,9 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
     if (!s.length) continue;
     const sequence = opts.sequence || (rest ? restOfTour(net, adj, dir, s, home, { max, closed, closedPistes, pass }) : null);
     if (rest && !sequence) continue;
-    const r = planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, sequence });
+    const go = (o) => planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, sequence, ...o }), r = skiFirst(net, go);
     if (r.ok) {
-      const x = finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id) }, max);
+      const x = finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id), byLift: whyDown(net, r, go, max) }, max);
       if (!straight || straight.pass || !x.ok) return x.ok || !straight ? x : straight;
       return x.pass && x.pass.level === 'late' ? straight : { ...x, direct };
     }
