@@ -21,6 +21,7 @@ new icon while you have signal and tap Menu, "Download for offline". **Android:*
   Without a usable position the steps go on by hand.
 - Sellaronda in both directions, with a warning when the last pass may not be crossed by 15:30.
 - Ski passes: Dolomiti Superski or a valley pass. The map dims what the pass does not cover, directions avoid it.
+- 103 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
@@ -43,6 +44,9 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
   so that pass has no limits in the app.
+- **Ski pass offices** are listed only where a lift starts within about 400 m; offices in towns away from the lifts are left out.
+  Each one was found on a page or piste map of the lift company or tourist board for this winter and checked a second time.
+  Where the source names only the lift, the mark stands at its station and the app says so.
 - **Places to eat.** Price level: usual main course under 15 € (€), 15 to 25 € (€€), over 25 € (€€€), from the place's own menu of 2024 or later.
   Quality: published guide awards with guide and year. Star ratings of review sites may not be copied, so there is a link instead.
   Opening dates of this winter: the official list of the Val di Fassa huts. Corrections made by checking against the places' own pages are in
@@ -50,6 +54,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Offline.** One download of about 36 MB holds the map, 3D terrain, search and directions. The satellite picture is a second, optional download of about 23 MB.
 - **iPhone limits.** The installed app has its own storage, so the download has to happen there. A web app gets no position in the
   background: during navigation the app must stay open. The screen is kept on where iOS allows it (18.4 or later for installed apps).
+- **Speed.** All parts of the page are asked for at once, the first notice and the emergency page open before the map data, and everything is
+  packed for slow lines (2.2 MB for the first start). After the first visit the app starts from the phone, without the network.
 - **If the map stops the browser** twice in a row, the app opens without it: directions, search, places and the emergency page still work,
   and one tap tries the map again.
 - **Privacy.** The position stays in memory: never saved, logged or sent. No analytics. Every file is served from this site;
@@ -64,6 +70,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
 - About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
 - The official My Dolomiti app could not be run for a comparison. Runs, lifts, grades and hours were checked against the operator's open data instead.
+- Opening hours were published for 45 of the 103 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
 - Opening dates are known only for 62 huts of the Val di Fassa.
 
@@ -72,6 +79,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Routes:** several hundred journeys in and between all areas, at every difficulty, each step checked to start where the last one ends, to go
   downhill on pistes and in the allowed direction on lifts, inside the opening hours.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
+- **Looks:** every word on the glass panes has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border (measured).
 - **Safari on a simulated iPhone** (iOS 18.6 and 26.2): start, position, search, directions, navigation, all pages, download, start without a network.
   The simulators on GitHub's virtual Macs cannot draw 3D graphics, so there the app runs without the map. The map itself, with 3D and satellite
   picture, was tested with WebKit on a Mac with Apple graphics.
@@ -83,6 +91,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | --- | --- | --- |
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
+| Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
 | Awards | Michelin, Gault&Millau, L'Espresso, Gambero Rosso, Slow Food, Südtiroler Gasthaus: facts with a link | |
 | Terrain | [Mapterhorn](https://mapterhorn.com) (Bozen, Trento, TINITALY, Copernicus and others) | see [LICENSE.md](docs/data/LICENSE.md) |
@@ -101,6 +110,7 @@ build_pois.py        pois.json     places
 build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
+add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```
 

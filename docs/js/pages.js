@@ -150,7 +150,7 @@ PAGES.directions = () => (S.to ||= homeItem(), {
 function passBox(p, label = 'lastPass') {
   if (!p) return null;
   const v = { p: p.name, t: hm(p.time) };
-  if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t(S.route && S.route.depart > rome().min + 20 ? 'passLatePlan' : 'passLateText', v), { id: 'passLate' });
+  if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t(S.route && (S.route.date !== today() || S.route.depart > rome().min + 20) ? 'passLatePlan' : 'passLateText', v), { id: 'passLate' });
   if (p.time > CAUTION) return box('caution', 'warn', t('passCaution', v));
   return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
 }

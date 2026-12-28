@@ -36,6 +36,15 @@ test('noticed in the middle of a wrong lift: said once, then the new way from th
   assert.match(out[60].card, /You are on Ciampinoi.*get off at the next station.*Then/); assert.ok(await app.state('(S) => S.nav.route.steps[0].k !== "lift"'));
 }));
 
+test('a lift further on is reported closed: at once another way without it', T, () => with_({}, async (app, p) => {
+  const here = await app.state(base, 'Ciampinoi'); await app.plan('Ciampinoi', 'Corvara'); await app.start(); await app.run(still(here, at('09:01:00'), 20));
+  const gone = await app.state('async (S) => { const l = S.nav.route.steps.filter((s) => s.k === "lift")[1].lift; S.shut.lifts.add(l); const m = await import(new URL("js/pages.js", document.baseURI).href); m.app.shutChanged(); return { id: l, name: S.net.lifts[l].name }; }');
+  await app.until(() => app.state('(S, id) => S.nav.route.steps.some((s) => s.lift === id)', gone.id), (v) => !v);
+  const said = await p.evaluate(() => window.__said.splice(0)); assert.ok(said.some((x) => /[Rr]eported closed/.test(x)), said.join(' | '));
+  assert.ok(await app.state('(S, id) => S.nav.route.ok && !S.nav.route.steps.some((s) => s.lift === id)', gone.id)); assert.match(await p.textContent('#navText'), /Take the/);
+  const later = all(await app.run(still(here, at('09:03:00'), 60))); assert.ok(!later.some((x) => /[Rr]eported closed/.test(x)), later.join(' | ')); // said once
+}));
+
 test('no way out: the reason is said once and can be read', T, () => with_({}, async (app, p) => {
   const top = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name === "Ciampinoi"), q = S.net.nodes[l.b]; return [q.lon, q.lat]; }');
   await app.plan('Selva', 'Corvara'); await app.start(); const out = await app.run(still(top, at('16:05:00'), 300, { every: 5 })), said = all(out);
@@ -70,7 +79,7 @@ test('a long break beside the piste is quiet', T, () => with_({}, async (app) =>
 }));
 
 test('after the arrival nobody is sent back, and the guide ends by itself', T, () => with_({}, async (app, p) => {
-  const { drive } = await import('../drive.js'); await app.plan('Ciampinoi', 'Selva'); await app.start();
+  const { drive } = await import('../drive.js'); await app.plan('Dantercëpies I', 'Selva'); await app.start();
   const steps = await app.state('(S) => S.route.steps.map((s) => ({ k: s.k, line: s.line, foot: s.foot, ride: s.ride, len: s.len }))'), end = await app.state('(S) => S.routeTo.p');
   const out = await app.run(drive(steps, { seed: 5, start: at('09:01:00'), rate: 0.4, end })); assert.match(out.at(-1).text, /You have arrived/);
   const t0 = out.at(-1).time, near = await app.run(still([end[0] + 0.0008, end[1]], t0 + 5000, 60)); assert.match(near.at(-1).text, /You have arrived/); assert.deepEqual(all(near), []);

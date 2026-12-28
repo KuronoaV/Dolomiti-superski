@@ -169,10 +169,10 @@ export function ridingLift(net, trail) {
     const up = (y.t - x.t) * len;
     if (Math.abs(up) < m * 0.8 || (up < 0 && !l.two)) continue; // straight along the cable, not across it
     if (up < 0) continue; // going down below a cable is skiing, not riding
-    if (!best || y.d < best.d) {
+    if (!best || x.d + y.d < best.d) {
       const stops = [...l.mid, l.b], at = (k) => project(l.line, net.nodes[k].lon, net.nodes[k].lat).t;
       const node = stops.find((k) => at(k) > y.t + 0.01) ?? l.b;
-      best = { d: y.d, lift: l, node, left: Math.max(0, at(node) - y.t) * l.min };
+      best = { d: x.d + y.d, lift: l, node, left: Math.max(0, at(node) - y.t) * l.min };
     }
   }
   return best && { lift: best.lift, node: best.node, left: best.left };

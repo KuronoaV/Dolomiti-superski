@@ -1,6 +1,6 @@
 // The map's behaviour: tiles from the phone, 2D/3D, taps, position, navigation camera. Its look is in style.js.
 import * as ml from '../vendor/maplibre-gl.js';
-import { baseTile, terrainTile, photoTile, loadBuffer } from './store.js';
+import { baseTile, terrainTile, photoTile, font } from './store.js';
 import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point } from './style.js';
 
 const COARSER = 'only coarser tiles here';
@@ -16,7 +16,7 @@ ml.addProtocol('pack', async ({ url }) => {
   if (kind === 'font') {
     const file = `${p[0]}/${p[1]}`;
     if (!/^medium\/(0-255|256-511|8192-8447)\.pbf$/.test(file)) return { data: new ArrayBuffer(0) };
-    return { data: await loadBuffer(`fonts/${file}`) };
+    return { data: await font(file) };
   }
   throw new Error('unknown resource');
 });

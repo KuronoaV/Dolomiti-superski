@@ -59,4 +59,16 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
   test('no 3D graphics: the buttons say why', T, () => with_({ here: ARABBA, init: '{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; }' }, async (app, p) => {
     await p.goto(app.srv.url); await p.waitForSelector('#notes .caution'); await p.click('#btn3d'); assert.match(await p.textContent('#toast'), /cannot draw the map/); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok'));
   }));
+  test('pocket mode says what the card says and always shows the button that unlocks; no short message covers the warning', { timeout: 150000 }, async () => {
+    for (const [width, height] of [[320, 568], [667, 375]]) await with_({ at: '2026-12-28T14:21:00Z', width, height }, async (app, p) => {
+      await app.open(); const here = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name === "Dantercëpies I"), q = S.net.nodes[l.a]; return { lon: q.lon, lat: q.lat }; }');
+      await p.evaluate((h) => { window.__here = h; }, here); await app.plan('Dantercëpies I', 'Corvara'); await app.start(); await p.waitForSelector('#navWarn .late');
+      const apart = () => p.evaluate(() => { const a = document.getElementById('toast')?.getBoundingClientRect(), b = document.querySelector('#navWarn > *').getBoundingClientRect(); return !a || a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; });
+      await app.state('async () => { const s = await import(new URL("js/sheet.js", document.baseURI).href); s.toast("One short message of the usual length, in two lines.", 4000); }');
+      for (let i = 0; i < 6; i++) { assert.ok(await apart(), `${width} x ${height}: a short message covers the warning`); await p.waitForTimeout(150); }
+      const card = await p.textContent('#navText'); await p.click('#navPocket'); assert.equal(await p.textContent('#pocketText .what'), card); assert.match(await p.textContent('#pocketText'), /15:30/);
+      const r = await p.evaluate(() => { const [b, w, c] = ['#pocketOff', '#pocketText .box', '#pocketText'].map((s) => document.querySelector(s).getBoundingClientRect()); return [b.top, b.bottom, innerHeight, w.bottom, c.bottom]; });
+      assert.ok(r[0] > 0 && r[1] <= r[2] && r[3] <= r[4] + 1, `${width} x ${height}: ${r.map(Math.round)}`);
+    });
+  });
 });

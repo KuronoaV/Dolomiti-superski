@@ -22,7 +22,7 @@ export function redraw(...names) { if (S.sheet && (!names.length || names.includ
 
 function draw(fresh) {
   if (!S.sheet) return;
-  const { name, arg } = S.sheet, page = S.net || name === 'sos' ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
+  const { name, arg } = S.sheet, page = S.net || name === 'sos' || name === 'intro' ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
@@ -97,6 +97,10 @@ export function toast(msg, ms = 5000) {
   const el = h('div', { id: 'toast', class: 'glass', role: 'status' }, msg), tall = document.documentElement.dataset.sheet === 'tall', foot = $('sheet')?.querySelector('footer');
   // Below the guidance card or the search bar and the warnings, and moving with them: never on top of what has to be read.
   (sideways() || tall ? $('ui') : $('nav') || $('top')).append(el);
-  if (sideways()) Object.assign(el.style, { left: `${room().left - 8}px`, right: '90px', top: '10px' }); else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
+  if (sideways()) { // between the card and the bar on the left; if there is no room, on the right below the warnings
+    const box = (e) => e?.getBoundingClientRect(), bar = box($('navbar') || $('dock')), card = box($('navCard') || $('bar')), under = Math.max(2, ...[...document.querySelectorAll('#navWarn > *, #notes > *')].map((e) => box(e).bottom));
+    el.style.maxWidth = 'min(430px, 52vw)';
+    Object.assign(el.style, !S.sheet && bar.top - card.bottom > el.offsetHeight + 16 ? { left: `${bar.left}px`, right: 'auto', bottom: `${innerHeight - bar.top + 8}px` } : { left: `${room().left - 8}px`, right: '90px', top: `${under + 8}px`, maxWidth: '' });
+  } else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }

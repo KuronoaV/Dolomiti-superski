@@ -32,7 +32,9 @@ export function startSets(net, from) {
     const wide = startsFrom(net, ...from.p, { wide: true });
     return { sets: [strict.starts.filter(ok), wide.starts.filter(ok)], distance: strict.distance };
   }
-  if (from.type === 'lift') return { sets: [[{ kind: 'node', n: net.lifts[from.id].a }]], distance: 0 };
+  if (from.type === 'lift') { // standing at its bottom station: a piste beside it is a start as well
+    const n = net.lifts[from.id].a, q = net.nodes[n]; return { sets: [[{ kind: 'node', n }, ...startsFrom(net, q.lon, q.lat).starts.filter((x) => x.kind === 'edge' && x.d <= 30)]], distance: 0 };
+  }
   if (from.type === 'piste') return { sets: [endsFor(net, from)], distance: 0 };
   const s = startsFrom(net, ...from.p), w = startsFrom(net, ...from.p, { wide: true });
   return { sets: from.kind === 'town' || from.kind === 'hamlet' ? [w.starts] : [s.starts.filter(ok), w.starts.filter(ok)], distance: s.distance };

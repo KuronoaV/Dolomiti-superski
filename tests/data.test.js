@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { net, raw, pois, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { tourLifts, ORDER, HOMES, AREAS, PASSES, findHomes, endsFor } from '../docs/js/tour.js';
@@ -108,4 +109,11 @@ test('the kind of lift is not said twice, and two languages do not look like a r
   for (const l of net.lifts) { assert.ok(!/^(seggiovia|cabinovia|funivia|funicolare|standseilbahn|skilift|manovia|tappeto|telemix) \S/i.test(l.name), l.name); assert.ok(!(l.names.it && l.name.endsWith(` - ${l.names.it}`)), l.name); }
   for (const p of net.pistes) assert.ok(!(p.names.it && p.name.endsWith(` - ${p.names.it}`)), p.name);
   assert.ok(net.lifts.some((l) => l.name === 'Pescul - Fertazza')); assert.ok(net.lifts.some((l) => l.name === 'Raschötz / Rasciesa')); // from one place to another stays
+});
+
+test('the first page asks for every part of the app at once, not one level after the other', () => {
+  const read = (f) => readFileSync(new URL(`../docs/${f}`, import.meta.url), 'utf8'), need = new Set();
+  const walk = (m) => { if (need.has(m)) return; need.add(m); for (const [, r] of read(`js/${m}`).matchAll(/^import .*?from '\.\/([a-z0-9]+\.js)';/gm)) walk(r); };
+  walk('app.js');
+  assert.deepEqual([...read('index.html').matchAll(/rel="modulepreload" href="js\/([a-z0-9]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
 });

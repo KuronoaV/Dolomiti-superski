@@ -4,7 +4,7 @@ import { buildNet, decode } from './net.js';
 import { buildAdjacency } from './router.js';
 import { buildIndex } from './search.js';
 import { planTour, tourLifts, findHomes, DEADLINE, CAUTION } from './tour.js';
-import { loadJson, photoIndex } from './store.js';
+import { loadJson, photoIndex, warm } from './store.js';
 import { t, setLang, getLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
 import { open, close, redraw, toast, setDock, room, events, isOpen } from './sheet.js';
@@ -154,21 +154,25 @@ function keepOnPhone() {
 async function start() {
   render();
   if (navigator.serviceWorker?.controller) keepOnPhone(); else setTimeout(keepOnPhone, 30000);
+  if (!saved.get('intro')) open('intro'); // can be read while the data come
+  const died = tries()?.n || 0; let engine, photos;
   try {
-    const [raw, pois, passes, eat] = await Promise.all([loadJson('data/ski.json'), loadJson('data/pois.json'), loadJson('data/passes.json'), loadJson('data/eat.json')]);
+    const data = Promise.all([loadJson('data/ski.json'), loadJson('data/pois.json'), loadJson('data/passes.json'), loadJson('data/eat.json')]);
+    if (died < 2) { engine = import('./map.js'); photos = photoIndex().catch(() => null); warm(); engine.catch(() => {}); } // side by side with the data, not after them
+    const [raw, pois, passes, eat] = await data;
     S.net = buildNet(raw); S.adj = buildAdjacency(S.net); S.pois = pois; S.passes = passes; S.eat = eat; S.index = buildIndex(S.net, pois);
     if (S.pass && !passOf()) { S.pass = null; saved.set('pass', null); }
     if (S.home && !homeItem()) { S.home = null; saved.set('home', null); }
   } catch { S.mapState = 'fail'; if (!isOpen('sos')) close(); top(); keepOnPhone(); return; }
-  if (!saved.get('intro') && !isOpen('sos')) open('intro'); else redraw(); // a page asked for too early opens now
+  if (!isOpen('intro')) { if (!saved.get('intro') && !S.sheet) open('intro'); else redraw(); } // a page asked for too early opens now
   render(); offline.check();
   try {
-    const died = tries()?.n || 0; if (died > 1) throw new Error('off');
+    if (died > 1) throw new Error('off');
     const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('webgl');
     gl.getExtension('WEBGL_lose_context')?.loseContext(); // only a question: give its memory back at once
     const light = died === 1, calm = () => count(light ? 1 : 0); count(light ? 2 : 1);
     addEventListener('pagehide', calm); document.addEventListener('visibilitychange', () => { if (document.hidden) calm(); });
-    const [{ SkiMap }, photo] = await Promise.all([import('./map.js'), photoIndex().catch(() => null)]);
+    const [{ SkiMap }, photo] = await Promise.all([engine, photos]);
     const loop = (dir) => {
       const first = tourLifts(S.net, dir)[0], n = { kind: 'node', n: first.rev ? first.l.b : first.l.a }, r = planTour(S.net, S.adj, dir, [n], [n], { max: 2 });
       return r.ok ? r.legs.flatMap((l) => l.line || []) : [];

@@ -220,7 +220,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const path = [];
   for (let v = T; v !== S;) { const { u, x } = prev[v]; path.push({ x, t0: time[u], t1: time[v], u, v }); v = u; }
   path.reverse();
-  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.flatMap((p) => legsOf(net, p)) };
+  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.flatMap((p) => legsOf(net, p)).filter((l) => l.k !== 'piste' || l.len >= 1) }; // no "piste" of nothing where the start is the very place to walk off
 }
 
 function slice(line, from, till) {

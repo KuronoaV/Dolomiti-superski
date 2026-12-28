@@ -48,8 +48,9 @@ export class Offline {
     if (p.state === 'loading' || !this.supported) return;
     await this.check();
     p.state = 'loading'; p.error = null; this.onChange();
-    let lock = null;
-    try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not essential */ }
+    let lock = null; // the phone gives the lock back whenever the app goes to the background
+    const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not essential */ } };
+    await awake(); document.addEventListener('visibilitychange', awake);
     try { await navigator.storage?.persist?.(); } catch { /* not essential */ }
     try {
       await worker();
@@ -77,7 +78,7 @@ export class Offline {
       };
       const bad = (await Promise.allSettled([run(), run(), run(), run()])).find((x) => x.reason); if (bad) throw bad.reason;
     } catch (e) { p.error = e.message === 'full' ? 'full' : 'failed'; }
-    lock?.release?.();
+    document.removeEventListener('visibilitychange', awake); lock?.release?.();
     p.state = 'partial';
     await this.check();
   }

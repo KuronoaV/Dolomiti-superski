@@ -40,13 +40,19 @@ export async function baseTile(z, x, y) {
 }
 
 let detail = null;
+const fine = () => { detail ||= loadJson('data/terrain/index.json').then((l) => new Set(l)); detail.catch(() => { detail = null; }); return detail; };
+/** What the first map needs besides the data: asked for early. On the very first start that includes the script of the map's two helpers, which would each fetch it for themselves. */
+export const warm = () => { fine().catch(() => {}); if (!navigator.serviceWorker?.controller) loadBuffer('vendor/maplibre-gl-worker.js').catch(() => {}); };
+/** On the very first start the names go before the relief, which is ten times as big: it waits for them, five seconds at most. */
+let named = () => {};
+const names = navigator.serviceWorker?.controller ? null : new Promise((done) => { named = done; });
+export const font = (file) => loadBuffer(`fonts/${file}`).finally(named);
 /** Terrain: fine zooms exist only around the pistes; elsewhere the map keeps using the next coarser tile. */
 export async function terrainTile(z, x, y) {
   if (+z > 9) {
-    detail ||= loadJson('data/terrain/index.json').then((l) => new Set(l));
-    detail.catch(() => { detail = null; });
-    if (!(await detail).has(`${z}/${x}/${y}`)) return null;
+    if (!(await fine()).has(`${z}/${x}/${y}`)) return null;
   }
+  if (names) await Promise.race([names, new Promise((r) => { setTimeout(r, 5000); })]);
   return loadBuffer(`data/terrain/${z}/${x}/${y}.webp`);
 }
 

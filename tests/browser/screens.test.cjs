@@ -49,6 +49,15 @@ run('a valley ski pass: remembered, shown on the map, respected by directions', 
   await p.reload(); await app.ready(); assert.equal(await text(p, '#btnPass'), 'Val Gardena / Alpe di Siusi'); assert.ok(await app.state('(S) => S.map.pass.covered.size > 80'));
 });
 
+run('ski pass offices: list, opening hours, the way there, search and the page of the lift', { locale: 'it-IT', here: { lon: 11.8722, lat: 46.5492 } }, async (app, p) => {
+  await app.open(); await p.click('#btnGps'); await p.waitForTimeout(400); await p.click('#btnMenu'); await p.click('#toOffices'); await p.waitForSelector('#officeList li');
+  assert.match(await text(p, '#officeList li:first-child'), /Ufficio skipass Corvara.*Aperto fino alle 17:30.*Alta Badia/); await p.click('#officeList li:first-child button');
+  assert.match(await text(p, '#officeNow'), /Aperto fino alle 17:30/); assert.match(await text(p, '#officeSells'), /Dolomiti Superski/); assert.match(await p.getAttribute('#sheet a.item', 'href'), /^https:\/\/www\.altabadia\.org\//); assert.ok(await p.isVisible('#goHere'));
+  await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'skipass'); await p.waitForTimeout(150); assert.match(await text(p, '#results li:first-child'), /Ufficio skipass Corvara/);
+  await p.fill('#q', 'cabinovia boè'); await p.waitForTimeout(150); await p.click('#results li:first-child button'); assert.match(await text(p, '#liftOffice'), /Ufficio skipass Corvara/); await p.click('#liftOffice'); assert.match(await text(p, '#sheet h2'), /Ufficio skipass Corvara/);
+  await p.click('#btnBack'); assert.match(await text(p, '#sheet h2'), /Boè/);
+});
+
 run('Sellaronda: both directions, finish of the day, last pass and 15:30', { at: '2026-12-28T07:30:00Z' }, async (app, p) => {
   await app.open(); await p.click('#tabSr'); assert.ok(await p.isDisabled('#find')); await p.click('#home'); await p.click('[data-home=Selva]'); await app.pick('#srFrom', 'Selva');
   for (const [dir, n] of [['cw', 16], ['ccw', 18]]) {
