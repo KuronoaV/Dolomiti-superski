@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
-import { planRoute, planSellaronda, startSets } from '../docs/js/plan.js';
-import { checkRoute, liftWindow, ridesDown } from '../docs/js/router.js';
-import { crossings, endsFor, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
+import { planRoute, planSellaronda, startSets, wayHome } from '../docs/js/plan.js';
+import { checkRoute, findRoute, liftWindow, ridesDown, usable } from '../docs/js/router.js';
+import { busStations, crossings, endsFor, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
 
@@ -47,7 +47,7 @@ function connected(r, max, what) {
 function arrives(r, to, what) {
   const line = [...r.legs].reverse().find((l) => l.line)?.line, e = line[line.length - 1];
   const targets = to.type === 'lift' ? [net.nodes[net.lifts[to.id].a]].map((n) => [n.lon, n.lat]) : to.type === 'piste' ? net.pistes[to.id].edges.map((i) => net.edges[i].line[0]) : [to.p];
-  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.kind === 'town' || to.kind === 'hamlet' ? 1300 : to.kind === 'tickets' ? 420 : 310; // the last bit is shown as a walk
+  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.name === 'Moena' ? 2600 : to.kind === 'town' || to.kind === 'hamlet' ? 1300 : to.kind === 'tickets' ? 420 : 310; // the last bit is shown as a walk
   assert.ok(d <= max, `${what}: ends ${d.toFixed()} m away`);
 }
 
@@ -71,7 +71,7 @@ const ROUTES = [
   // Civetta
   ['Alleghe → Pecol', T('Alleghe'), T('Pecol'), 2], ['Pecol → Alleghe', T('Pecol'), T('Alleghe'), 3], ['Pescul → Palafavera', T('Pescul'), T('Palafavera'), 2], ['Alleghe → Pescul', T('Alleghe'), T('Pescul'), 2],
   // Alpe Lusia and San Pellegrino
-  ['Castelir → Moena', T('Castelir'), T('Moena'), 3], ['Falcade → Col Margherita', lift('Falcade - Le Buse'), lift('Col Margherita'), 3],
+  ['Castelir → Moena', T('Castelir'), T('Moena'), 3], ['Falcade → Col Margherita', lift('Molino - Le Buse'), lift('Col Margherita'), 3],
   // Val di Fiemme and Obereggen
   ['Obereggen → Predazzo gondola', T('Obereggen'), lift('Stalimen'), 3], ['Cavalese → Lagorai', T('Cavalese'), lift('Lagorai'), 2], ['Lagorai → Cavalese', lift('Lagorai'), T('Cavalese'), 3],
   // San Martino di Castrozza
@@ -182,9 +182,50 @@ test('every hut, restaurant and bar beside a piste can be reached', () => {
     const r = near.map((l) => () => planRoute(net, adj, l, i, o)).reduce((x, f) => (x && (x.ok || x.reason === 'near') ? x : f()), null);
     if (!r || !(r.ok || r.reason === 'near')) none.push(i.name); else if (r.ok) { connected(r, 3, i.name); arrives(r, i, i.name); }
   }
-  assert.deepEqual(none, ['Alpen Cafè']); // beside the practice carpet of a village without pistes
+  assert.deepEqual(none, ['Alpen Cafè', 'Ristorante Patzenfeld']); // beside the practice carpet of a village without pistes; beside a run that is used only while it is reported open
   for (const [a, b] of [['Badia', 'Heiligkreuz-Hospitz'], ['Ortisei', 'Edlweiss Hütte']]) { const x = T(a), y = index.find((i) => i.name === b); for (const [f, t] of [[x, y], [y, x]]) connected(planRoute(net, adj, f, t, o), 3, `${f.name} → ${t.name}`); } // the slope next to these is on its own
   assert.ok(planRoute(net, adj, lift('Falzarego - Lagazuoi'), index.find((i) => i.name === 'Capanna Alpina'), o).ok, 'beside a run of 7 km without a junction');
+});
+
+test('runs that are often shut are used only with a report of the day that they are open', () => {
+  const only = net.pistes.filter((p) => p.onlyOpen), o = { max: 3, date: DAY, min: 570 }; assert.deepEqual(only.map((p) => p.official).sort(), ['1_215922', '7_1764755370']);
+  const to = index.find((i) => i.name === 'Ristorante Patzenfeld'), from = index.find((i) => i.type === 'lift' && i.name === 'Signaue');
+  const shut = planRoute(net, adj, from, to, o); assert.equal(shut.ok, false); assert.equal(shut.reason, 'closed');
+  const open = planRoute(net, adj, from, to, { ...o, openPistes: new Set(only.map((p) => p.id)) }); connected(open, 3, 'Signaue → Patzenfeld'); assert.ok(open.legs.some((l) => l.e && net.pistes[l.e.piste].onlyOpen));
+});
+
+test('runs that are only drawn are never part of a route, and links nobody checks are named in the step', () => {
+  const drawn = net.pistes.filter((p) => p.drawn), bare = net.pistes.filter((p) => p.uncontrolled); assert.ok(drawn.length >= 4 && bare.length >= 5, `${drawn.length} ${bare.length}`);
+  assert.ok(drawn.every((p) => p.edges.every((i) => !usable(net.edges[i]))));
+});
+
+test('from the seat of a lift nobody is sent on foot to a station far below', () => {
+  const o = { max: 2, date: DAY, min: 600 };
+  for (const [l, area, to] of [['Vallon', 'badia', 'Corvara'], ['Pré da Peres', 'kronplatz', 'San Vigilio']]) {
+    const n = net.nodes[net.lifts.find((x) => x.name === l && x.area === area).b], r = planRoute(net, adj, { type: 'gps', p: [n.lon, n.lat], z: n.ele }, T(to), o);
+    for (const x of r.ok ? r.legs.filter((y) => y.k === 'reach') : []) assert.ok(x.len < 400, `${l}: ${Math.round(x.len)} m on foot`);
+    if (l === 'Vallon') assert.equal(r.reason, 'difficulty');
+  }
+});
+
+test('at the valley station of the own village there is no alarm about the way home', () => {
+  const l = net.lifts.find((x) => x.name === 'Ronchi - Valbona'), n = net.nodes[l.a], r = wayHome(net, adj, { type: 'gps', p: [n.lon, n.lat], z: n.ele }, T('Moena'), { max: 2, date: DAY, min: 870 });
+  assert.ok(r.ok && r.near, JSON.stringify(r)); assert.equal(r.pass, null);
+});
+
+test('whoever is already on a run that is often shut is led on, also without a report', () => {
+  const p = net.pistes.find((x) => x.onlyOpen && x.len > 2000), e = p.edges.map((i) => net.edges[i]).sort((a, b) => b.len - a.len)[0], q = e.line[Math.floor(e.line.length / 2)], end = net.nodes[e.b];
+  const start = { kind: 'edge', e, t: 0.5, d: 0, here: true }, to = [{ kind: 'node', n: e.b, d: 0 }], ways = (o) => findRoute(net, adj, [start], to, { max: 3, ...o });
+  assert.ok(q && end && ways({}).ok, p.name); assert.ok(!ways({ closedPistes: new Set([p.id]) }).ok, 'closed today');
+  assert.ok(!findRoute(net, adj, [{ ...start, t: 0.01 }], to, { max: 3 }).ok, 'standing at its top');
+  assert.ok(planRoute(net, adj, { type: 'gps', p: q }, find('lift', 'Signaue'), { max: 2, date: DAY, min: 660 }).ok, 'by its position');
+  assert.ok(!findRoute(net, adj, [{ kind: 'node', n: e.a, d: 0 }], to, { max: 3 }).legs?.some((x) => x.k === 'piste' && x.piste === p.id), 'never sent onto it');
+});
+
+test('a village whose nearest station is a lone practice lift still reaches the ski area', () => {
+  const st = busStations(net, T('Selva di Cadore')); assert.ok(st.some((x) => x.spare) && st.some((x) => !x.spare));
+  const r = planRoute(net, adj, T('Selva di Cadore'), T('Alleghe'), { max: 2, date: DAY, min: 570 }); connected(r, 2, 'Selva di Cadore to Alleghe');
+  connected(planRoute(net, adj, T('Alleghe'), T('Selva di Cadore'), { max: 3, date: DAY, min: 570 }), 3, 'Alleghe to Selva di Cadore');
 });
 
 test('directions lead to every ski pass office', () => {

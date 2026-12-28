@@ -155,7 +155,7 @@ export function restOfTour(net, adj, dir, starts, home, opts = {}) {
     lifts.forEach((x, i) => { const r = findRoute(net, adj, from, [{ kind: 'node', n: boardAt(x) }], opts); if (r.ok && (!b || r.cost < b.cost)) b = { i, cost: r.cost }; });
     return b;
   };
-  const a = best(starts), z = best(startsFrom(net, ...home.p, { wide: true }).starts);
+  const a = best(starts), own = startsFrom(net, ...home.p, { wide: true }).starts, z = best(own.length ? own : busStations(net, home));
   if (!a || !z) return null;
   const out = [];
   for (let i = a.i; i !== z.i; i = (i + 1) % lifts.length) out.push(lifts[i]);
@@ -206,6 +206,12 @@ function entriesOf(net, p) {
   const L = Math.max(...first.map(len)), hi = Math.max(...first.map(ele)), lo = Math.min(...all.map(ele));
   return [...new Set([...first, ...all.filter((n) => out.has(n) && len(n) >= 0.8 * L && ele(n) >= lo + 0.8 * (hi - lo))])];
 }
+/** A village without a slope or lift of its own (Moena): the nearest valley stations farther up the road, a ski bus away. */
+export function busStations(net, place) {
+  if (place.kind !== 'town') return [];
+  const st = locate(net, ...place.p, { reach: 0, liftReach: VILLAGE }).stations.filter((x) => x.n === x.l.a && x.l.type !== 'magic_carpet' && Math.abs(net.nodes[x.n].ele - (place.z ?? 0)) < 260);
+  return st.slice(0, 8).map((x) => (x.d <= st[0].d + 600 ? x : { ...x, spare: true })); // spare: counts only where the nearest ones lead nowhere (a practice lift on its own)
+}
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
@@ -228,11 +234,12 @@ export function endsFor(net, place, around = false) {
   // Other valley stations of the same village, a longer walk away (San Martino has three): they count only where no closer one can be reached.
   const own = ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: near <= 500 })); // spare: there is a closer way to arrive, this one counts only where that cannot be reached
   const far = town ? stations.filter((x) => x.d > max && x.d <= 1300 && flat(x.n) && !own.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: true })) : [];
-  return [
+  const all = [
     ...runs,
     ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
     ...at, ...own, ...far,
   ];
+  return all.length ? all : busStations(net, place);
 }
 
 /** Time of the last pass on the way home from here, on the slow, safe estimate. */

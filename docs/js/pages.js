@@ -10,7 +10,7 @@ import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
-import { status, plan, closedNow, inDoubt, runInDoubt, ringHome, checkHome } from './plans.js';
+import { status, plan, closedNow, inDoubt, runInDoubt, runReport, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks } from './eat.js';
@@ -85,13 +85,15 @@ PAGES.place = ({ i, back }) => {
       passLine(l), cells(officeOf(l)), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
     if (l.estimated || l.hours.length) body.push(quiet([l.hours.length ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '', l.estimated ? `${t('rideTime')}: ${t('estimated')}.` : ''].join(' ')));
   } else if (i.type === 'piste') {
-    const p = pisteOf(i.id), r = status.of(p.official), es = p.edges.map((e) => S.net.edges[e]); names = Object.values(p.names);
+    const p = pisteOf(i.id), r = runReport(p), es = p.edges.map((e) => S.net.edges[e]); names = Object.values(p.names);
     sub = itemSub({ ...i, d: p.d, area: p.area });
     if (S.shut.pistes.has(p.id)) body.push(box('late', 'avoid', t('avoidingPiste')));
-    if (p.freeride) body.push(box('late', 'warn', t('freerideNote'))); else body.push(goTiles(i, avoidTile('pistes', p.id)));
+    if (p.freeride) body.push(box('late', 'warn', t('freerideNote'))); else if (p.drawn) body.push(box('', 'info', '', t('drawnNote'), { id: 'drawnOnly' })); else body.push(goTiles(i, avoidTile('pistes', p.id)));
     if (p.dOfficial && p.dOsm && p.dOfficial !== p.dOsm) body.push(box('caution', 'warn', t('diffConflict', { a: t(`d${p.dOsm}`), b: t(`d${p.dOfficial}`), c: t(`d${p.d}`) })));
     if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
     if (p.otherRef) body.push(quiet(t('otherRef', { n: p.otherRef })));
+    if (p.uncontrolled) body.push(box('caution', 'warn', '', t('uncontrolledS'), { id: 'uncontrolled' }));
+    if (p.onlyOpen && !(r && r.open)) body.push(box('caution', 'info', '', t('onlyOpenNote'), { id: 'onlyOpen' }));
     if (p.traced) body.push(quiet(t('traced')));
     const old = r && runInDoubt(p, r);
     body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : `${cap(t('changed', { t: niceStamp(r.changed) }))}. ${t('statusFrom')}`), { id: 'pisteStatus' }) : box('', 'info', t('repUnknown'), t('openInfo')),

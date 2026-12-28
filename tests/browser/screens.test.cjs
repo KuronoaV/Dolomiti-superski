@@ -111,6 +111,30 @@ run('a run reported closed before the season is used where nothing else is near,
   await p.click('#btnSearch'); await p.fill('#q', '4 pordoi'); await p.waitForTimeout(150); await p.locator('#results button', { hasText: 'Pordoi' }).filter({ hasText: /Piste|Arabba/ }).first().click(); assert.match(await text(p, '#pisteStatus'), /Perhaps closed: old report.*Reported closed on .*24.*much longer/);
 });
 
+const OPENS = (slopes) => ({ Items: [...[...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2026-12-28T06:00:00Z' })), ...slopes.map(([id, open]) => ({ Id: `urn:odhactivitypoi:dss:slope:${id}`, IsOpen: open, Active: true, LastChange: '2026-12-28T06:00:00Z' }))] });
+run('runs only drawn, not patrolled, often shut, or with two records say so on their page', { locale: 'it-IT', here: SELVA, status: OPENS([['1_215922', true], ['6_215771', true], ['6_215772', false]]) }, async (app, p) => {
+  await app.open(); await app.state('async () => { const { status } = await import(new URL("js/plans.js", document.baseURI).href); await status.refresh(true); }');
+  const page = async (key, value) => { await app.state('async (S, [key, value]) => { const g = await import(new URL("js/pages.js", document.baseURI).href), r = S.net.pistes.find((p) => (value ? p[key] === value : p[key])); g.showItem(S.index.find((i) => i.type === "piste" && i.id === r.id) || { type: "piste", id: r.id, kind: "piste", p: S.net.edges[r.edges[0]].line[0], name: r.name || r.ref }); }', [key, value]); return text(p, '#sheet .body'); };
+  assert.match(await page('drawn'), /Solo disegnata sulla mappa/); assert.ok(!await p.$('#goHere'));
+  assert.match(await page('uncontrolled'), /Collegamento non controllato/); assert.ok(await p.$('#goHere'));
+  assert.match(await page('official', '7_1764755370'), /Spesso chiusa: le indicazioni la usano solo se oggi risulta aperta/);
+  const open = await page('official', '1_215922'); assert.match(open, /Segnalata aperta|Segnalato aperto/); assert.ok(!/Spesso chiusa/.test(open));
+  assert.match(await page('official2'), /sconosciut|Nessun/i); // its two records disagree
+  // the link is only a short part of the step it lies in, and the step says so all the same
+  assert.ok(await app.state(`async (S) => { const at = (f) => import(new URL("js/" + f, document.baseURI).href), { planRoute } = await at("plan.js"), { stepText } = await at("words.js"), L = (n) => S.index.find((i) => i.type === "lift" && i.name.startsWith(n));
+    const r = planRoute(S.net, S.adj, L("Duca d'Aosta - Forcella"), S.index.find((i) => i.type === "town" && /Falzarego/.test(i.name)) || L("Falzarego"), { max: 3, date: "2026-12-28", min: 600 }); if (!r.ok) return false;
+    const bare = r.steps.filter((s) => s.legs.some((l) => l.e && S.net.pistes[l.e.piste].uncontrolled)); return bare.length > 0 && bare.every((s) => /in parte non controllato/.test(stepText(s).sub)); }`));
+  const sets = await app.state('async (S) => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return S.net.pistes.filter((p) => p.onlyOpen).map((p) => [p.official, c.openPistes.has(p.id)]); }'); assert.deepEqual(Object.fromEntries(sets), { '1_215922': true, '7_1764755370': false });
+});
+
+for (const open of [true, false]) run(`a way home over a run that is often shut: asked before anybody is alarmed (${open ? 'open' : 'shut'})`, { at: '2026-12-28T13:00:00Z', here: { lon: 12.4115, lat: 46.6473 }, status: OPENS([['7_1764755370', open]]) }, async (app, p) => {
+  await app.open(); const top = await app.state('(S) => { const n = S.net.nodes[S.net.lifts.find((l) => l.name === "Kreuzberg" && l.area === "dreizinnen").b]; return { lon: n.lon, lat: n.lat, accuracy: 6 }; }');
+  await p.evaluate(() => { window.__alarms = []; new MutationObserver(() => { const x = document.getElementById('notes')?.textContent || ''; if (/No lift connection home/.test(x)) window.__alarms.push(x); }).observe(document.body, { childList: true, subtree: true }); window.__here = null; });
+  await p.evaluate((f) => { window.__here = f; }, top); await app.home('Sesto'); await app.state('async () => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.startGps(true); }');
+  const info = await app.until(() => app.state('(S) => S.homeInfo && { ok: S.homeInfo.ok, reason: S.homeInfo.reason }'), Boolean); assert.equal(info.ok, open, JSON.stringify(info));
+  if (open) assert.deepEqual(await p.evaluate(() => window.__alarms), []); else assert.ok(await app.until(() => p.evaluate(() => window.__alarms.length > 0), Boolean));
+});
+
 run('the hours of the day come from the official source; without it the stored ones stay', { at: '2027-01-15T09:00:00Z', here: SELVA, status: { Items: [...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2027-01-15T06:00:00Z' })).concat([{ Id: 'urn:odhactivitypoi:dss:lift:4_408', IsOpen: true, Active: true, LastChange: '2027-01-15T06:00:00Z', OperationSchedule: [{ Start: '2026-12-03T00:00:00', Stop: '2027-04-04T00:00:00', OperationScheduleTime: [{ Start: '09:15:00', End: '15:40:00' }] }] }]) } }, async (app, p) => {
   await app.open(); const open = async (q, n) => { await p.click('#tabLifts'); await p.waitForSelector('#statusTimes'); await p.fill('#liftQ', q); await p.locator('#liftList button', { hasText: n }).click(); await p.waitForSelector('#liftStatus'); return text(p, '#sheet'); };
   const one = await open('comici', '(51)'); assert.match(one, /09:15–\u2060?15:40/); assert.match(one, /Published lift hours \(15 Jan/); assert.match(one, /Reported open/);

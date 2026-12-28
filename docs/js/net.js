@@ -33,7 +33,8 @@ export function buildNet(raw) {
   const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
   const pistes = raw.pistes.map((p, id) => ({
     id, name: twoNames(p.n, p.nm?.it), ref: p.ref, d: Math.max(p.d, p.do || 0), dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
-    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, otherRef: p.r2 || '', traced: !!p.x, edges: [],
+    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, official2: p.off2 || null, otherRef: p.r2 || '', traced: !!p.x, edges: [],
+    onlyOpen: !!p.oo, uncontrolled: !!p.un, drawn: false, // onlyOpen: used for directions only while it is reported open
   }));
   const edges = raw.edges.map(([g, a, b, len, up, down, fl, shape], id) => {
     const p = pistes[g];
@@ -48,6 +49,7 @@ export function buildNet(raw) {
     p.edges.push(id);
     return e;
   });
+  for (const p of pistes) p.drawn = p.edges.length > 0 && p.edges.every((i) => edges[i].unsure); // on the map, but never used for directions
   // Lifts that take skiers both ways as a matter of course: ridden "down" on the Sellaronda, or hardly climbing at all.
   const ring = new Set(Object.values(raw.sella).flatMap((s) => s.lifts.filter(([, way]) => way < 0).map(([i]) => i))), across = (l, id) => l.two === 1 && (ring.has(id) || Math.abs(l.dz) < l.len * 0.12);
   const lifts = raw.lifts.map((l, id) => ({

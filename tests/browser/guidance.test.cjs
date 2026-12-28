@@ -135,9 +135,9 @@ test('a nearly flat gondola the other way round is a ride too', T, () => with_({
   assert.match(await p.textContent('#fromLift'), /Borest/); assert.ok(!await app.state('(S) => S.route.steps.slice(0, 1).some((s) => s.k === "reach" && s.len > 150)')); const n = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name.startsWith("Borest")); return S.ride.node === l.a; }'); assert.ok(n);
 }));
 test('a gondola with a middle station: stay on, also after the phone slept through it', T, () => with_({ at: '2026-12-28T09:10:00Z' }, async (app, p) => {
-  const name = 'Kronplatz I /', f = await cable(app, name, 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'San Vigilio'); await p.click('#startNav'); await p.waitForSelector('#navCard');
-  const a = await app.run(await cable(app, name, 0.13, 5, 6, at('09:20:40'))); assert.match(a.at(-1).text, /You are on Kronplatz I.*stay on at the next station/); assert.ok(!all(a).some((x) => /get off|Take the gondola Kronplatz I\b(?!I)/.test(x)), all(a).join(' | '));
-  const b = await app.run(await cable(app, name, 0.8, 5, 25, at('09:27:10'))); assert.doesNotMatch(b.at(-1).text, /You are on/); assert.ok(!all(b).some((x) => /Take the gondola Kronplatz I\b(?! ?I)/.test(x)), all(b).join(' | '));
+  const name = 'Schilling', f = await cable(app, name, 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Maranza'); await p.click('#startNav'); await p.waitForSelector('#navCard');
+  const a = await app.run(await cable(app, name, 0.13, 5, 6, at('09:20:40'))); assert.match(a.at(-1).text, /You are on Schilling.*stay on at the next station/); assert.ok(!all(a).some((x) => /get off|Take the gondola Schilling/.test(x)), all(a).join(' | '));
+  const b = await app.run(await cable(app, name, 0.8, 5, 25, at('09:25:20'))); assert.doesNotMatch(b.at(-1).text, /You are on/); assert.ok(!all(b).some((x) => /Take the gondola Schilling/.test(x)), all(b).join(' | '));
 }));
 test('in the wrong gondola and back again: get off at the next station, not "stay on"', T, () => with_({ at: '2026-12-28T09:10:00Z' }, async (app, p) => {
   const f = await cable(app, 'Kronplatz I /', 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Riscone'); await p.click('#startNav'); await p.waitForSelector('#navCard');
@@ -213,6 +213,9 @@ test('after the arrival nobody is sent back, and the guide ends by itself', T, (
 test('too late for the whole circuit: one tap leads home instead', T, () => with_({ at: '2026-12-28T13:10:00Z', here: { lon: 11.8738, lat: 46.4983 } }, async (app, p) => {
   await app.home('Selva'); await p.click('#tabSr'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await p.textContent('#noRoute'), /full circuit is not possible/);
   await p.click('#findRest'); await p.waitForSelector('#startNav'); const r = await app.state('(S) => ({ ok: S.route.ok, arrive: S.route.arrive, lifts: S.route.lifts })'); assert.ok(r.ok && r.lifts >= 3 && r.arrive < 17 * 60, JSON.stringify(r));
+}));
+test('a destination and runs to avoid that were remembered with an older map are forgotten', T, () => with_({ prefs: { intro: 1, mapIs: '1,2,3,4', dest: { date: '2026-12-28', type: 'lift', id: 5 }, shut: { date: '2026-12-28', lifts: [3], pistes: [7] } } }, async (app, p) => {
+  assert.equal(await p.$('#resume'), null); assert.deepEqual(await app.state('(S) => [S.shut.lifts.size, S.shut.pistes.size, S.resume]'), [0, 0, null]);
 }));
 test('ended by a glove, and half way round after a restart: one tap goes on', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', tour: 'cw', rest: true } }, at: '2026-12-28T12:00:00Z' }, async (app, p) => {
   const here = await app.state(base, 'Sole'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here); await app.home('Corvara');

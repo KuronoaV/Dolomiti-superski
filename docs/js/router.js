@@ -155,15 +155,18 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  * starts/ends: [{kind:'node', n, d?} | {kind:'edge', e, t, d?}]  (d = metres from the real place)
  * opts: max (1 blue, 2 red, 3 black), depart (minutes after midnight), date, useHours, closed (Set of lift ids),
  *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids),
+ *       openPistes (Set of piste ids reported open: runs that are often shut are used only with such a report),
  *       doubt (Set of lift ids that may be closed: only where they save a quarter of an hour),
  *       doubtPistes (Set of piste ids with an old report "closed": only where any other way takes up to an hour longer),
+ *       starts with `here` are a position on the snow, not a place that was chosen
  *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
 export function findRoute(net, adj, starts, ends, opts = {}) {
-  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, doubtPistes = null, down = false } = opts;
+  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, openPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, doubtPistes = null, down = false } = opts;
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
-  const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste));
+  const on = new Set(starts.filter((s) => s.here && s.kind === 'edge' && s.d <= 30 && s.t * s.e.len > 100).map((s) => s.e.piste)); // whoever is already on a run that is often shut skis on, with or without a report
+  const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste)) && (!net.pistes[e.piste].onlyOpen || on.has(e.piste) || !!(openPistes && openPistes.has(e.piste)));
   for (const s of starts) {
     if (s.kind === 'node') add(S, { k: 's', to: s.n, d: s.d || 0 });
     else if (allowed(s.e)) {
@@ -201,6 +204,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
         dt = pisteMinutes(x.e, x.e.len * f, x.rev) + walk(x.before || 0) + walk(x.after || 0);
         if (prefer && !prefer.has(x.e.id)) pen = dt * 2.5 + 0.4;
         if (x.e.unknown && !x.e.connection) pen += 0.5;
+        if (net.pistes[x.e.piste].uncontrolled) pen += 4 * f;
         if (doubtPistes && doubtPistes.has(x.e.piste)) pen += OLD_CLOSURE * x.e.len * f / Math.max(net.pistes[x.e.piste].len, 1);
       } else if (x.k === 'l') {
         const l = x.l;

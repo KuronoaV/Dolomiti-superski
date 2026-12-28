@@ -21,15 +21,20 @@ export function hoursOfTheDay() {
 export const inDoubt = (l, r) => doubtful(r, l.hours[0]?.[0]);
 /** The same for a run: its report is older than the season of its area. */
 export const runInDoubt = (p, r) => oldRunReport(r, S.net.opens[p.area]);
+/** The report of a run. Two records for one run count only while they agree. */
+export function runReport(p, of = (id) => status.of(id)) {
+  const a = p.official ? of(p.official) || null : null, b = p.official2 ? of(p.official2) || null : a;
+  return a && b && a.open === b.open ? (b.changed > a.changed ? b : a) : null;
+}
 /** Reported closures count for today only; what the skier marked as closed always counts. */
 export function closedNow(date) {
-  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes), doubt = new Set(), doubtPistes = new Set();
+  const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes), doubt = new Set(), doubtPistes = new Set(), openPistes = new Set();
   const last = status.last && rome(new Date(status.last.at)).date === date ? status.last.by : null;
   if (date === today() && last) {
     for (const l of S.net.lifts) { const r = last.get(l.official); if (r && !r.open) (inDoubt(l, r) && !S.shut.lifts.has(l.id) ? doubt : lifts).add(l.id); }
-    for (const p of S.net.pistes) { const r = last.get(p.official); if (r && !r.open) (runInDoubt(p, r) && !S.shut.pistes.has(p.id) ? doubtPistes : pistes).add(p.id); }
+    for (const p of S.net.pistes) { const r = runReport(p, (id) => last.get(id)); if (r && r.open) openPistes.add(p.id); else if (r) (runInDoubt(p, r) && !S.shut.pistes.has(p.id) ? doubtPistes : pistes).add(p.id); }
   }
-  return { closed: lifts, closedPistes: pistes, doubt, doubtPistes };
+  return { closed: lifts, closedPistes: pistes, openPistes, doubt, doubtPistes };
 }
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
 export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);
@@ -39,7 +44,7 @@ export function checkRide() { S.ride = S.net ? seated(S.net, S.ride, S.trail) : 
 /** Where a way from "my position" begins, and in how many minutes. Nobody can get off in the air: on a lift it is the next station. */
 function fromHere() {
   const ride = S.pos && !stale() ? S.ride : null, q = ride && S.net.nodes[ride.node];
-  return ride ? { ride, start: { type: 'gps', p: [q.lon, q.lat] }, wait: Math.ceil(ride.left) } : { ride: null, start: placeOf({ type: 'gps' }), wait: 0 };
+  return ride ? { ride, start: { type: 'gps', p: [q.lon, q.lat], z: q.ele }, wait: Math.ceil(ride.left) } : { ride: null, start: placeOf({ type: 'gps' }), wait: 0 };
 }
 export const ringHome = () => { const i = homeItem(); return i && RING.includes(i.area) ? i : null; };
 
@@ -70,6 +75,7 @@ export async function plan(kind, { from, to, dir, rest, wanted = () => true } = 
 
 let homeAt = 0;
 /** Every 45 seconds while the position is on: can this person still get home by lift, and across which last pass? */
+let asked = null; // for the way home: once the answer is there, or did not come, the result stands
 export function checkHome(force) {
   if (!force && Date.now() - homeAt < 45000) return false;
   homeAt = Date.now(); S.homeInfo = null;
@@ -78,6 +84,10 @@ export function checkHome(force) {
     if (metres(S.pos.lon, S.pos.lat, ...home.p) > 1200) {
       const { start, wait } = fromHere(), r = wayHome(S.net, S.adj, start, home, options(now.date, now.min + wait));
       if (r.ok || r.reason !== 'far') S.homeInfo = r;
+      // Some runs count only with a report that they are open: nobody is alarmed before that report was asked for.
+      if (!r.ok && r.reason === 'closed' && !status.current && navigator.onLine && asked !== 'done') {
+        S.homeInfo = null; if (!asked) { asked = 'yes'; status.refresh().finally(() => { asked = 'done'; checkHome(true); status.changed(true); }); }
+      }
     }
   }
   return true;

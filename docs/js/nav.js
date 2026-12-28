@@ -178,7 +178,7 @@ function shutLift() {
 /** Something still ahead is reported closed now, or the skier has marked it: another way at once, whatever page is open. */
 export function recheck() {
   const n = S.nav; if (!n || working || n.done || n.on || !live()) return;
-  const c = closedNow(today()), x = n.route.steps.find((s, i) => (i > n.step || (i === n.step && s.k === 'lift' && !n.view.riding)) && (s.k === 'lift' ? c.closed.has(s.lift) : s.k === 'piste' && s.legs.some((l) => l.e && c.closedPistes.has(l.e.piste))));
+  const c = closedNow(today()), x = n.route.steps.find((s, i) => (i > n.step || (i === n.step && s.k === 'lift' && !n.view.riding)) && (s.k === 'lift' ? c.closed.has(s.lift) : s.k === 'piste' && s.legs.some((l) => l.e && (c.closedPistes.has(l.e.piste) || (S.net.pistes[l.e.piste].onlyOpen && !c.openPistes.has(l.e.piste))))));
   if (!x || n.shut === x) return;
   const why = `${x.k === 'lift' ? liftName(liftOf(x.lift)) : pisteName(pisteOf(x.piste))}: ${t(x.k === 'lift' ? 'repClosed' : 'repClosedP')}.`;
   n.shut = x; speak(why, true); reroute('shut', why);
@@ -265,7 +265,7 @@ export async function reroute(byHand = false, why = '') {
     if (S.nav !== n) return;
     // On a lift nobody can turn round: plan from the next station.
     const ride = byHand === true ? (live() ? S.ride : null) : ridingLift(S.net, n.tracker.trail), now = rome(), o = options(now.date, now.min + (ride ? Math.ceil(ride.left) : 0));
-    const from = ride ? { type: 'gps', p: [S.net.nodes[ride.node].lon, S.net.nodes[ride.node].lat] } : placeOf({ type: 'gps' });
+    const from = ride ? { type: 'gps', p: [S.net.nodes[ride.node].lon, S.net.nodes[ride.node].lat], z: S.net.nodes[ride.node].ele } : placeOf({ type: 'gps' });
     if (!from) return;
     let r = null;
     if (n.route.tour) { // keep the lifts of the circuit that are still ahead

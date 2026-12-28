@@ -14,6 +14,7 @@ from shapely.strtree import STRtree
 import shapes
 from geo import Dem, dist, xy, lonlat
 from region import inside
+import corrections as fix
 
 OSM, DEMDIR, DSS, OUT, REPORT, HOURS_DATE = sys.argv[1:7]
 LIFT_TYPES = {"chair_lift", "gondola", "cable_car", "mixed_lift", "platter", "t-bar", "drag_lift", "j-bar", "rope_tow", "magic_carpet"}
@@ -37,32 +38,97 @@ for e in raw["elements"]:
             WAY[e["id"]] = e
     elif e["id"] not in REL or "tags" in e:
         REL[e["id"]] = e
-# drag lift abandoned according to its note only; gondola "open only in summer"; private cable car of a power company
-REMOVED = {1597387738, 172645946, 1061407840,
-           49246982, 325826330, 325826331, 49248801, 474485949, 921667478, 921667479,  # Palma (Zoldo): lift and runs are not on the operator's list (skicivetta.com, read 2026-12-28)
-           1239280934,  # "Verbindung Monte Pana-Saslong": black on the operator's map 2025/26, but without a record or a status, and reported not to exist: left out until it is confirmed
-           1463179197,  # "II - Popera" on to Padola: the operator says that this ski link is not open yet and a bus replaces it (dreizinnen.com, read 2026-12-27)
-           48468607}  # Plose "Trainingspiste - CAI": neither on the operator's map for 2026/27 nor in its list of slopes
-# corrections from the operators' maps (altabadia.org November 2026, carezza.it 2025/26)
-TAGS = {919755858: {"piste:difficulty": "intermediate"}, 919755859: {"piste:difficulty": "intermediate"},  # run 5 is red from Piz Arlara down to 4½
-        48800393: {"ref": "9A"}, 923054907: {"ref": "9A"}, 1249133105: {"ref": "9A"},  # Pralongià - Saraghes - Armentarola, not 9B
-        211193217: {"name": "Verbindung Masarè Hütte"},  # 44A is the red run below it
-        1365100229: {"oneway": "no"},  # flat link between Crep de Mont and Pralongià, 113 m
-        539304866: {"name": "11 - Kristlerhang"}, 777529479: {"name": "11 - Kristlerhang"},  # the red run 11, not the black 11a beside it
-        767865776: {"name": "Stries", "ref": "44"}, 99343073: {"name": "Stries", "ref": "44"},  # 96 Taiarezze is a run of Auronzo (map of Cortina)
-        1151320643: {"name": "Ra Stradèla", "ref": "52"}, 32212854: {"name": "Raccordo Nuvolau", "ref": "91"},  # map of Cortina
-        394926966: {"ref": "405"}, 1011504751: {"ref": "31bis"}}  # Nani Land; "31bsi"
-for i, tags in TAGS.items():
-    if i in WAY: WAY[i]["tags"].update(tags)
+# corrections found by reading the whole map against the operators' maps, official records and aerial photos: see corrections.py
+def vertex(way, p, reach=3):
+    """Position of the point of a way that lies at p."""
+    k = min(range(len(WAY[way]["nodes"])), key=lambda k: dist(NODE[WAY[way]["nodes"][k]], p))
+    assert dist(NODE[WAY[way]["nodes"][k]], p) < reach, f"way {way} has changed near {p}, check the correction again"
+    return k
+
+
+for i in fix.REMOVED:
+    WAY.pop(i, None)
+low, high, at, t1, t2 = fix.LIFT_CUT
+k = vertex(low, at)
+NT.pop(WAY[high]["nodes"][0], None)  # the old middle station
+WAY[high]["nodes"] = WAY[low]["nodes"][k:] + WAY[high]["nodes"][1:]; WAY[low]["nodes"] = WAY[low]["nodes"][:k + 1]
+WAY[low]["tags"]["aerialway:duration"], WAY[high]["tags"]["aerialway:duration"] = t1, t2
+for i, tags in fix.LIFT_TAGS.items():
+    WAY[i]["tags"].update(tags)
+for i, points in fix.CUT.items():
+    ks = [0] + [vertex(i, p) for p in points] + [len(WAY[i]["nodes"]) - 1]
+    assert ks == sorted(set(ks)), f"way {i} cannot be cut like this any more"
+    for j, (a, b) in reversed(list(enumerate(zip(ks, ks[1:])))):  # the first piece keeps the id, so it comes last
+        WAY[fix.part(i, j)] = {**WAY[i], "id": fix.part(i, j), "nodes": WAY[i]["nodes"][a:b + 1], "tags": dict(WAY[i]["tags"])}
+for i in fix.CUT_OFF:
+    del WAY[i]
+for i in fix.TURNED:
+    WAY[i]["nodes"] = WAY[i]["nodes"][::-1]
+_own, _spot = [92_000_000_000_000], collections.defaultdict(list)
+for w in WAY.values():
+    if "piste:type" in w.get("tags", {}) or "aerialway" in w.get("tags", {}):
+        for n in w["nodes"]:
+            _spot[(round(NODE[n][0] * 1e3), round(NODE[n][1] * 1e3))].append(n)
+
+
+def spot(p, reach=2.5):
+    """The point of a run or lift that is already at p, or a new one there. Points at the same place are the same point: that is what joins two runs."""
+    x, y = round(p[0] * 1e3), round(p[1] * 1e3)
+    near = min((n for i in (-1, 0, 1) for j in (-1, 0, 1) for n in _spot[(x + i, y + j)]), key=lambda n: dist(NODE[n], p), default=None)
+    if near is not None and dist(NODE[near], p) < reach:
+        return near
+    n = _own[0]; _own[0] += 1
+    NODE[n] = tuple(p); _spot[(x, y)].append(n)
+    return n
+
+
+def insert(way, p):
+    """Give a way a point at p, on the piece of the line that passes there."""
+    n, ns = spot(p), WAY[way]["nodes"]
+    if n in ns:
+        return
+    q = Point(xy(*NODE[n]))
+    d, k = min((LineString([xy(*NODE[a]), xy(*NODE[b])]).distance(q), k) for k, (a, b) in enumerate(zip(ns, ns[1:])))
+    assert d < 12, f"way {way} does not pass at {p} ({d:.0f} m)"
+    WAY[way]["nodes"] = ns[:k + 1] + [n] + ns[k + 1:]
+
+
+for i, (a, b, path) in fix.MOVED.items():
+    ns = WAY[i]["nodes"]
+    before, after = ns[:vertex(i, a) + 1] if a else [], ns[vertex(i, b):] if b else []
+    WAY[i]["nodes"] = before + [spot(p) for p in path] + after
+for (i, end), p in fix.LONGER.items():
+    WAY[i]["nodes"] = [spot(p)] + WAY[i]["nodes"] if end == 0 else WAY[i]["nodes"] + [spot(p)]
+for i, (last, p) in fix.SHORTER.items():
+    WAY[i]["nodes"] = WAY[i]["nodes"][:vertex(i, last)] + [spot(p)]
+for p, ways in fix.MEET:
+    for i in ways:
+        insert(i, p)
+OWN, SURE, RECORD = {}, set(), {}  # way -> what the corrections say; colours that are sure; way -> official record
+for ways, what in fix.RUNS:
+    for i in ways:
+        t = WAY[i]["tags"]
+        OWN[i] = what
+        if "ref" in what:
+            t["ref"] = t["piste:ref"] = what["ref"]
+        if "name" in what:
+            for x in [x for x in t if x.startswith("name:") or x in ("alt_name", "loc_name", "official_name", "short_name", "old_name")]:
+                del t[x]
+            t["name"] = t["piste:name"] = what["name"]
+        if "d" in what:
+            t["piste:difficulty"] = {1: "easy", 2: "intermediate", 3: "advanced"}[what["d"]]
+        if "oneway" in what:
+            t["oneway"] = what["oneway"]
+        if "rec" in what:
+            RECORD[i] = what["rec"]
+        if what.get("sure"):
+            SURE.add(i)
 # Official runs that OpenStreetMap does not have, traced by us from the open run register of the Province of Bolzano or from official aerial photos.
 # Each was checked against the operator's record (length, heights, colour) and the printed map; see the note of each entry.
 TRACED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra_runs.json")))
 for k, r in enumerate(TRACED):
-    nid0 = 90_000_000_000_000 + k * 10_000
-    for j, p in enumerate(r["path"]):
-        NODE[nid0 + j] = tuple(p)
     r["way"] = 9_000_000_000_000 + k
-    WAY[r["way"]] = dict(type="way", id=r["way"], nodes=[nid0 + j for j in range(len(r["path"]))],
+    WAY[r["way"]] = dict(type="way", id=r["way"], nodes=[spot(p) for p in r["path"]],
                          tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], "name": r["name"], **({"piste:ref": r["ref"]} if r["ref"] else {})})
 TRACED_WAYS = {r["way"]: r for r in TRACED}
 # Lifts rebuilt in 2025: stations as in the lift register of the Province of Bolzano (the other 214 lifts of the register agree with the map, compared on 2026-12-28)
@@ -71,7 +137,9 @@ STATIONS = {(231657362, -1): (12.170044, 46.700802),  # Kameriot, 749 m
 for k, ((w, end), p) in enumerate(STATIONS.items()):
     NODE[91_000_000_000_000 + k] = p
     if w in WAY: WAY[w]["nodes"][end] = 91_000_000_000_000 + k
-WAY = {i: w for i, w in WAY.items() if i not in REMOVED and len(w["nodes"]) > 1 and all(inside(NODE[n]) for n in w["nodes"])}
+for k, path in enumerate(fix.WALKS):
+    WAY[9_100_000_000_000 + k] = dict(type="way", id=9_100_000_000_000 + k, nodes=[spot(p) for p in path], tags={"piste:type": "connection", "highway": "footway"})
+WAY = {i: w for i, w in WAY.items() if len(w["nodes"]) > 1 and all(inside(NODE[n]) for n in w["nodes"])}
 ELE = {}
 
 
@@ -402,7 +470,7 @@ while True:  # a long descent may leave its lift: follow it along shared nodes
 report["pistes of other resorts, left out"] = [(p["name"], p["way"], round(p["far"])) for p in PW if p["far"] >= 900]
 PW = [p for p in PW if p["far"] < 900]
 AREAS = [a for a in AREAS if set(a["nodes"]) & chain or min(dist(NODE[a["nodes"][0]], NODE[n]) for l in LIFTS for n in (l["nodes"][0], l["nodes"][-1])) < 1500]
-NAV = [p for p in PW if not p["free"]]
+NAV = [p for p in PW if not p["free"] and p["way"] not in fix.DRAWN]
 out, inn = collections.Counter(), collections.Counter()
 for p in NAV:
     for a, b in zip(p["nodes"], p["nodes"][1:]):
@@ -471,29 +539,10 @@ for l in LIFTS:
                 if leave and (m == l2["nodes"][0] or l2["two"] or m in l2["mid"]):
                     if not link(n, m, "lift to lift") and abs(ele(m) - ele(n)) <= 10:  # stations next to each other, a few steps apart
                         LINKS[(n, m)] = (dist(NODE[n], NODE[m]), "walk")
-# Connections that the map data misses, each checked against official records (Open Data Hub, read 2026-12-27)
-MANUAL = [
-    # slope 16 Ried ends at 935 m, which is the altitude of the Ried valley station (records slope 2_3297, lift 2_292)
-    ((11.97700, 46.78810), (11.97811, 46.79024), 2, False),
-    # Jochtal (1375 m) and Schilling (1372 m) start next to each other (records lift 10_736, 10_741)
-    ((11.62105, 46.85056), (11.62240, 46.85058), 0, True),
-    # Stations beside a run that starts or ends a few steps away: found by comparing with a second, independent planner on 2026-12-28, each checked on the map
-    ((11.72277, 46.42892), (11.72271, 46.42907), 0, False), ((11.72277, 46.42892), (11.72254, 46.42900), 0, False),  # Buffaure: end of 2A, start of 4
-    ((11.72788, 46.59356), (11.72777, 46.59384), 0, False), ((11.72529, 46.59928), (11.72505, 46.59885), 0, False),  # Catores: Curona to the lift, lift to Monte Fermeda
-    ((11.77424, 46.55650), (11.77369, 46.55615), 0, False), ((11.77425, 46.55655), (11.77369, 46.55615), 0, False),  # Risaccia I and II: Pista del Lupo
-    ((11.73679, 46.56558), (11.73620, 46.56550), 0, True),  # Gardena Ronda Express: Col Raiser - Plan de Tieja
-    ((12.37053, 46.69146), (12.37051, 46.69159), 0, False),  # Moso: the flat first metres of Bruggerleite
-    ((12.04438, 46.41223), (12.04453, 46.41258), 0, False),  # Alleghe: Baby chairlift
-    ((11.88715, 46.53604), (11.88748, 46.53589), 0, False),  # Crep de Mont: to the flat way to Pralongià
-    ((11.82188, 46.27188), (11.82151, 46.27167), 0, False),  # Rosetta: Col Verde
-    ((11.90531, 46.58436), (11.90530, 46.58413), 0, False),  # Col d'Altin
-    ((12.22329, 46.46473), (12.22404, 46.46547), 0, False), ((12.22291, 46.46449), (12.22329, 46.46473), 0, False),  # San Vito: end of Bianca and Tambres to San Marco
-    ((11.65967, 46.81428), (11.65921, 46.81407), 0, False), ((11.66044, 46.81445), (11.65967, 46.81428), 0, False),  # Brunner Huber to Pobist
-    ((11.58933, 46.44467), (11.58942, 46.44538), 0, False),  # Frommeralm: Nani Lift to the cable car to Tires
-]
+# Connections that the map data misses
 MANUAL_LIMIT = {}
 known = pistenodes | set(lift_nodes)
-for p1, p2, limit, both in MANUAL:
+for p1, p2, limit, both in fix.JOINTS:
     a, b = (min(known, key=lambda n: dist(NODE[n], p)) for p in (p1, p2))
     assert dist(NODE[a], p1) < 15 and dist(NODE[b], p2) < 15, "manual connection moved, check it again"
     for x, y in [(a, b)] + ([(b, a)] if both else []):
@@ -505,7 +554,7 @@ for p in NAV:
     goes |= set(p["nodes"] if two else p["nodes"][:-1]); comes |= set(p["nodes"] if two else p["nodes"][1:])
 for l in LIFTS:
     for n, leave in ((l["nodes"][-1], True), (l["nodes"][0], False)):
-        if n in (goes if leave else comes) or l["type"] in ("magic_carpet", "rope_tow"):
+        if n in (goes if leave else comes) or l["type"] in ("magic_carpet", "rope_tow") or leave and l["way"] == fix.LIFT_CUT[0]:  # or the middle station at Kronplatz: a run ends there and the next lift goes on
             continue
         pt = Point(xy(*NODE[n]))
         done = 0
@@ -537,6 +586,10 @@ for p in NAV:
             if d <= R_END:
                 q = attach(i, pt)
                 link(*((n, q) if need_out else (q, n)), "piste end" if need_out else "piste start")
+
+for (a, b), (d, why) in list(LINKS.items()):  # a few level steps can be walked back as well
+    if why == "walk" and d <= 60 and abs(ele(a) - ele(b)) <= 3 and (b, a) not in LINKS:
+        LINKS[(b, a)] = (d, "walk")
 
 # pistes that cross without a shared node (not on bridges or in tunnels) can be joined at the crossing
 for i, g in enumerate(geoms):
@@ -677,7 +730,12 @@ def steepest(nodes, window=60):
 
 
 # merge pieces of the same piste into one searchable feature
-key = lambda p: (p["name"].lower(), p["ref"], p["d"], p["kind"], p["free"], p["foot"])
+# pairs of official record and run, checked one by one against number, name, length, height and position (official id -> OpenStreetMap ways)
+HAND = {w: o for o, ws in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "slope_links.json"))).items() for w in ws}
+HAND.update({r["way"]: r["off"] for r in TRACED if r["off"]})
+HAND.update({fix.part(i, j): HAND[i] for i, points in fix.CUT.items() if i in HAND for j in range(1, len(points) + 1)})
+HAND.update(RECORD)
+key = lambda p: (p["name"].lower(), p["ref"], p["d"], p["kind"], p["free"], p["foot"], p["way"] in SURE, p["way"] in fix.DRAWN, p["way"] in fix.ONLY_OPEN, p["way"] in fix.UNCONTROLLED, HAND.get(p["way"]) == "", p["way"] in TRACED_WAYS)
 parent = list(range(len(PW)))
 
 
@@ -687,6 +745,7 @@ def find(i):
     return i
 
 
+known_as = [HAND.get(p["way"]) for p in PW]
 byname = collections.defaultdict(list)
 for i, p in enumerate(PW):
     if p["name"] or p["ref"]:
@@ -695,8 +754,11 @@ for ids in byname.values():
     for x in range(len(ids)):
         for y in range(x):
             a, b = PW[ids[x]], PW[ids[y]]
+            ra, rb = known_as[find(ids[x])], known_as[find(ids[y])]
+            if ra and rb and ra != rb:  # two official runs with the same number and name
+                continue
             if set(a["nodes"]) & set(b["nodes"]) or min(dist(NODE[m], NODE[n]) for m in (a["nodes"][0], a["nodes"][-1]) for n in (b["nodes"][0], b["nodes"][-1])) < 400:
-                parent[find(ids[x])] = find(ids[y])
+                parent[find(ids[x])] = find(ids[y]); known_as[find(ids[y])] = ra or rb
 at = collections.defaultdict(list)  # unnamed pieces: join end to end when nothing else branches there
 for i, p in enumerate(PW):
     if not (p["name"] or p["ref"]):
@@ -711,7 +773,7 @@ for i, p in enumerate(PW):
     r = find(i)
     if r not in gid:
         gid[r] = len(groups)
-        groups.append(dict(foot=p["foot"], name=p["name"], ref=p["ref"], d=p["d"], kind=p["kind"], free=p["free"], nm={}, len=0, ways=[]))
+        groups.append(dict(foot=p["foot"], name=p["name"], ref=p["ref"], d=p["d"], kind=p["kind"], free=p["free"], nm={}, len=0, ways=[], own="ref" in OWN.get(p["way"], {})))
     g = groups[gid[r]]
     g["ways"].append(p["way"]); g["nm"].update(names(p["t"]))
     p["g"] = gid[r]
@@ -723,6 +785,8 @@ for p in PW:
         if n in stop or n == p["nodes"][-1]:
             if len(cur) > 1 and not (len(cur) == 2 and cur[0] == cur[1]):
                 L, up, down = profile(cur)
+                if TRACED_WAYS.get(p["way"], {}).get("bridge"):  # the height model shows the stream below
+                    up, down = 0, max(0, down - up)
                 both = False
                 if p["kind"] == "connection":
                     back_ok = down <= max(6, L * 0.04)
@@ -744,7 +808,7 @@ for p in PW:
                     assert L < 150, "a long climb must not become a walk"
                     report["short climb, shown as on foot"].append((p["name"] or p["ref"], p["way"], round(L), round(up)))
                 # drawn uphill: its real direction is not certain, so it is shown without arrows and never used for directions
-                unsure = not both and not p["free"] and not p["foot"] and up > max(12, L * 0.12)
+                unsure = p["way"] in fix.DRAWN or not both and not p["free"] and not p["foot"] and up > max(12, L * 0.12)
                 if unsure or up > max(8, L * 0.08) and not p["free"] and not p["foot"]:
                     report["piece climbs"].append((p["name"] or p["ref"], p["way"], round(L), round(up), p["ow"], "not used" if unsure else "used"))
                 EDGES.append(dict(g=p["g"], nodes=cur, L=L, up=up, down=down, both=both, free=p["free"], kind=p["kind"], d=p["d"], way=p["way"], foot=foot, unsure=unsure))
@@ -801,6 +865,7 @@ norm = lambda s: re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", s or "
 OD = {"2": 1, "4": 2, "6": 3}
 clean = lambda n: re.sub(r"(?<=\d) (?=[a-zA-Z]$)", "", (n or "").strip())  # "40 A" is written 40A on the signs
 slopes = {}
+waiting = {i["Id"].split(":")[-1] for i in dss if ":slope:" in i["Id"] and i.get("Active") is False}
 for i in dss:
     if ":slope:" in i["Id"] and i.get("Active") is not False:
         q = (i.get("GpsPoints") or {}).get("position")
@@ -816,6 +881,8 @@ bag = lambda s: set(norm(s).split()) - STOPW
 # many names carry the number of the run ("54 Pra di Tori", "13 - Helm Vierschach - 13 - Elmo Versciaco"); 5 Torri, 3-Tre and the like are real names
 LEAD = re.compile(r"^(\d{1,3}[a-zA-Z]?)(?:\s+-\s+|-\s+|:\s+|\s+)(?=[^\W\d_])(?!Torri|Zinnen|Cime)")
 def number_apart(g):
+    if g["own"]:
+        return
     m = LEAD.match(g["name"])
     if m and (not g["ref"] or numb(g["ref"]) == numb(m[1])):
         g["ref"] = g["ref"] or m[1].lstrip("0") or m[1]
@@ -826,17 +893,20 @@ def number_apart(g):
 
 for g in groups:
     number_apart(g)
-# pairs checked one by one against number, name, length, height and position of both records (official id -> OpenStreetMap ways)
-HAND = {w: o for o, ws in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "slope_links.json"))).items() for w in ws}
-HAND.update({r["way"]: r["off"] for r in TRACED if r["off"]})
 for gi, g in enumerate(groups):
     if g["free"] or g["foot"] or not gline[gi]:
         continue
     by = collections.Counter(HAND[w] for w in g["ways"] if w in HAND)
+    if "" in by:  # it has no record of its own, and the one that looks similar belongs to another run
+        g["norec"] = True; continue
     if by:
         o = by.most_common(1)[0][0]
+        if isinstance(o, tuple):
+            o, g["off2"] = o
         if o in slopes:
             g["off"] = o
+        elif o in waiting:
+            g["later"] = o  # the app asks for it by its id and ignores it until it is active
         else:
             report["hand-made slope link, record gone"].append((g["name"], g["ref"], o))
         continue
@@ -853,7 +923,7 @@ for gi, g in enumerate(groups):
 # further sections of the same run: same area, number and name; where a number has records of two grades, the one of the same grade, else the harder one
 family = collections.defaultdict(list)
 for gi, g in enumerate(groups):
-    if not g["free"] and not g["foot"] and gline[gi] and g["name"]:
+    if not g["free"] and not g["foot"] and gline[gi] and g["name"] and "norec" not in g:
         family[(g["area"], numb(g["ref"]), " ".join(sorted(bag(g["name"]))))].append(gi)
 for (area, no, nm), ids in family.items():
     recs = {groups[i]["off"] for i in ids if "off" in groups[i]}
@@ -872,7 +942,7 @@ digits = lambda x: re.sub(r"\D", "", x).lstrip("0")
 for g in groups:
     s = slopes.get(g.get("off"), {})
     hard = max(s.get("d", 0), SITE.get((g["area"], g["ref"], g["name"].split(" - ")[0]), 0))
-    if hard and hard != g["d"]:  # the app always goes by the harder of the two grades
+    if hard and hard != g["d"] and not set(g["ways"]) & SURE:  # the app goes by the harder of the two grades, unless the operator's current map was checked for this run
         report["difficulty differs from official list"].append((g["name"], g["ref"], g["area"], "osm", g["d"], "official", hard, round(g["len"]), g.get("off")))
         g["do"] = hard
     if not s:
@@ -880,13 +950,15 @@ for g in groups:
     if not g["name"]:
         g["name"] = re.sub(r"(?<=\w)- ", " - ", re.sub(r"^Filler - Villn.*", "Filler", s["name"])); report["name from the official list"].append((s["name"], s["num"], round(g["len"]), g["off"]))
     if re.fullmatch(r"\d{1,3}(?:[a-zA-Z]|bis)?", s["num"]):
-        if not g["ref"]:
+        if g["own"]:
+            pass
+        elif not g["ref"]:
             g["ref"] = s["num"]; report["number from the official list"].append((g["name"], s["num"], g["off"]))
         elif digits(g["ref"]) != digits(s["num"]) and re.fullmatch(r"\d{1,3}[a-zA-Z]?", g["ref"]):
             report["number differs, official one shown"].append((g["name"], g["area"], "osm", g["ref"], "official", s["num"], g["off"]))
             g["refosm"], g["ref"] = g["ref"], s["num"]
             number_apart(g)
-used = {g.get("off") for g in groups}
+used = {g.get("off") for g in groups} | {g.get("off2") for g in groups}
 for o, s in slopes.items():
     if o not in used:
         report["official slope not linked"].append((o, s["num"], s["name"], s["area"], s["len"], s["d"]))
@@ -949,6 +1021,10 @@ for l in LIFTS:
     nm = names(t)
     if o and o["name"] and norm(o["name"]) != norm(x["n"]):
         nm["official"] = o["name"]
+    if o and o["id"] in fix.LIFT_NAMES:
+        x.update(fix.LIFT_NAMES[o["id"]]); nm = {}
+    if t.get("ref") == "":
+        x["ref"] = ""
     if nm: x["nm"] = nm
     if l["mid"]: x["mid"] = [nid(n) for n in l["mid"]]
     if o: x["off"] = o["id"]
@@ -961,8 +1037,11 @@ for g in groups:
     if g["kind"] == "connection": x["c"] = 1
     if g["free"]: x["f"] = 1
     if g["foot"]: x["w"] = 1
-    if "off" in g: x["off"] = g["off"]
+    if "off" in g or "later" in g: x["off"] = g.get("off") or g["later"]
+    if "off2" in g: x["off2"] = g["off2"]  # status only when both records agree
     if "do" in g: x["do"] = g["do"]
+    if g["ways"][0] in fix.ONLY_OPEN: x["oo"] = 1
+    if g["ways"][0] in fix.UNCONTROLLED: x["un"] = 1
     if "refosm" in g: x["r2"] = g["refosm"]
     if any(w in TRACED_WAYS for w in g["ways"]): x["x"] = 1
     groups_out.append(x)

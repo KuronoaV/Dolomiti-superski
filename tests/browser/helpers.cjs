@@ -1,6 +1,9 @@
 // Opens the app in a phone-sized browser. BROWSER=webkit runs the same tests with Safari's engine.
 const pw = require('playwright'), { serve } = require('./server.cjs');
 
+/** The size of the map data, by which the app knows whether remembered numbers still fit. */
+const data = (f) => JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../docs/data', f))), raw = data('ski.json'), MAP_IS = [raw.lifts.length, raw.pistes.length, raw.edges.length, data('pois.json').length].join();
+
 /** Runs before the app: a clock and a GPS under control of the test, and a voice that writes down what it says. */
 const CONTROL = `{
   const D = Date; let at = null, real = 0;
@@ -22,6 +25,7 @@ exports.launch = async (opts = {}) => {
   await context.addInitScript(CONTROL);
   if (opts.at) await context.addInitScript(`window.__clock(${Date.parse(opts.at)})`);
   if (opts.here) await context.addInitScript(`window.__here = ${JSON.stringify(opts.here)}`);
+  if (opts.prefs?.dest || opts.prefs?.shut) opts.prefs = { mapIs: MAP_IS, ...opts.prefs }; // remembered with the map of today
   if (opts.prefs) await context.addInitScript(`for (const [k, v] of Object.entries(${JSON.stringify(opts.prefs)})) if (localStorage.getItem('ski.' + k) === null) localStorage.setItem('ski.' + k, JSON.stringify(v));`);
   if (opts.init) await context.addInitScript(opts.init);
   await context.route(/tourism\.opendatahub\.com/, (r) => (opts.status ? r.fulfill({ json: opts.status, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); // tests never depend on, or load, the outside source

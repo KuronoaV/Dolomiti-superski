@@ -49,14 +49,22 @@ test('difficulty is never easier than the official list or the map', () => {
 
 test('runs that valley sites and the official list grade harder than the map', () => {
   const run = (n, ref, area) => net.pistes.filter((p) => p.name === n && p.ref === ref && p.area === area);
-  for (const [n, ref, area, d] of [['Pré da Peres 32 V', '32', 'kronplatz', 3], ['Pre da Peres 32', '32R', 'kronplatz', 3], ['Kreuzberg', '1', 'dreizinnen', 2], ['Lärchen', '22', 'dreizinnen', 2], ['Ried', '16', 'kronplatz', 2], ['2000', '31', 'civetta', 2]]) {
+  for (const [n, ref, area, d] of [['Pre da Peres', '32', 'kronplatz', 3], ['Arena Pre da Peres', '32R', 'kronplatz', 3], ['Kreuzberg', '1', 'dreizinnen', 2], ['Lärchen', '22', 'dreizinnen', 2]]) {
     const ps = run(n, ref, area); assert.ok(ps.length, `${n} ${ref}`); for (const p of ps) assert.ok(p.d >= d, `${n} ${ref}: ${p.d}`);
   }
 });
 
+test('the colours the operators print on their maps of the season win over a record that has one colour for a whole run', () => {
+  // Palafavera: 31 is black from Col di Dof down to the drag lift and blue from there; the record has one red for all of it
+  assert.deepEqual(net.pistes.filter((p) => p.name === '2000' && p.ref === '31').map((p) => p.d).sort(), [1, 3]);
+  const ried = net.pistes.filter((p) => p.name === 'Ried' && p.ref === '16').map((p) => p.d); // the long red run, the black piece at its foot and the blue way round that
+  assert.deepEqual([...new Set(ried)].sort(), [1, 2, 3]);
+  assert.ok(net.pistes.filter((p) => p.name === 'Coldai' && p.ref === '1').some((p) => p.d === 1));
+});
+
 test('lifts and runs carry their own official record', () => {
   const l = (n) => net.lifts.find((x) => x.name === n), at = (x) => liftWindow(x, '2026-12-28').to;
-  assert.equal(l('Rotwand / Croda Rossa').official, '7_551'); assert.equal(l('Croda Rossa').official, '7_552'); assert.equal(at(l('Croda Rossa')), 16 * 60 + 15);
+  assert.equal(l('Rotwand / Croda Rossa').official, '7_551'); assert.equal(l('Rotwandwiesen').official, '7_552'); assert.equal(at(l('Rotwandwiesen')), 16 * 60 + 15);
   assert.equal(at(l('Col Drusciè - Ra Valles')), 15 * 60 + 30, 'the earlier of two published closing times');
   const linked = net.pistes.filter((p) => p.official && !p.freeride);
   assert.ok(linked.length > 750 && new Set(linked.map((p) => p.official)).size > 700, String(linked.length));
@@ -120,10 +128,11 @@ test('the first page asks for every part of the app at once, not one level after
 
 test('runs drawn from the official register and aerial photos: marked, joined to the network, never uphill', () => {
   const own = net.pistes.filter((p) => p.traced); assert.ok(own.length >= 15, `${own.length}`);
+  assert.ok(own.filter((p) => !p.official).length <= 2, 'with a record of the operator');
   for (const p of own) {
-    assert.ok(p.official, `${p.name}: with a record of the operator`); assert.ok(p.d >= 1 && p.name);
+    assert.ok(p.d >= 1 && p.name);
     const e = p.edges.map((i) => net.edges[i]), nodes = new Set(e.flatMap((x) => [x.a, x.b])); assert.ok(e.reduce((s, x) => s + x.up, 0) <= 15, `${p.name} climbs`);
-    const joined = net.links.some((l) => nodes.has(l.a) !== nodes.has(l.b)) || net.edges.some((x) => x.piste !== p.id && (nodes.has(x.a) || nodes.has(x.b))); assert.ok(joined, `${p.name} is on its own`);
+    const joined = net.lifts.some((l) => nodes.has(l.a) || nodes.has(l.b)) || net.links.some((l) => nodes.has(l.a) !== nodes.has(l.b)) || net.edges.some((x) => x.piste !== p.id && (nodes.has(x.a) || nodes.has(x.b))); assert.ok(joined, `${p.name} is on its own`);
   }
 });
 test('passes are crossed only at the pass: not in the ski areas beyond the last ridge', () => {

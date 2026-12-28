@@ -1,5 +1,5 @@
 // Start-up, the map and the controls that float over it. Positions live in memory only and are never stored.
-import { S, $, saved, item, itemName, homeItem, homeName, passOf, passName, covered, areaShort, stale, rome, hm, today } from './core.js';
+import { S, $, saved, item, itemName, homeItem, homeName, passOf, passName, covered, areaShort, stale, rome, hm, today, sameMap } from './core.js';
 import { buildNet, decode } from './net.js';
 import { buildAdjacency } from './router.js';
 import { buildIndex } from './search.js';
@@ -125,7 +125,7 @@ gps.moved = (first) => {
 };
 nav.changed = () => side();
 nav.ended = () => { if (S.reload) { location.reload(); return; } checkHome(true); render(); };
-status.changed = () => { redraw('lifts', 'place'); offLifts(); recheck(); };
+status.changed = (home) => { redraw('lifts', 'place'); offLifts(); recheck(); if (home === true) top(); };
 offline.changed = () => { redraw('menu'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready') S.gaps = false; top(); };
 app.changed = () => render();
 app.sendSpot = sendSpot; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
@@ -170,7 +170,7 @@ async function start() {
     const data = Promise.all([loadJson('data/ski.json'), loadJson('data/pois.json'), loadJson('data/passes.json'), loadJson('data/eat.json')]);
     if (died < 2) { engine = import('./map.js'); photos = photoIndex().catch(() => null); warm(); engine.catch(() => {}); } // side by side with the data, not after them
     const [raw, pois, passes, eat] = await data;
-    S.net = buildNet(raw); S.adj = buildAdjacency(S.net); S.pois = pois; S.passes = passes; S.eat = eat; S.index = buildIndex(S.net, pois);
+    S.net = buildNet(raw); S.adj = buildAdjacency(S.net); S.pois = pois; S.passes = passes; S.eat = eat; S.index = buildIndex(S.net, pois); sameMap();
     if (S.pass && !passOf()) { S.pass = null; saved.set('pass', null); }
     if (S.home && !homeItem()) { S.home = null; saved.set('home', null); }
   } catch { S.mapState = 'fail'; if (!isOpen('sos')) close(); top(); keepOnPhone(); return; }
