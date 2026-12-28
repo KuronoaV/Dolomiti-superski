@@ -2,7 +2,7 @@
 // Serves the app from the phone. Every file is stored under its content hash, so an update only fetches what changed.
 const FILES = __FILES__;
 const CACHE = 'skimap-files';
-const LAZY = /^data\/(terrain\/\d|basemap\/)/; // large files: stored on first use or by the download button
+const LAZY = /^data\/(terrain\/\d|basemap\/|photo\/\d)/; // large files: stored on first use or by the download button
 const SCOPE = new URL('./', self.location).href;
 const keyOf = (path) => `${SCOPE}${path}?v=${FILES[path][0]}`;
 

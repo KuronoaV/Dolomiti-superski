@@ -1,40 +1,46 @@
 // Keeps every file of the app on the phone. files.json lists path -> [hash, bytes]; each file is checked after download.
+// Two parts: the map (everything needed on the slopes) and the satellite pictures (extra, optional).
 export const CACHE = 'skimap-files';
 const keyOf = (path, hash) => new URL(`${path}?v=${hash}`, document.baseURI).href;
+const PHOTO = /^data\/photo\/\d/;
 
 async function digest(buf) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
   return [...h.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+/** state: unknown | unsupported | partial | loading | ready */
+const part = () => ({ total: 0, have: 0, missing: [], state: 'unknown', error: null });
 
 export class Offline {
-  constructor(onChange) { this.onChange = onChange; this.supported = 'caches' in window && 'serviceWorker' in navigator; this.total = 0; this.have = 0; this.missing = []; this.state = 'unknown'; }
-  get ready() { return this.state === 'ready'; }
+  constructor(onChange) { this.onChange = onChange; this.supported = 'caches' in window && 'serviceWorker' in navigator; this.map = part(); this.photo = part(); }
+  get ready() { return this.map.state === 'ready'; }
   async check() {
-    if (!this.supported) { this.state = 'unsupported'; this.onChange(); return; }
+    const both = [this.map, this.photo];
+    if (!this.supported) { for (const p of both) p.state = 'unsupported'; this.onChange(); return; }
     try {
       this.files ||= await (await fetch('files.json')).json();
-      const cache = await caches.open(CACHE), keys = new Set((await cache.keys()).map((r) => r.url));
-      this.total = 0; this.have = 0; this.missing = [];
+      const cache = await caches.open(CACHE), keys = new Set((await cache.keys()).map((r) => r.url)), active = !!(await navigator.serviceWorker.getRegistration())?.active;
+      const sum = { map: part(), photo: part() };
       for (const [path, [hash, bytes]] of Object.entries(this.files)) {
-        this.total += bytes;
-        if (keys.has(keyOf(path, hash))) this.have += bytes; else this.missing.push(path);
+        const p = sum[PHOTO.test(path) ? 'photo' : 'map']; p.total += bytes;
+        if (keys.has(keyOf(path, hash))) p.have += bytes; else p.missing.push(path);
       }
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (this.state !== 'loading') this.state = this.missing.length || !reg?.active ? 'partial' : 'ready';
-    } catch { this.state = this.files ? 'partial' : 'unknown'; }
+      for (const k of ['map', 'photo']) { const p = this[k], s = sum[k]; Object.assign(p, { total: s.total, have: s.have, missing: s.missing }); if (p.state !== 'loading') p.state = s.missing.length || !active ? 'partial' : 'ready'; }
+    } catch { for (const p of both) if (p.state !== 'loading') p.state = this.files ? 'partial' : 'unknown'; }
     this.onChange();
   }
-  async download() {
-    if (this.state === 'loading' || !this.supported) return;
+  /** which: 'map' or 'photo' */
+  async download(which = 'map') {
+    const p = this[which];
+    if (p.state === 'loading' || !this.supported) return;
     await this.check();
-    this.state = 'loading'; this.error = null; this.onChange();
+    p.state = 'loading'; p.error = null; this.onChange();
     let lock = null;
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not essential */ }
     try { await navigator.storage?.persist?.(); } catch { /* not essential */ }
     try {
       await navigator.serviceWorker.ready;
-      const cache = await caches.open(CACHE), queue = [...this.missing];
+      const cache = await caches.open(CACHE), queue = [...p.missing];
       const worker = async () => {
         for (let path; (path = queue.shift());) {
           const [hash, bytes] = this.files[path], key = keyOf(path, hash);
@@ -48,13 +54,13 @@ export class Offline {
               break;
             } catch (e) { if (attempt >= 3 || e.name === 'QuotaExceededError') throw e; await new Promise((ok) => setTimeout(ok, 700 * 2 ** attempt)); }
           }
-          this.have += bytes; this.onChange();
+          p.have += bytes; this.onChange();
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
-    } catch (e) { this.error = e.name === 'QuotaExceededError' ? 'full' : 'failed'; }
+    } catch (e) { p.error = e.name === 'QuotaExceededError' ? 'full' : 'failed'; }
     lock?.release?.();
-    this.state = 'partial';
+    p.state = 'partial';
     await this.check();
   }
 }

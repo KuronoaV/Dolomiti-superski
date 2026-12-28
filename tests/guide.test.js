@@ -1,0 +1,110 @@
+// Live guidance, driven by a simulated skier with a simulated GPS: the right step at the right moment, wrong turns and wrong lifts noticed, a new route found.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { net, adj, find, lift, DAY, index } from './helpers.js';
+import { drive } from './drive.js';
+import { metres } from '../docs/js/net.js';
+import { project } from '../docs/js/router.js';
+import { planRoute, planSellaronda } from '../docs/js/plan.js';
+import { findHomes } from '../docs/js/tour.js';
+import { Tracker, prompt, ridingLift, turnTo, turnBetween, headingAt, MAX_ACCURACY } from '../docs/js/guide.js';
+
+const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i;
+const CABINS = new Set(['gondola', 'cable_car', 'funicular', 'mixed_lift']);
+const real = (r) => r.steps.map((s) => (s.k === 'lift' ? { ...s, cabin: CABINS.has(net.lifts[s.lift].type) } : s));
+const plan = (a, b, max = 3) => planRoute(net, adj, a, b, { max, date: DAY, min: 540 });
+
+const WAYS = [
+  ['Selva → Corvara', T('Selva'), T('Corvara'), 2], ['Ortisei → San Cassiano', T('Ortisei'), T('San Cassiano'), 3], ['Alba → Colfosco', T('Alba'), T('Colfosco'), 3], ['Arabba → Malga Ciapela', T('Arabba'), T('Malga Ciapela'), 3],
+  ['Riscone → San Vigilio', T('Riscone'), T('San Vigilio'), 3], ['Cortina → Corvara', T('Cortina'), T('Corvara'), 2], ['Versciaco → Sesto', T('Versciaco di Sotto'), T('Sesto'), 3], ['Alleghe → Pecol', T('Alleghe'), T('Pecol'), 2],
+  ['Castelir → Moena', T('Castelir'), T('Moena'), 3], ['Obereggen → Predazzo gondola', T('Obereggen'), lift('Stalimen'), 3], ['San Martino → Cima Tognola', T('San Martino di Castrozza'), lift('Cima Tognola'), 2], ['Maranza → Valles', T('Maranza'), T('Valles'), 2],
+];
+
+/** Follows a drive and compares the step the app shows with the step the skier is really on. */
+function follow(r, to, from, { seed, noise }) {
+  const tr = new Tracker(r.steps, { from, to }), said = new Set(), spoken = []; let run = 0, worst = 0, lost = 0, v = null;
+  for (const f of drive(real(r), { seed, noise, end: to })) {
+    v = tr.update(f, f.time); const p = prompt(r.steps, v, said); if (p) spoken.push(p); if (v.lost) lost++;
+    // Close to a change of steps either answer is right.
+    if (v.step !== f.step && !(v.step > f.step && f.to < 60) && !(v.step < f.step && f.from < 40)) worst = Math.max(worst, ++run); else run = 0;
+  }
+  return { v, worst, lost, spoken };
+}
+
+test('the guide follows a skier through every area and speaks in the right order', () => {
+  for (const [name, a, b, max] of WAYS) {
+    const r = plan(a, b, max); assert.ok(r.ok, `${name}: ${r.reason}`);
+    for (const [seed, noise] of [[1, 4], [2, 8]]) {
+      const x = follow(r, b.p, a.p, { seed, noise });
+      assert.equal(x.lost, 0, `${name}: called lost on the route (noise ${noise} m)`); assert.ok(x.v.arrived, `${name}: never arrived`); assert.ok(x.worst <= 20, `${name}: wrong step for ${x.worst} s`);
+      const steps = x.spoken.filter((p) => p.kind !== 'arrived').map((p) => p.step); assert.deepEqual(steps, [...steps].sort((p, q) => p - q), `${name}: spoken out of order`);
+      r.steps.forEach((s, i) => { if (i && s.k === 'lift') assert.ok(steps.includes(i), `${name}: lift ${s.name} never announced`); });
+      assert.equal(x.spoken.at(-1).kind, 'arrived');
+    }
+  }
+});
+
+test('the guide follows both directions of the Sellaronda', () => {
+  const start = T('Corvara');
+  for (const dir of ['cw', 'ccw']) {
+    const r = planSellaronda(net, adj, dir, start, start, { max: 2, date: DAY, min: 540 }); assert.ok(r.ok);
+    const x = follow(r, start.p, start.p, { seed: 5, noise: 6 });
+    assert.equal(x.lost, 0, dir); assert.ok(x.v.arrived, dir); assert.ok(x.worst <= 20, `${dir}: wrong step for ${x.worst} s`);
+  }
+});
+
+test('a wrong turn is noticed within seconds and a new route is found from there', () => {
+  let tried = 0;
+  for (const [name, a, b, max] of WAYS) {
+    const r = plan(a, b, max), legs = r.legs.filter((l) => l.k === 'piste'), used = new Set(legs.map((l) => l.e.id)), drawn = r.steps.filter((s) => s.line.length > 1).map((s) => s.line);
+    for (let i = 0; i < legs.length; i += 3) {
+      if (legs[i].u >= net.nodes.length) continue;
+      // another piste that starts at the same place
+      let x = adj[legs[i].u].find((y) => y.k === 'p' && !used.has(y.e.id) && !y.e.foot), node, len = 0; const line = [], seen = new Set();
+      while (x && len < 1200 && !seen.has(x.e.id)) { seen.add(x.e.id); line.push(...(x.rev ? [...x.e.line].reverse() : x.e.line).slice(line.length ? 1 : 0)); len += x.e.len; node = x.to; x = adj[node].find((y) => y.k === 'p' && !used.has(y.e.id) && !y.e.foot && !seen.has(y.e.id)); }
+      if (len < 300) continue;
+      const before = []; for (const s of r.steps) { const k = s.legs.indexOf(legs[i]); if (k < 0) { before.push(s); continue; } const pre = s.legs.slice(0, k).flatMap((l) => l.line); if (pre.length > 1) before.push({ ...s, line: pre }); break; }
+      const from = before.slice(-3), tr = new Tracker(r.steps, { from: a.p, to: b.p, at: Math.max(0, r.steps.indexOf(from[0])) }); let apart = null, lost = null;
+      for (const f of drive([...from, { k: 'piste', line }], { seed: i + 1, noise: 6 })) {
+        const d = Math.min(...drawn.map((l) => project(l, f.lon, f.lat).d)), v = tr.update(f, f.time);
+        if (d < 70) apart = null; else if (d > 90 && f.step === from.length) apart ??= f.time;
+        if (!v.lost) continue;
+        lost = f.time; const again = planRoute(net, adj, { type: 'gps', p: [f.lon, f.lat] }, b, { max: 3, date: DAY, min: 560 });
+        assert.ok(again.ok, `${name}: no new route after a wrong turn (${again.reason})`); break;
+      }
+      if (apart === null && lost === null) continue; // the other piste stays beside the route
+      tried++; assert.ok(lost !== null, `${name}: wrong turn never noticed`); if (apart !== null) assert.ok(lost - apart <= 45000, `${name}: noticed after ${(lost - apart) / 1000} s`);
+    }
+  }
+  assert.ok(tried >= 15, `only ${tried} wrong turns tried`);
+});
+
+test('sitting on the wrong lift is recognised, skiing below one is not', () => {
+  let n = 0;
+  for (const name of ['Dantercëpies I', 'Boè', 'Belvedere', 'Ciampinoi', 'Lagazuoi', 'Monte Agnello']) {
+    const l = net.lifts[lift(name).id], end = net.nodes[l.b];
+    const trail = []; let hit = null;
+    for (const f of drive([{ k: 'lift', line: l.line, ride: l.min }], { seed: 3, noise: 4, loss: 0 })) { trail.push({ p: [f.lon, f.lat], time: f.time }); while (f.time - trail[0].time > 9000) trail.shift(); hit = ridingLift(net, trail); if (hit) break; }
+    assert.ok(hit, `${name} not recognised`); assert.ok(metres(net.nodes[hit.node].lon, net.nodes[hit.node].lat, end.lon, end.lat) <= l.len); n++;
+    if (l.two) continue;
+    const down = []; let wrong = false;
+    for (const f of drive([{ k: 'piste', line: [...l.line].reverse() }], { seed: 4, noise: 4, carve: 6 })) { down.push({ p: [f.lon, f.lat], time: f.time }); while (f.time - down[0].time > 9000) down.shift(); if (ridingLift(net, down)) wrong = true; }
+    assert.ok(!wrong, `${name}: skiing down taken for a ride`);
+  }
+  assert.equal(n, 6);
+});
+
+test('bad GPS never moves the guide', () => {
+  const r = plan(T('Selva'), T('Corvara'), 2), tr = new Tracker(r.steps, { from: T('Selva').p, to: T('Corvara').p }), at = tr.view.step;
+  const v = tr.update({ lon: 12, lat: 46.6, accuracy: MAX_ACCURACY + 1 }, 1000); assert.equal(v.step, at); assert.ok(v.weak); assert.ok(!v.lost);
+  assert.equal(prompt(r.steps, v, new Set()), null);
+});
+
+test('turns: left, right, straight on, and silence before a lift', () => {
+  assert.equal(turnBetween(350, 20), 30); assert.equal(turnBetween(20, 350), -30);
+  const step = (line, k = 'piste') => ({ k, line });
+  const south = step([[11.8, 46.56], [11.8, 46.55]]);
+  assert.equal(turnTo(south, step([[11.8, 46.55], [11.81, 46.55]])).side, 'left'); assert.equal(turnTo(south, step([[11.8, 46.55], [11.79, 46.55]])).side, 'right');
+  assert.equal(turnTo(south, step([[11.8, 46.55], [11.8003, 46.54]])).side, 'straight'); assert.equal(turnTo(south, step([[11.8, 46.55], [11.8, 46.56]], 'lift')), null);
+  assert.equal(Math.round(headingAt(south.line, [0, 1112], 0)), 180);
+});
