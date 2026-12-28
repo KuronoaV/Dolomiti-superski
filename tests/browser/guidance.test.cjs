@@ -109,7 +109,7 @@ test('the Sellaronda ended right after the start: going on means all of it, late
   await app.state('async (S, i) => { const n = await import(new URL("js/nav.js", document.baseURI).href); n.goStep(i - 1); }', step.i); await app.run(step.line.map((q, j) => ({ time: at('08:20:00') + j * 5000, lon: q[0], lat: q[1], accuracy: 6 })));
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ski.dest')).rest), true); await p.click('#navEnd'); await p.click('#resume .btn'); await p.waitForSelector('#startNav'); assert.equal(await app.state('(S) => S.routeRest'), true);
 }));
-test('sitting on a lift: the way begins at its next station, and nobody is told to walk or that there is no way', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => {
+test('sitting on a lift: the way begins at its next station, and nobody is told to walk or that there is no way', T, () => with_({ at: '2026-12-28T08:50:00Z' }, async (app, p) => {
   await app.home('Corvara'); const line = await app.state('(S) => S.net.lifts.find((x) => x.name === "Dantercëpies I").line'), a = line[0], b = line.at(-1), up = (f, t) => ({ time: t, lon: a[0] + (b[0] - a[0]) * f, lat: a[1] + (b[1] - a[1]) * f, accuracy: 8, speed: 5 }), t0 = at('09:00:10');
   await p.evaluate((h) => { window.__here = h; }, up(0.3, t0)); await p.click('#btnGps'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); await app.run(Array.from({ length: 20 }, (_, i) => up(0.3 + i * 0.0025, t0 + i * 1000)));
   assert.match(await app.state('(S) => S.ride.lift.name'), /Dantercëpies I/); assert.match(await p.textContent('#notes'), /Leave by|last pass/); assert.doesNotMatch(await p.textContent('#notes'), /may not/);
@@ -126,28 +126,28 @@ const cable = (app, name, f0, v, n, t0) => app.state(`(S, a) => {
   return Array.from({ length: a.n }, (_, k) => { const x = Math.max(0, Math.min(at.at(-1), a.f0 * at.at(-1) + a.v * k)); let i = 1; while (i < line.length - 1 && at[i] < x) i++; const f = (x - at[i - 1]) / (at[i] - at[i - 1] || 1); return { time: a.t0 + k * 1000, lon: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * f, lat: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * f, accuracy: 6, speed: Math.abs(a.v) }; });
 }`, { name, f0, v, n, t0 });
 const switchOn = async (app, f) => { await app.page.evaluate((x) => { window.__here = x; }, f); await app.state('async () => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.startGps(true); }'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); };
-test('in the queue beside another cable nobody is told to sit on that lift', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => { // skied down to Corvara along the first metres of the Boè, now waiting
+test('in the queue beside another cable nobody is told to sit on that lift', T, () => with_({ at: '2026-12-28T08:50:00Z' }, async (app, p) => { // skied down to Corvara along the first metres of the Boè, now waiting
   const in_ = await cable(app, 'Boè', 0.05, -8, 14, at('09:00:00')); await switchOn(app, in_[0]); await app.run(in_); const end = in_.at(-1); await app.run(still([end.lon, end.lat], at('09:00:14'), 25)); assert.equal(await app.state('(S) => S.ride'), null);
   const by = await cable(app, 'Boè', 0, 9, 11, at('09:01:00')); await app.run(by); await app.run(still([by.at(-1).lon, by.at(-1).lat], at('09:01:11'), 8)); assert.equal(await app.state('(S) => S.ride'), null, 'the first metres beside a cable are no ride');
 }));
-test('a nearly flat gondola the other way round is a ride too', T, () => with_({ at: '2026-12-28T09:30:00Z' }, async (app, p) => {
+test('a nearly flat gondola the other way round is a ride too', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
   const f = await cable(app, 'Borest', 0.8, -4, 26, at('09:30:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Arabba');
   assert.match(await p.textContent('#fromLift'), /Borest/); assert.ok(!await app.state('(S) => S.route.steps.slice(0, 1).some((s) => s.k === "reach" && s.len > 150)')); const n = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name.startsWith("Borest")); return S.ride.node === l.a; }'); assert.ok(n);
 }));
-test('a gondola with a middle station: stay on, also after the phone slept through it', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
+test('a gondola with a middle station: stay on, also after the phone slept through it', T, () => with_({ at: '2026-12-28T09:10:00Z' }, async (app, p) => {
   const name = 'Kronplatz I /', f = await cable(app, name, 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'San Vigilio'); await p.click('#startNav'); await p.waitForSelector('#navCard');
   const a = await app.run(await cable(app, name, 0.13, 5, 6, at('09:20:40'))); assert.match(a.at(-1).text, /You are on Kronplatz I.*stay on at the next station/); assert.ok(!all(a).some((x) => /get off|Take the gondola Kronplatz I\b(?!I)/.test(x)), all(a).join(' | '));
   const b = await app.run(await cable(app, name, 0.8, 5, 25, at('09:27:10'))); assert.doesNotMatch(b.at(-1).text, /You are on/); assert.ok(!all(b).some((x) => /Take the gondola Kronplatz I\b(?! ?I)/.test(x)), all(b).join(' | '));
 }));
-test('in the wrong gondola and back again: get off at the next station, not "stay on"', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
+test('in the wrong gondola and back again: get off at the next station, not "stay on"', T, () => with_({ at: '2026-12-28T09:10:00Z' }, async (app, p) => {
   const f = await cable(app, 'Kronplatz I /', 0.08, 5, 24, at('09:20:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Riscone'); await p.click('#startNav'); await p.waitForSelector('#navCard');
   const a = await app.run(await cable(app, 'Kronplatz I /', 0.13, 5, 5, at('09:20:40'))); assert.match(a.at(-1).text, /get off at the next station/); assert.ok(!all(a).some((x) => /stay on/.test(x)));
 }));
-test('the lift stops soon after the ride was noticed: nobody is told to walk', T, () => with_({ at: '2026-12-28T09:30:00Z' }, async (app, p) => {
+test('the lift stops soon after the ride was noticed: nobody is told to walk', T, () => with_({ at: '2026-12-28T09:20:00Z' }, async (app, p) => {
   const f = await cable(app, 'Boè', 0.35, 5, 14, at('09:30:00')); await switchOn(app, f[0]); await app.run(f); await app.plan(null, 'Arabba'); await p.click('#startNav'); await p.waitForSelector('#navCard');
   const e = f.at(-1), out = await app.run(still([e.lon, e.lat], at('09:30:15'), 90)); assert.match(out.at(-1).text, /You are on Boè/); assert.ok(!all(out).some((x) => /walk|ski bus/i.test(x)), all(out).join(' | '));
 }));
-test('late for the last pass, in time again, late a second time: said both times', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => {
+test('late for the last pass, in time again, late a second time: said both times', T, () => with_({ at: '2026-12-28T08:50:00Z' }, async (app, p) => {
   const begin = await app.state('(S) => { const l = S.net.lifts.find((x) => /^Arabba Fly/.test(x.name)), q = S.net.nodes[l.a]; return [q.lon, q.lat]; }'); await switchOn(app, { lon: begin[0], lat: begin[1], accuracy: 8 }); await app.home('Arabba');
   await p.click('#tabSr'); await p.click('#dir [data-value=ccw]'); await p.waitForTimeout(150); await p.click('#find'); await p.waitForSelector('#startNav'); await app.start();
   const said = async (time) => all(await app.run(still(begin, at(time), 6))).filter((x) => /might not cross the last pass/.test(x)).length; // the clock alone decides: it is turned on and back

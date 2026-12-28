@@ -27,7 +27,7 @@ function got({ coords: c }) {
   const moving = c.speed > 1.2 && Number.isFinite(c.heading);
   S.pos = { lon: c.longitude, lat: c.latitude, accuracy: c.accuracy || 999, ele: c.altitude, speed: c.speed, course: moving ? c.heading : null };
   S.posAt = Date.now(); S.gps = 'on'; draw();
-  S.trail = S.trail.filter((q) => S.posAt - q.time < 20000); if (S.pos.accuracy <= 60) S.trail.push({ p: [S.pos.lon, S.pos.lat], time: S.posAt, acc: S.pos.accuracy }); // the last seconds, in memory only: they tell whether somebody sits on a lift
+  S.trail = S.trail.filter((q) => q.time <= S.posAt && S.posAt - q.time < 20000); if (S.pos.accuracy <= 60) S.trail.push({ p: [S.pos.lon, S.pos.lat], time: S.posAt, acc: S.pos.accuracy }); // the last seconds, in memory only: they tell whether somebody sits on a lift
   const f = first; first = false; gps.moved(f);
 }
 export function draw() { if (S.map && S.pos) S.map.setPosition({ ...S.pos, heading: S.pos.course ?? S.compass?.value, stale: stale() }); }
