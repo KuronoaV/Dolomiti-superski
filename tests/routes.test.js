@@ -5,7 +5,7 @@ import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { checkRoute, liftWindow } from '../docs/js/router.js';
-import { crossings, findHomes, AREAS } from '../docs/js/tour.js';
+import { crossings, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
 
@@ -118,6 +118,47 @@ test('only the way home: shorter than the circuit, same direction', () => {
   const full = planSellaronda(net, adj, 'cw', T('Arabba'), T('Selva'), { max: 2, date: DAY, min: 11 * 60 }), rest = planSellaronda(net, adj, 'cw', T('Arabba'), T('Selva'), { max: 2, date: DAY, min: 11 * 60, rest: true });
   connected(rest, 2, 'rest'); assert.ok(!full.ok || rest.lifts < full.lifts);
   assert.deepEqual(crossings(rest.legs).map((c) => c.pass), ['pordoi', 'sella']);
+});
+
+test('already on the way: straight home when home is near or the rest is not possible any more', () => {
+  const go = (dir, a, b, min) => planSellaronda(net, adj, dir, typeof a === 'string' ? T(a) : a, T(b), { max: 2, date: DAY, min, rest: true });
+  for (const [dir, a, b] of [['ccw', 'Colfosco', 'Corvara'], ['cw', 'Selva', 'Santa Cristina'], ['cw', 'Campitello', 'Canazei']]) {
+    const early = go(dir, a, b, 600), late = go(dir, a, b, 840), what = `${dir} ${a} → ${b}`;
+    connected(early, 2, what); assert.ok(early.straight || early.direct, `${what}: the short way is offered`); connected(early.direct || early, 2, what);
+    connected(late, 2, `${what} at 14:00`); assert.ok(late.straight && !late.tour && !late.pass && late.lifts <= 3, `${what} at 14:00: ${late.lifts} lifts`);
+  }
+  // sitting on a lift of the ring with home in this valley
+  for (const min of [812, 900]) { const r = go('cw', { type: 'gps', p: [11.76612, 46.54688] }, 'Santa Cristina', min); connected(r, 2, 'Fungeia'); assert.ok(r.straight && r.arrive < min + 90); }
+  // half way round there is no short cut: the circuit goes on
+  const mid = go('ccw', 'Arabba', 'Selva', 660); connected(mid, 2, 'Arabba → Selva'); assert.equal(mid.tour, 'ccw'); assert.ok(!mid.straight);
+});
+
+test('a closed lift anywhere on the ring never breaks the tour apart', () => {
+  let ok = 0;
+  for (const dir of ['cw', 'ccw']) for (const n of ['Selva', 'Santa Cristina', 'Corvara', 'Colfosco', 'La Villa', 'San Cassiano', 'Arabba', 'Canazei']) for (const x of tourLifts(net, dir)) {
+    const r = planSellaronda(net, adj, dir, T(n), T(n), { max: 2, date: DAY, min: 540, closed: new Set([x.l.id]) }), what = `${dir} ${n} without ${x.l.name}`;
+    assert.notEqual(r.reason, 'unsafe', `${what}: ${r.problems}`);
+    if (r.ok) { ok++; connected(r, 2, what); assert.ok(!r.legs.some((l) => l.k === 'lift' && l.l.id === x.l.id), what); }
+  }
+  assert.ok(ok > 90, String(ok));
+});
+
+test('Cortina reaches the far side of Faloria, with the short climb shown as a walk', () => {
+  for (const n of ['Rio Gere - Son Forca', 'Vitelli', 'Padeon']) {
+    const r = planRoute(net, adj, T('Cortina'), lift(n), { max: 3, date: DAY, min: 600 }); connected(r, 3, `Cortina → ${n}`);
+    assert.ok(r.steps.some((s) => s.k === 'piste' && s.foot && s.up > 10), n);
+  }
+});
+
+test('the last walk is a step of its own', () => {
+  let n = 0;
+  for (const [a, b] of [['Selva', 'Santa Cristina'], ['Corvara', 'San Cassiano'], ['Moso', 'Sesto'], ['Corvara', 'Selva'], ['Arabba', 'Corvara']]) {
+    const r = planRoute(net, adj, T(a), T(b), { max: 2, date: DAY, min: 540 }); connected(r, 2, `${a} → ${b}`);
+    const line = [...r.legs].reverse().find((l) => l.line).line, d = metres(...line[line.length - 1], ...T(b).p), last = r.steps[r.steps.length - 1];
+    if (d > 60) { n++; assert.equal(last.k, 'reach', `${a} → ${b} ends ${d.toFixed()} m away`); assert.ok(Math.abs(last.len - d) < 40, `${last.len} m shown, ${d.toFixed()} m real`); }
+    assert.ok(Math.abs(r.walk - r.legs.reduce((s, l) => s + (l.k === 'walk' || l.k === 'reach' || (l.e && l.e.foot) ? l.len : 0), 0)) < 1);
+  }
+  assert.ok(n >= 3, String(n));
 });
 
 test('limits are explained, not relaxed', () => {

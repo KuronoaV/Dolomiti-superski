@@ -14,6 +14,7 @@ export const BOARD_MARGIN = 5, UNKNOWN_HOURS = [9 * 60, 16 * 60];
 export const LINK_SILENT = 25; // metres: shorter mapping gaps are not worth a separate instruction
 const START_SEARCH = 250, LIFT_REACH = 1500;
 const usable = (e) => !e.freeride && !e.unsure;
+const walk = (d) => (d > 12 ? d / PACE.walk / 60 : 0); // minutes on foot
 /** Longest gap per kind of link; anything longer is a data error. */
 const GAP = { walk: 110, 'slope area': 260, other: 80 };
 
@@ -153,22 +154,21 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste));
-  const walk = (d) => (d > 12 ? d / PACE.walk / 60 : 0);
   for (const s of starts) {
     if (s.kind === 'node') add(S, { k: 's', to: s.n, d: s.d || 0 });
     else if (allowed(s.e)) {
-      add(S, { k: 'p', to: s.e.b, e: s.e, from: s.t, till: 1, d: s.d || 0 });
-      if (s.e.both) add(S, { k: 'p', to: s.e.a, e: s.e, rev: true, from: 1 - s.t, till: 1, d: s.d || 0 });
+      add(S, { k: 'p', to: s.e.b, e: s.e, from: s.t, till: 1, before: s.d || 0 });
+      if (s.e.both) add(S, { k: 'p', to: s.e.a, e: s.e, rev: true, from: 1 - s.t, till: 1, before: s.d || 0 });
     }
   }
   for (const g of ends) {
     if (g.kind === 'node') add(g.n, { k: 's', to: T, d: g.d || 0 });
     else if (allowed(g.e)) {
-      add(g.e.a, { k: 'p', to: T, e: g.e, from: 0, till: g.t, d: g.d || 0 });
-      if (g.e.both) add(g.e.b, { k: 'p', to: T, e: g.e, rev: true, from: 0, till: 1 - g.t, d: g.d || 0 });
+      add(g.e.a, { k: 'p', to: T, e: g.e, from: 0, till: g.t, after: g.d || 0 });
+      if (g.e.both) add(g.e.b, { k: 'p', to: T, e: g.e, rev: true, from: 0, till: 1 - g.t, after: g.d || 0 });
       for (const s of starts) if (s.kind === 'edge' && s.e === g.e) {
-        if (g.t >= s.t) add(S, { k: 'p', to: T, e: g.e, from: s.t, till: g.t, d: (s.d || 0) + (g.d || 0) });
-        else if (g.e.both) add(S, { k: 'p', to: T, e: g.e, rev: true, from: 1 - s.t, till: 1 - g.t, d: (s.d || 0) + (g.d || 0) });
+        if (g.t >= s.t) add(S, { k: 'p', to: T, e: g.e, from: s.t, till: g.t, before: s.d || 0, after: g.d || 0 });
+        else if (g.e.both) add(S, { k: 'p', to: T, e: g.e, rev: true, from: 1 - s.t, till: 1 - g.t, before: s.d || 0, after: g.d || 0 });
       }
     }
   }
@@ -188,7 +188,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
       if (x.k === 'p') {
         if (!allowed(x.e)) continue;
         const f = x.from === undefined ? 1 : x.till - x.from;
-        dt = pisteMinutes(x.e, x.e.len * f, x.rev) + walk(x.d || 0);
+        dt = pisteMinutes(x.e, x.e.len * f, x.rev) + walk(x.before || 0) + walk(x.after || 0);
         if (prefer && !prefer.has(x.e.id)) pen = dt * 2.5 + 0.4;
         if (x.e.unknown && !x.e.connection) pen += 0.5;
       } else if (x.k === 'l') {
@@ -219,7 +219,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const path = [];
   for (let v = T; v !== S;) { const { u, x } = prev[v]; path.push({ x, t0: time[u], t1: time[v], u, v }); v = u; }
   path.reverse();
-  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.map((p) => legOf(net, p)).filter(Boolean) };
+  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.flatMap((p) => legsOf(net, p)) };
 }
 
 function slice(line, from, till) {
@@ -234,12 +234,21 @@ function slice(line, from, till) {
   return out;
 }
 
+/** The walk to the first piste and from the last one are legs of their own: nobody should be left standing 600 m from the door. */
+function legsOf(net, p) {
+  const { x, u, v } = p, a = x.k === 'p' ? x.before || 0 : 0, b = x.k === 'p' ? x.after || 0 : 0;
+  const t0 = p.t0 + walk(a), t1 = p.t1 - walk(b), leg = legOf(net, { x, t0, t1, u, v });
+  return [
+    a > LINK_SILENT && { k: 'reach', len: a, line: null, t0: p.t0, t1: t0, u, v: u, start: true }, leg,
+    b > LINK_SILENT && { k: 'reach', len: b, line: null, t0: t1, t1: p.t1, u: v, v, start: false },
+  ].filter(Boolean);
+}
 function legOf(net, { x, t0, t1, u, v }) {
   const P = (n) => [net.nodes[n].lon, net.nodes[n].lat];
   if (x.k === 'p') {
     const from = x.from ?? 0, till = x.till ?? 1, f = till - from;
     const line = slice(x.rev ? [...x.e.line].reverse() : x.e.line, from, till);
-    return { k: 'piste', e: x.e, piste: x.e.piste, rev: !!x.rev, len: x.e.len * f, up: (x.rev ? x.e.down : x.e.up) * f, down: (x.rev ? x.e.up : x.e.down) * f, line, t0, t1, off: x.d || 0, u, v };
+    return { k: 'piste', e: x.e, piste: x.e.piste, rev: !!x.rev, len: x.e.len * f, up: (x.rev ? x.e.down : x.e.up) * f, down: (x.rev ? x.e.up : x.e.down) * f, line, t0, t1, u, v };
   }
   if (x.k === 'l') {
     let line = x.l.line;
@@ -270,14 +279,14 @@ export function toSteps(net, legs) {
     let last = steps[steps.length - 1];
     if (leg.k === 'walk' && leg.len <= LINK_SILENT) { gap = leg; if (last) { last.line.push(leg.line[1]); last.t1 = leg.t1; } continue; }
     if (leg.k === 'piste') {
-      const p = net.pistes[leg.piste], unnamed = !p.name && !p.ref;
-      const q = last && last.k === 'piste' ? net.pistes[last.piste] : null;
-      const sameName = q && !p.foot && !q.foot && ((p.name && p.name.toLowerCase() === q.name.toLowerCase()) || (p.ref && p.ref === q.ref && (!p.name || !q.name)));
-      const same = q && (last.piste === leg.piste || sameName || (last.d === p.d && last.unnamed && unnamed && last.connection === p.connection && p.foot === q.foot));
+      const p = net.pistes[leg.piste], unnamed = !p.name && !p.ref, foot = leg.e.foot;
+      const q = last && last.k === 'piste' && last.foot === foot ? net.pistes[last.piste] : null;
+      const sameName = q && !foot && ((p.name && p.name.toLowerCase() === q.name.toLowerCase()) || (p.ref && p.ref === q.ref && (!p.name || !q.name)));
+      const same = q && (last.piste === leg.piste || sameName || (last.d === p.d && last.unnamed && unnamed && last.connection === p.connection));
       // A short unnamed connector belongs to the piste before it.
-      const filler = q && unnamed && !p.foot && !q.foot && leg.len < 120 && leg.e.limit <= Math.max(last.limit, 1);
+      const filler = q && unnamed && !foot && leg.len < 120 && leg.e.limit <= Math.max(last.limit, 1);
       if (same || filler) { extend(last, leg); last.d = Math.max(last.d, p.d); }
-      else push({ k: 'piste', piste: leg.piste, d: p.d, limit: leg.e.limit, unnamed, connection: p.connection, foot: p.foot, len: leg.len, up: leg.up, down: leg.down, t0: leg.t0, t1: leg.t1, line: leg.line, legs: [leg] });
+      else push({ k: 'piste', piste: leg.piste, d: p.d, limit: leg.e.limit, unnamed, connection: p.connection, foot, len: leg.len, up: leg.up, down: leg.down, t0: leg.t0, t1: leg.t1, line: leg.line, legs: [leg] });
     } else if (leg.k === 'lift') push({ k: 'lift', lift: leg.l.id, rev: leg.rev, len: leg.len, up: 0, down: 0, t0: leg.t0, t1: leg.t1, ride: leg.ride, line: leg.line, to: leg.v, legs: [leg] });
     else push({ k: leg.k, len: leg.len, up: 0, down: 0, t0: leg.t0, t1: leg.t1, line: leg.line || [], start: leg.start, legs: [leg] });
     gap = null;
@@ -311,9 +320,13 @@ export function toSteps(net, legs) {
 
 /** Proof that a route is physically continuous; used by tests and at run time before showing a route. */
 export function checkRoute(net, route, max = 3) {
-  const bad = [];
-  let end = null;
-  for (const leg of route.legs) {
+  const bad = [], N = net.nodes.length;
+  let end = null, at = null;
+  route.legs.forEach((leg, i) => {
+    // Every leg starts at the junction where the one before ended; only the first may start anywhere.
+    const prev = route.legs[i - 1];
+    if (prev && !(prev.k === 'reach' && prev.start && prev.v >= N) && (leg.u === N || (at !== null && leg.u < N && leg.u !== at) || (at === null && leg.k !== 'reach'))) bad.push(`jump before ${leg.k}`);
+    at = leg.v < N ? leg.v : null;
     if (leg.k === 'piste') {
       if (leg.e.limit > max) bad.push(`piste ${leg.piste} above limit`);
       if (leg.rev && !leg.e.both) bad.push(`piste ${leg.piste} against direction`);
@@ -327,6 +340,6 @@ export function checkRoute(net, route, max = 3) {
       if (end) { const g = metres(end[0], end[1], leg.line[0][0], leg.line[0][1]); if (g > 3) bad.push(`gap of ${g.toFixed()} m before ${leg.k}`); }
       end = leg.line[leg.line.length - 1];
     }
-  }
+  });
   return bad;
 }

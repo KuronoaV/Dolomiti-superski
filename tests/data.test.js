@@ -45,6 +45,24 @@ test('difficulty is never easier than the official list or the map', () => {
   for (const e of net.edges) { const p = net.pistes[e.piste]; assert.ok(e.limit >= p.d, p.name); }
 });
 
+test('runs that valley sites and the official list grade harder than the map', () => {
+  const run = (n, ref, area) => net.pistes.filter((p) => p.name === n && p.ref === ref && p.area === area);
+  for (const [n, ref, area, d] of [['Pré da Peres 32 V', '32', 'kronplatz', 3], ['Pre da Peres 32', '32R', 'kronplatz', 3], ['Kreuzberg', '1', 'dreizinnen', 2], ['Lärchen', '22', 'dreizinnen', 2], ['Ried', '16', 'kronplatz', 2], ['2000', '31', 'civetta', 2]]) {
+    const ps = run(n, ref, area); assert.ok(ps.length, `${n} ${ref}`); for (const p of ps) assert.ok(p.d >= d, `${n} ${ref}: ${p.d}`);
+  }
+});
+
+test('lifts and runs carry their own official record', () => {
+  const l = (n) => net.lifts.find((x) => x.name === n), at = (x) => liftWindow(x, '2026-12-28').to;
+  assert.equal(l('Rotwand - Croda Rossa').official, '7_551'); assert.equal(l('Croda Rossa').official, '7_552'); assert.equal(at(l('Croda Rossa')), 16 * 60 + 15);
+  assert.equal(at(l('Col Drusciè - Ra Valles')), 15 * 60 + 30, 'the earlier of two published closing times');
+  const linked = net.pistes.filter((p) => p.official && !p.freeride);
+  assert.ok(linked.length > 750 && new Set(linked.map((p) => p.official)).size > 700, String(linked.length));
+  assert.ok(linked.every((p) => !p.official.startsWith('0_')), 'withdrawn record');
+  // the number stands on its own, not inside the name
+  for (const p of net.pistes) assert.ok(!/^\d{1,3}[a-z]?\s*[-:]?\s+(?!Torri|Zinnen|Cime)\p{L}/iu.test(p.name), `${p.name} / ${p.ref}`);
+});
+
 test('both Sellaronda routes have every lift of the official map', () => {
   assert.equal(tourLifts(net, 'cw').length, ORDER.cw.length); assert.equal(ORDER.cw.length, 16);
   assert.equal(tourLifts(net, 'ccw').length, ORDER.ccw.length); assert.equal(ORDER.ccw.length, 18);

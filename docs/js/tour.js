@@ -123,7 +123,8 @@ export function planTour(net, adj, dir, starts, ends, opts = {}) {
     const x = lifts[(first.i + k) % lifts.length], ref = x.l;
     const w = opts.useHours && opts.date ? liftWindow(ref, opts.date) : { known: false };
     const shut = (opts.closed && opts.closed.has(ref.id)) || (w.known && !w.open);
-    if (shut) { skipped.push(ref); continue; }
+    // The first lift is shut: the tour still starts where the skier stands, at its station.
+    if (shut) { skipped.push(ref); from ??= boardAt(x); continue; }
     if (from !== null) {
       const r = findRoute(net, adj, [{ kind: 'node', n: from }], [{ kind: 'node', n: boardAt(x) }], { ...o, depart: t });
       if (!r.ok) return { ok: false, reason: 'chain', at: ref, blocked: r.blocked, legs };

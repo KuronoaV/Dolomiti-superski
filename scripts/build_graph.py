@@ -7,7 +7,7 @@ Rules that matter for safety:
 * Freeride, ungroomed, closed and abandoned ways are never used for directions.
 * Small mapping gaps are bridged by short links that are kept as separate, visible steps.
 """
-import collections, json, math, re, sys, unicodedata
+import collections, json, math, os, re, sys, unicodedata
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -216,6 +216,14 @@ def match(li, oi):
     LIFTS[li]["off"] = off[oi]
 
 
+# Records with the positions of another lift (read 2026-12-27): the Rotwand gondola and the drag lift above it have each other's
+# coordinates, length and height tell them apart; the active record of the Ra Valles cable car carries the stations of the chairlift.
+FIRST = {"Rotwand - Croda Rossa": "7_551", "Croda Rossa": "7_552", "Col Drusciè - Ra Valles": "1_1796635792"}
+for li, l in enumerate(LIFTS):
+    if l["t"].get("name") in FIRST:
+        match(li, next(i for i, o in enumerate(off) if o["id"] == FIRST[l["t"]["name"]]))
+        report["paired by hand first"].append((l["t"]["name"], l["type"], round(l["len"]), LIFTS[li]["off"]["name"], LIFTS[li]["off"]["len"]))
+assert len(report["paired by hand first"]) == len(FIRST), "a hand-made pair no longer fits"
 for s, li, oi, d in sorted(cand):
     if li in usedl or oi in usedo:
         continue
@@ -264,6 +272,12 @@ for l in LIFTS:
     l["area"] = AREA.get(l["rid"], "other")
     keep.append(l)
 LIFTS = keep
+for l in LIFTS:
+    o = l.get("off")
+    if o and o["len"] and l["len"] > 250 and not 0.5 < o["len"] / l["len"] < 2:
+        report["matched lift, length differs"].append((l["t"].get("name"), l["type"], round(l["len"]), "official", o["name"], o["len"], o["id"]))
+    if o and not o["active"]:
+        report["matched lift, record withdrawn"].append((l["t"].get("name"), o["name"], o["id"]))
 for i, o in enumerate(off):
     if i not in usedo:
         report["official lift not found in OSM"].append((o["region"], o["num"], o["name"], o["v"] and [round(c, 4) for c in o["v"]], o["m"] and [round(c, 4) for c in o["m"]], o["active"]))
@@ -645,11 +659,16 @@ for p in PW:
                 elif p["ow"] == "no":  # mapped as two-way: believed as long as the way back is a short push, not a climb
                     both = down <= max(8, L * 0.04)
                     report["two-way piste, kept" if both else "two-way piste, too steep to go back"].append((p["name"] or p["ref"], p["way"], round(L), round(up), round(down)))
+                # a short two-way link that climbs: nobody skis up there, it is shown as a stretch on foot
+                foot = p["foot"] or both and up > max(12, L * 0.12)
+                if foot and not p["foot"]:
+                    assert L < 150, "a long climb must not become a walk"
+                    report["short climb, shown as on foot"].append((p["name"] or p["ref"], p["way"], round(L), round(up)))
                 # drawn uphill: its real direction is not certain, so it is shown without arrows and never used for directions
                 unsure = not both and not p["free"] and not p["foot"] and up > max(12, L * 0.12)
                 if unsure or up > max(8, L * 0.08) and not p["free"] and not p["foot"]:
                     report["piece climbs"].append((p["name"] or p["ref"], p["way"], round(L), round(up), p["ow"], "not used" if unsure else "used"))
-                EDGES.append(dict(g=p["g"], nodes=cur, L=L, up=up, down=down, both=both, free=p["free"], kind=p["kind"], d=p["d"], way=p["way"], foot=p["foot"], unsure=unsure))
+                EDGES.append(dict(g=p["g"], nodes=cur, L=L, up=up, down=down, both=both, free=p["free"], kind=p["kind"], d=p["d"], way=p["way"], foot=foot, unsure=unsure))
                 wayedges[p["way"]].append(len(EDGES) - 1)
                 groups[p["g"]]["len"] += L
             cur = [n]
@@ -698,35 +717,99 @@ for gi, g in enumerate(groups):
     g["rid"] = votes.most_common(1)[0][0]
     g["area"] = AREA.get(g["rid"], "other")
 
-# ---------------------------------------------------------------- cross-check difficulty with the official slope list
+# ---------------------------------------------------------------- the official slope list: number, difficulty, link to the reported status
 norm = lambda s: re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()).strip()
 OD = {"2": 1, "4": 2, "6": 3}
-slopes = [dict(id=i["Id"].split(":")[-1], name=i["Shortname"], num=(i.get("Number") or ""), d=OD.get(i.get("Difficulty"), 0), p=(i["GpsPoints"]["position"]["Longitude"], i["GpsPoints"]["position"]["Latitude"]))
-          for i in dss if ":slope:" in i["Id"] and (i.get("GpsPoints") or {}).get("position")]
+clean = lambda n: re.sub(r"(?<=\d) (?=[a-zA-Z]$)", "", (n or "").strip())  # "40 A" is written 40A on the signs
+slopes = {}
+for i in dss:
+    if ":slope:" in i["Id"] and i.get("Active") is not False:
+        q = (i.get("GpsPoints") or {}).get("position")
+        o = i["Id"].split(":")[-1]
+        slopes[o] = dict(id=o, name=re.sub(r"\s+", " ", i["Shortname"]).strip(), num=clean(i.get("Number")), d=OD.get(i.get("Difficulty"), 0), len=i.get("DistanceLength") or 0,
+                         area=AREA.get(i["Mapping"]["dss"].get("skiarea_rid")), p=q and (q["Longitude"], q["Latitude"]))
 gline = collections.defaultdict(list)
 for e in EDGES:
     gline[e["g"]].append(LineString([xy(*NODE[n]) for n in e["nodes"]]))
 STOPW = {"pista", "skiweg", "piste", "slope", "di", "la", "il", "del", "della", "the", "variante", "raccordo", "nera", "rossa", "blu"}
+numb = lambda s: (s or "").lstrip("0").lower()
+bag = lambda s: set(norm(s).split()) - STOPW
+# many names carry the number of the run ("54 Pra di Tori", "13 - Helm Vierschach - 13 - Elmo Versciaco"); 5 Torri, 3-Tre and the like are real names
+LEAD = re.compile(r"^(\d{1,3}[a-zA-Z]?)(?:\s+-\s+|-\s+|:\s+|\s+)(?=[^\W\d_])(?!Torri|Zinnen|Cime)")
+def number_apart(g):
+    m = LEAD.match(g["name"])
+    if m and (not g["ref"] or numb(g["ref"]) == numb(m[1])):
+        g["ref"] = g["ref"] or m[1].lstrip("0") or m[1]
+        g["name"] = re.sub(r"\s+-\s+", " - ", re.sub(r"(?<!\w)" + m[1] + r"(?:\s+-\s+|-\s+|:\s+|\s+)", "", g["name"])).strip()
+    elif not g["ref"] and re.fullmatch(r"\d{1,3}[a-zA-Z]?", g["name"]):
+        g["ref"], g["name"] = g["name"], ""
+
+
+for g in groups:
+    number_apart(g)
+# pairs checked one by one against number, name, length, height and position of both records (official id -> OpenStreetMap ways)
+HAND = {w: o for o, ws in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "slope_links.json"))).items() for w in ws}
 for gi, g in enumerate(groups):
-    if not g["name"] or g["kind"] != "downhill" or g["free"]:
+    if g["free"] or g["foot"] or not gline[gi]:
         continue
-    toks = [set(norm(x).split()) - STOPW for x in [g["name"], *g["nm"].values()]]
-    hits = []
-    for s in slopes:
-        if not inside(s["p"]):
-            continue
-        st = set(norm(s["name"]).split()) - STOPW
-        if st and any(tk and (tk == st) for tk in toks):
-            pt = Point(xy(*s["p"]))
-            d = min(x.distance(pt) for x in gline[gi])
+    by = collections.Counter(HAND[w] for w in g["ways"] if w in HAND)
+    if by:
+        o = by.most_common(1)[0][0]
+        if o in slopes:
+            g["off"] = o
+        else:
+            report["hand-made slope link, record gone"].append((g["name"], g["ref"], o))
+        continue
+    if not g["name"] or g["kind"] != "downhill":
+        continue
+    own, hits = [bag(x) for x in [g["name"], *g["nm"].values()]], []
+    for s in slopes.values():
+        if s["p"] and inside(s["p"]) and bag(s["name"]) and bag(s["name"]) in own:
+            d = min(x.distance(Point(xy(*s["p"]))) for x in gline[gi])
             if d < 400:
-                hits.append((d, s))
+                hits.append((numb(s["num"]) != numb(g["ref"]), s["d"] != g["d"], d, s["id"]))
     if hits:
-        d, s = min(hits, key=lambda h: (h[1]["d"] != g["d"], h[0]))
-        g["off"] = s["id"]
-        if s["d"] and s["d"] != g["d"]:
-            report["difficulty differs from official list"].append((g["name"], g["area"], "osm", g["d"], "official", s["d"], round(d)))
-            g["do"] = s["d"]
+        g["off"] = min(hits)[3]
+# further sections of the same run: same area, number and name; where a number has records of two grades, the one of the same grade, else the harder one
+family = collections.defaultdict(list)
+for gi, g in enumerate(groups):
+    if not g["free"] and not g["foot"] and gline[gi] and g["name"]:
+        family[(g["area"], numb(g["ref"]), " ".join(sorted(bag(g["name"]))))].append(gi)
+for (area, no, nm), ids in family.items():
+    recs = {groups[i]["off"] for i in ids if "off" in groups[i]}
+    if not recs or not nm:
+        continue
+    recs |= {s["id"] for s in slopes.values() if s["area"] == area and no and numb(s["num"]) == no and " ".join(sorted(bag(s["name"]))) == nm}
+    linked = [j for j in ids if "off" in groups[j]]
+    for i in ids:
+        if "off" not in groups[i] and min(a.distance(b) for j in linked for a in gline[i] for b in gline[j]) < 1500:
+            g = groups[i]
+            g["off"] = min(recs, key=lambda o: (slopes[o]["d"] != g["d"], slopes[o]["d"] < g["d"], abs(slopes[o]["d"] - g["d"]), o))
+            report["section of a linked run"].append((g["name"], g["ref"], g["area"], "osm", g["d"], round(g["len"]), "official", slopes[g["off"]]["d"], g["off"]))
+# graded harder on the slope list of the operator's own website than in both other sources (dreizinnen.com, read 2026-12-28)
+SITE = {("dreizinnen", "22", "Lärchen"): 2, ("dreizinnen", "10c", "Parfal"): 2}
+digits = lambda x: re.sub(r"\D", "", x).lstrip("0")
+for g in groups:
+    s = slopes.get(g.get("off"), {})
+    hard = max(s.get("d", 0), SITE.get((g["area"], g["ref"], g["name"].split(" - ")[0]), 0))
+    if hard and hard != g["d"]:  # the app always goes by the harder of the two grades
+        report["difficulty differs from official list"].append((g["name"], g["ref"], g["area"], "osm", g["d"], "official", hard, round(g["len"]), g.get("off")))
+        g["do"] = hard
+    if not s:
+        continue
+    if not g["name"]:
+        g["name"] = re.sub(r"(?<=\w)- ", " - ", re.sub(r"^Filler - Villn.*", "Filler", s["name"])); report["name from the official list"].append((s["name"], s["num"], round(g["len"]), g["off"]))
+    if re.fullmatch(r"\d{1,3}(?:[a-zA-Z]|bis)?", s["num"]):
+        if not g["ref"]:
+            g["ref"] = s["num"]; report["number from the official list"].append((g["name"], s["num"], g["off"]))
+        elif digits(g["ref"]) != digits(s["num"]) and re.fullmatch(r"\d{1,3}[a-zA-Z]?", g["ref"]):
+            report["number differs, official one shown"].append((g["name"], g["area"], "osm", g["ref"], "official", s["num"], g["off"]))
+            g["refosm"], g["ref"] = g["ref"], s["num"]
+            number_apart(g)
+used = {g.get("off") for g in groups}
+for o, s in slopes.items():
+    if o not in used:
+        report["official slope not linked"].append((o, s["num"], s["name"], s["area"], s["len"], s["d"]))
 report["_counts"] = dict(lifts=len(LIFTS), lifts_official=len(usedl), piste_ways=len(PW), groups=len(groups), groups_official=sum("off" in g for g in groups),
                          edges=len(EDGES), links=collections.Counter(w for _, w in LINKS.values()), areas=len(AREAS))
 
@@ -800,6 +883,7 @@ for g in groups:
     if g["foot"]: x["w"] = 1
     if "off" in g: x["off"] = g["off"]
     if "do" in g: x["do"] = g["do"]
+    if "refosm" in g: x["r2"] = g["refosm"]
     groups_out.append(x)
 areas_out = [dict(d=a["d"], n=a["name"], f=1 if a["free"] else 0, g=shape(a["nodes"])) for a in AREAS]
 # one soft outline and one label point per ski area, for the far view

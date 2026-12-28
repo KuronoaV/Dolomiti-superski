@@ -69,6 +69,7 @@ export function planRoute(net, adj, from, to, opts) {
 
 export function planSellaronda(net, adj, dir, from, home, opts) {
   // rest: true = from here on towards home only; sequence = the lifts left of a tour already begun.
+  // With rest the answer may be the plain way home (straight: true), or carry it as an alternative (direct).
   const { max = 3, date, min, closed = null, closedPistes = null, pass = null, rest = false } = opts;
   if (max < 2) return { ok: false, reason: 'difficulty', needs: 2 };
   const out = pass ? tourLifts(net, dir).filter((x) => !pass.has(x.l.id)).map((x) => x.l.id) : [];
@@ -78,14 +79,21 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
   const ends = endsFor(net, home);
   const useHours = inSeason(net, date);
   let last = null;
+  // Already on the way: home may be round the corner, or the rest of the circuit may not be possible in time any more.
+  const direct = rest ? planRoute(net, adj, from, home, opts) : null, straight = direct && direct.ok ? { ...direct, straight: true } : null;
   for (const s of sets) {
     if (!s.length) continue;
     const sequence = opts.sequence || (rest ? restOfTour(net, adj, dir, s, home, { max, closed, closedPistes, pass }) : null);
     if (rest && !sequence) continue;
     const r = planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, pass, sequence });
-    if (r.ok) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id) }, max);
+    if (r.ok) {
+      const x = finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id) }, max);
+      if (!straight || straight.pass || !x.ok) return x.ok || !straight ? x : straight;
+      return x.pass && x.pass.level === 'late' ? straight : { ...x, direct };
+    }
     last = last && last.reason !== 'start' ? last : r;
   }
+  if (straight) return straight;
   return { ok: false, reason: 'tour', detail: last ? last.reason : 'start', at: last && last.at ? last.at.id : null, time: last ? last.time : null };
 }
 
