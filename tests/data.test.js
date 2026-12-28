@@ -37,7 +37,8 @@ test('all twelve areas have their lifts, pistes, places and official records', (
 
 test('lifts run uphill, and only lifts mapped as two-way run down', () => {
   for (const l of net.lifts) if (!l.two && l.type !== 'magic_carpet') assert.ok(net.nodes[l.b].ele - net.nodes[l.a].ele > -25, `${l.name} ${net.nodes[l.a].ele} -> ${net.nodes[l.b].ele}`);
-  for (const n of ['Borest', 'Arabba Fly']) assert.ok(net.lifts.find((l) => l.name.startsWith(n)).two, n);
+  for (const n of ['Borest', 'Arabba Fly', 'Pradüc']) { const l = net.lifts.find((x) => x.name.startsWith(n)); assert.ok(l.two && l.across && !l.ask, `${n}: runs both ways, nobody has to ask`); }
+  for (const l of net.lifts) if (l.guess || (l.two && l.type === 'chair_lift' && Math.abs(l.dz) > 40)) assert.ok(l.ask, `${l.name}: riding down is for the staff to allow`);
 });
 
 test('difficulty is never easier than the official list or the map', () => {

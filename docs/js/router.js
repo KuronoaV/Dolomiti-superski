@@ -200,7 +200,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
           if (t === null) { blocked.add(l.id); continue; }
         }
         dt = t - time[u] + x.ride;
-        pen = 2 + (x.rev ? 12 : 0);
+        pen = 2 + (x.rev && !l.across ? 12 : 0);
         if (preferLifts && !preferLifts.has(l.id)) pen += 15;
       } else if (x.k === 'w') {
         if (x.w.limit > max) continue;

@@ -1,5 +1,5 @@
 // Live navigation: follows the position along the route, says what comes next, finds a new way when the skier leaves it.
-import { S, $, saved, today, liftOf, liftName, itemName, stale, homeName, homeItem, niceDate } from './core.js';
+import { S, $, saved, ios, today, liftOf, liftName, itemName, stale, homeName, homeItem, niceDate } from './core.js';
 import { metres } from './net.js';
 import { liftWindow, project, UNKNOWN_HOURS } from './router.js';
 import { Tracker, turnTo, ridingLift, prompt } from './guide.js';
@@ -28,8 +28,8 @@ let starting = false;
 export async function startNav() {
   if (!S.route || starting) return;
   // Sound, compass and position are only allowed in answer to the tap itself.
-  unlock(); startGps(true); startCompass(true);
-  const now = rome(), old = S.route;
+  const first = unlock(); startGps(true); startCompass(true);
+  const now = rome(), old = S.route; let wait = 1500;
   if (old.date !== now.date || Math.abs(old.depart - now.min) > 90) { // a plan for another time: its times and warnings would be wrong now
     const keep = { route: old, homeAfter: S.homeAfter, when: S.when };
     starting = true; S.when = { ...now, now: true }; toast(t('finding'), 15000);
@@ -40,9 +40,9 @@ export async function startNav() {
       if (isOpen('route')) { redraw('route'); $('startFail')?.scrollIntoView({ block: 'center' }); }
       return;
     }
-    toast(t('planNow'), 4000);
+    toast(t('planNow'), 4000); wait = 4200;
   }
-  if (S.voice && !hasVoice()) setTimeout(() => { if (S.nav && !hasVoice()) toast(t('noVoice'), 6000); }, 1500);
+  if (S.voice) setTimeout(() => { if (!S.nav || !S.voice) return; if (!hasVoice()) toast(t('noVoice'), 6000); else if (ios && first) toast(t('silent'), 7000); }, wait);
   S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
   begin(S.route, S.routeTo);
   keepAwake(true); close();
@@ -271,7 +271,7 @@ PAGES.navlist = () => {
   return { title: t('steps'), sub: itemName(n.to), body: [
     box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
     cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: time(s.t0 + (i >= n.step ? d : 0)), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
-    cells(toggle('navSay', S.voice, t('voiceSet'), null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
+    cells(toggle('navSay', S.voice, t('voiceSet'), S.voice ? t('silent') : null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
 };
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets

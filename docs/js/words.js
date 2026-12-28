@@ -13,7 +13,7 @@ const liftWord = (l) => l.name || (l.ref ? t('liftNo', { n: l.ref }) : '');
 export function stepText(s, size = '') {
   if (s.k === 'lift') {
     const l = liftOf(s.lift);
-    return { name: `${cap(t(l.type))} ${liftName(l) === cap(t(l.type)) ? '' : liftName(l)}`.trim(), sign: liftSign(l.type, size), title: t(s.rev ? 'rideDown' : 'takeUp', { k: liftNoun(l.type), n: l.name || l.ref ? liftName(l) : '' }).trim(), sub: `${Math.round(s.t1 - s.t0)} ${t('min')}${s.rev ? `, ${t('askDown')}` : ''}` };
+    return { name: `${cap(t(l.type))} ${liftName(l) === cap(t(l.type)) ? '' : liftName(l)}`.trim(), sign: liftSign(l.type, size), title: t(s.rev && !l.across ? 'rideDown' : 'takeUp', { k: liftNoun(l.type), n: l.name || l.ref ? liftName(l) : '' }).trim(), sub: `${Math.round(s.t1 - s.t0)} ${t('min')}${s.rev && l.ask ? `, ${t('askDown')}` : ''}` };
   }
   if (s.k === 'piste') {
     const p = pisteOf(s.piste), nm = pisteName(p), len = `${dist(s.len)}${s.down > 5 ? `, ↓ ${Math.round(s.down)} m` : ''}`;
@@ -38,7 +38,7 @@ const numbers = (s) => s.replace(/\(([^)]*)\)/g, ', $1').replace(/\s+/g, ' ');
 
 export function spokenStep(s, turn = null) {
   let x;
-  if (s.k === 'lift') { const l = liftOf(s.lift); x = t(s.rev ? 'sayDown' : 'sayTake', { k: liftNoun(l.type), n: liftWord(l) }); } else if (s.k === 'piste') {
+  if (s.k === 'lift') { const l = liftOf(s.lift); x = t(s.rev && !l.across ? 'sayDown' : 'sayTake', { k: liftNoun(l.type), n: liftWord(l) }); } else if (s.k === 'piste') {
     const p = pisteOf(s.piste), nm = p.name || p.ref || '', d = hardestOf(s), m = spokenDistance(s.len), conn = s.connection && !nm;
     if (s.foot) x = t('sayWalk', { m });
     else if (turn) x = t(conn ? 'sayTurnConn' : 'sayTurn', { t: turnWord(turn), c: d ? t(`d${d}`) : '', n: nm });

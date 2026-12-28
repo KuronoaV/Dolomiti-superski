@@ -15,14 +15,16 @@ function choose() {
 synth?.addEventListener?.('voiceschanged', () => { voice = choose(); });
 export const hasVoice = () => !!(synth && (voice ||= choose()));
 
-/** Browsers allow speech only after a tap: say something silent on the Start button. */
+/** Browsers allow speech only after a tap: say something silent on the Start button. True the first time. */
 export function unlock() {
-  if (!synth || tried) return;
+  if (!synth || tried) return false;
   tried = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u);
+  return true;
 }
 export function say(text, urgent = false) {
   if (!synth || !text) return;
-  if (urgent) synth.cancel();
+  if (urgent && (synth.speaking || synth.pending)) synth.cancel();
+  if (synth.paused) synth.resume(); // an iPhone may leave the voice on pause after the app was in the background
   voice = choose() || voice;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = voice ? voice.lang : getLang() === 'it' ? 'it-IT' : 'en-GB'; if (voice) u.voice = voice;

@@ -41,9 +41,12 @@ export function buildNet(raw) {
     p.edges.push(id);
     return e;
   });
+  // Lifts that take skiers both ways as a matter of course: ridden "down" on the Sellaronda, or hardly climbing at all.
+  const ring = new Set(Object.values(raw.sella).flatMap((s) => s.lifts.filter(([, way]) => way < 0).map(([i]) => i))), across = (l, id) => l.two === 1 && (ring.has(id) || Math.abs(l.dz) < l.len * 0.12);
   const lifts = raw.lifts.map((l, id) => ({
     id, name: l.n, ref: l.ref, type: l.t, a: l.a, b: l.b, len: l.len, dz: l.dz, min: l.min, estimated: !!l.est,
     two: !!l.two, guess: l.two === 2, // guess: assumed to carry people down because no piste does
+    across: across(l, id), ask: !!l.two && !ring.has(id) && !(across(l, id) && (!/chair|mixed/.test(l.t) || Math.abs(l.dz) < l.len * 0.03)), // ask: the staff decide whether one may ride down
     area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, hours: l.h || [], line: decode(l.g),
   }));
   const links = raw.links.map(([a, b, len, why, limit]) => ({ a, b, len, why, limit }));

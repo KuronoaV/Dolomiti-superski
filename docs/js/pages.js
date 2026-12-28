@@ -163,7 +163,7 @@ PAGES.route = () => {
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
       r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
       worst ? h('div', { class: 'box' }, pisteSign(worst, '', 's'), h('div', {}, h('b', {}, t('hardest', { c: t(`d${worst}`) })), r.unknown && h('span', {}, t('hardestUnknown')))) : null,
-      a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : box('good', 'home', t('homeAfterOk', { h: homeName(), t: a.latest ? hm(a.latest) : '16:00' }))) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
+      a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : a.latest && box('good', 'home', t('homeAfterOk', { h: homeName(), t: hm(a.latest) }))) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
       !homeItem() && cells(row({ sign: plainSign('home'), title: t('setHome'), sub: t('homeHint'), onclick: () => open('homepick', { back: 'route' }) })),
       avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
       r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
