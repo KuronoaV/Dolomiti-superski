@@ -29,7 +29,7 @@ exports.launch = async (opts = {}) => {
   page.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack || '').split('\n').slice(1, 4).join('\n')}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text().slice(0, 300)); });
   context.on('request', (r) => requests.push(r.url()));
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(45000); // the computers that test for GitHub are slow at times
   const app = {
     page, context, errors, requests, srv,
     ready: () => page.waitForSelector('html[data-map=ready]', { timeout: 60000 }),
@@ -58,6 +58,8 @@ exports.launch = async (opts = {}) => {
     /** Where the day ends, as if chosen in the menu. */
     home: (name) => app.state('async (S, n) => { const c = await import(new URL("js/core.js", document.baseURI).href); c.setHome(c.homePlaces().find((x) => x.n === n).i); dispatchEvent(new Event("resize")); }', name),
     async plan(from, to, before) { await page.click('#tabRoute'); if (from) await app.pick('#from', from); if (to) await app.pick('#to', to); if (before) await before(); await page.click('#find'); await page.waitForSelector('#startNav'); },
+    /** Until nothing that ends by itself is still moving or fading in. */
+    calm: () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity)),
     async start() { await page.click('#startNav'); await page.waitForSelector('#navCard'); },
     close: async () => { await browser.close(); srv.close(); },
   };

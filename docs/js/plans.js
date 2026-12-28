@@ -39,7 +39,7 @@ export async function plan(kind, { from, to, dir, rest } = {}) {
   const w = startTime(), o = options(w.date, w.min), start = placeOf(from);
   const r = kind === 'tour' ? planSellaronda(S.net, S.adj, dir, start, to, { ...o, rest }) : planRoute(S.net, S.adj, start, to, o);
   if (!r.ok) return (S.fail = r);
-  S.route = r; S.routeTo = to; S.routeFrom = from; S.homeAfter = afterHome(r, to);
+  S.route = r; S.routeTo = to; S.routeFrom = from; S.routeAt = start.p; S.routeRest = rest; S.homeAfter = afterHome(r, to);
   return r;
 }
 

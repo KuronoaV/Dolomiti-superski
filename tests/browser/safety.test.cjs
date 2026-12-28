@@ -63,7 +63,7 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     const say = () => app.state('async () => { const s = await import(new URL("js/sheet.js", document.baseURI).href); s.toast("One short message of the usual length, in two lines.", 20000); }');
     const apart = (sel) => p.evaluate((sel) => { const a = document.getElementById('toast').getBoundingClientRect(), b = document.querySelector(sel).getBoundingClientRect(); return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }, sel);
     await app.open(); await say(); await p.click('#btnMenu'); assert.ok(await apart('#sheet'), 'sideways, beside the page'); await p.click('#btnClose'); assert.ok(await apart('#dock') && await apart('#bar'), 'sideways, page closed');
-    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(100); assert.ok(await apart('#dock') && await apart('#bar'), 'turned upright');
+    await p.setViewportSize({ width: 390, height: 844 }); assert.ok(await app.until(async () => await apart('#dock') && await apart('#bar'), Boolean, 5000), 'turned upright');
     await p.click('#btnMenu'); await say(); await p.click('#btnClose'); assert.ok(await apart('#dock') && await apart('#bar'), 'upright, page closed');
     await app.plan('Selva', 'Corvara'); await app.start(); await say(); await p.click('#navEnd'); assert.equal(await p.$('#toast'), null); assert.ok(await p.isVisible('#resume'));
   }));

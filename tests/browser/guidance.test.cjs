@@ -18,6 +18,15 @@ test('in the evening a plan for tomorrow does not start, and says why', T, () =>
   assert.match(await p.textContent('#startFail'), /29 Dec at 09:00.*Right now: .*close/); assert.equal(await app.state('(S) => !!S.nav'), false); assert.equal(await app.state('(S) => S.route.date'), '2026-12-29');
 }));
 
+test('started somewhere else than planned: at once the way from there, and nobody is "off the route"', T, () => with_({}, async (app, p) => {
+  const lift = await app.state(base, 'Dantercëpies I'), b = [lift[0] - 0.0039, lift[1] - 0.0009]; await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, b);
+  await p.click('#btnGps'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); await app.plan('Dantercëpies I', 'Corvara'); assert.equal(await app.state('(S) => S.route.steps[0].k'), 'lift');
+  await app.start(); const first = await app.state('(S) => ({ k: S.nav.route.steps[0].k, at: S.routeAt })'); assert.equal(first.k, 'reach'); assert.deepEqual(first.at, b); assert.match(await p.textContent('#toast'), /from where you are/);
+  const out = await app.run(still(b, at('09:00:20'), 40)), said = all(out); assert.ok(!said.some((s) => /off the route|New route/i.test(s)), said.join(' | ')); assert.match(out.at(-1).card, /to the start/);
+  // the same place as in the plan, although the first piste is some way off: started as it is
+  await p.click('#navEnd'); await app.plan('', 'Corvara', async () => { await p.click('#from'); await p.click('#pickGps'); }); const r = await app.state('(S) => { window.__r = S.route; return S.route.steps[0].k; }'); assert.equal(r, 'reach');
+  await app.start(); assert.ok(await app.state('(S) => S.nav.route === window.__r'), 'not planned again');
+}));
 test('late at the lift: "turn back" stays, and a closed lift is never the instruction', T, () => with_({ at: '2026-12-28T14:20:00Z' }, async (app, p) => {
   const here = await app.state(base, 'Dantercëpies I'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here);
   await app.plan('Dantercëpies I', 'Corvara'); await app.start();

@@ -29,27 +29,36 @@ export async function startNav() {
   if (!S.route || starting) return;
   // Sound, compass and position are only allowed in answer to the tap itself.
   const first = unlock(); startGps(true); startCompass(true);
-  const now = rome(), old = S.route; let wait = 1500;
-  if (old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90) { // a plan for another time: its times and warnings would be wrong now
+  const now = rome(), old = S.route, late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90; let again = null;
+  const near = (d) => d < Math.max(80, S.pos.accuracy * 2), away = live() && !(S.routeAt && near(metres(...here(), ...S.routeAt))) && !old.steps.some((s) => near(project(s.line, ...here()).d));
+  if (late || away) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
     const keep = { route: old, homeAfter: S.homeAfter, when: S.when };
     starting = true; S.when = { ...now, now: true }; toast(t('finding'), 15000);
-    const r = await plan(old.tour ? 'tour' : 'route', { from: S.routeFrom, to: S.routeTo, dir: old.tour }).catch(() => ({ ok: false, reason: 'unsafe' }));
+    const r = await plan(old.tour ? 'tour' : 'route', { from: away ? { type: 'gps' } : S.routeFrom, to: S.routeTo, dir: old.tour, rest: S.routeRest }).catch(() => ({ ok: false, reason: 'unsafe' }));
     starting = false; $('toast')?.remove();
-    if (!r.ok) {
-      Object.assign(S, keep, { fail: null, startFail: { head: t('notNow', { d: niceDate(old.date), t: hm(old.depart) }), text: t('nowNot', { r: failText(r, true).text }) } });
+    if (!r.ok) Object.assign(S, keep, { fail: null }); // from here there is no way: the guidance begins with the old one and says why
+    if (!r.ok && late) {
+      Object.assign(S, { startFail: { head: t('notNow', { d: niceDate(old.date), t: hm(old.depart) }), text: t('nowNot', { r: failText(r, true).text }) } });
       if (isOpen('route')) { redraw('route'); $('startFail')?.scrollIntoView({ block: 'center' }); }
       return;
     }
-    toast(t('planNow'), 4000); wait = 4200;
+    if (r.ok) again = t(late ? 'planNow' : 'planHere');
   }
-  if (S.voice) setTimeout(() => { if (!S.nav || !S.voice) return; if (!hasVoice()) toast(t('noVoice'), 6000); else if (ios && first) toast(t('silent'), 7000); }, wait);
   S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
   begin(S.route, S.routeTo);
-  keepAwake(true).then((ok) => { if (!ok && S.nav) toast(t('screenOff'), 9000); }); close(); trail();
+  close(); trail(); hints(again, keepAwake(true), first);
   document.documentElement.dataset.nav = '';
   S.map?.setPicked(null); show(true); nav.changed();
   // Without a position the map would stay where the route page left it, with the whole route behind the card.
   if (S.pos) moved(); else requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !S.pos) S.map?.fit(s.line, room()); });
+}
+let started = 0;
+/** What has to be known at the start, one message after the other: none of them pushes another one away. */
+async function hints(again, awake, first) {
+  const mine = ++started, show = async (text, ms) => { if (S.nav && mine === started) { toast(text, ms); await pause(ms + 200); } }, pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (again) await show(again, 4000);
+  if (!(await awake)) await show(t('screenOff'), 9000); else if (!again) await pause(1500); // the phone needs a moment to list its voices
+  if (S.voice) await (!hasVoice() ? show(t('noVoice'), 6000) : ios && first && show(t('silent'), 7000));
 }
 function begin(route, to, at = 0) {
   const from = S.pos ? [S.pos.lon, S.pos.lat] : null, end = to.type === 'poi' ? to.p : null;

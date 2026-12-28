@@ -18,7 +18,7 @@ export const S = {
   net: null, adj: null, pois: null, index: null, eat: null, passes: null, map: null, mapState: 'loading', photo: false,
   max: saved.get('max') || 2, home: saved.get('home'), pass: saved.get('pass'), voice: saved.get('voice') ?? true, shut: { lifts: new Set(), pistes: new Set() },
   gps: 'off', follow: false, compass: null, pos: null, posAt: 0, watch: null,
-  from: { type: 'gps' }, to: null, when: null, route: null, routeTo: null, routeFrom: null, nav: null, homeInfo: null, homeAfter: null, fail: null,
+  from: { type: 'gps' }, to: null, when: null, route: null, routeTo: null, routeFrom: null, routeAt: null, routeRest: false, nav: null, homeInfo: null, homeAfter: null, fail: null,
   dir: 'cw', srFrom: { type: 'gps' }, sheet: null, resume: null, update: null,
 };
 { // what was chosen earlier today
