@@ -131,7 +131,7 @@ test('position refused: the message that names the settings stays', T, () => wit
   await app.plan('Selva', 'Corvara'); await app.start(); await p.click('#navList'); await p.click('#recalc'); await p.waitForTimeout(700); assert.match(await p.textContent('#toast'), /Allow location for this site/);
 }));
 test('a hint that lies under the list of steps comes again', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
-  const text = () => p.evaluate(() => { const e = document.getElementById('toast'); return e && e.getClientRects().length ? e.textContent : ''; }); await app.plan('Selva', 'Corvara'); await app.start(); await p.click('#navList');
+  const text = () => p.evaluate(() => { const e = document.getElementById('toast'); return e && e.getClientRects().length ? e.textContent : ''; }); await app.plan('Selva', 'Corvara'); await app.start(); assert.match(await app.until(text, Boolean), /screen off/); await p.click('#navList'); await app.until(text, (x) => !x); // now it lies under the list
   await app.until(() => p.$('#toast'), (x) => !x); await p.click('#btnClose'); assert.match(await app.until(text, Boolean), /screen off/);
 }));
 test('hints at the start wait for the answer to a tap, and "new route" is answered even during a search', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {

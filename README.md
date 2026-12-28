@@ -40,7 +40,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Riding a lift down is offered only where the map data allows it, with a note to ask the staff.
 - **15:30** is the advice of the [Val di Fassa ski area](https://www.fassa.com/en/ski-lifts-slopes/ski-tours/sellaronda) for crossing the last pass.
 - **During navigation** a late last pass has priority over every other message, a closed lift is never given as an instruction,
-  and a plan made for another day is planned again for now. Warnings are never covered, also on small phones and with large text (tested).
+  and a plan made for another day, hour or place is planned again for now, from the skier's position. Warnings are never covered, also on small phones and with large text (tested).
 - **Status** is "reported", not "live": the official feed can lag by hours. It is asked for each time and never stored.
   The official [live page](https://www.dolomitisuperski.com/en/live-info) blocks automatic requests, so the app links to it.
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
