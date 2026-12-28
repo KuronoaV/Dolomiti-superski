@@ -5,7 +5,7 @@ import { liftWindow, locate } from './router.js';
 import { search, fold } from './search.js';
 import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
 import { t, setLang, getLang, cap } from './i18n.js';
-import { h, svg, dist, mb } from './ui.js';
+import { h, svg, dist, mb, LIFT_ICON } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
@@ -121,7 +121,7 @@ function whenPicker() {
 /** Why there is no route, in words: { title, text }. now: for this moment, not for a chosen time. */
 export function failText(f, now = false) {
   const l = f.at !== null && f.at !== undefined ? liftName(liftOf(f.at)) : '', n = (f.lifts || []).slice(0, 4).map((i) => liftName(liftOf(i))).join(', ');
-  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t(now ? 'nrHoursNow' : 'nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t(S.gps === 'wait' ? 'noFix' : 'needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
+  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t(now ? 'nrHoursNow' : 'nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance && Number.isFinite(f.distance) ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t(S.gps === 'wait' ? 'noFix' : 'needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
     tour: `${t('nrTour')} ${f.detail === 'closed' && l ? t('nrTourAt', { l, t: hm(f.time) }) : l ? t('nrTourLift', { l }) : ''}`.trim() }[f.reason] || t('nrNone');
   return { title: f.reason === 'needGps' || f.reason === 'near' ? '' : t('noRoute'), text };
 }
@@ -135,6 +135,7 @@ export async function find(kind, page, job) {
   const r = await plan(kind, job).catch(() => (S.fail = { ok: false, reason: 'unsafe' }));
   busy = false;
   if (r.ok) { showRoute(); return; }
+  if (r.reason === 'old') { redraw(page); return; }
   open(page); document.getElementById('noRoute')?.scrollIntoView({ block: 'center' });
 }
 export function showRoute() {
@@ -167,6 +168,7 @@ PAGES.route = () => {
   return {
     title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, back: () => open(r.tour ? 'sellaronda' : 'directions'), body: [
       S.startFail && box('late', 'warn', S.startFail.head, S.startFail.text, { id: 'startFail' }),
+      S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),

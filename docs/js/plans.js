@@ -5,7 +5,8 @@ import { planRoute, planSellaronda, wayHome, inSeason } from './plan.js';
 import { RING } from './tour.js';
 import { rome } from './time.js';
 import { Status } from './status.js';
-import { needPosition } from './gps.js';
+import { needPosition, settle } from './gps.js';
+import { ridingLift } from './guide.js';
 
 export const status = new Status(() => status.changed());
 status.changed = () => {};
@@ -22,6 +23,17 @@ export function closedNow(date) {
 }
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
 export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);
+
+/** With every new position: is this person sitting on a lift? One that has stopped for a while still counts, until its next station is there. */
+export function checkRide() {
+  const p = [S.pos.lon, S.pos.lat], r = S.net && ridingLift(S.net, S.trail), far = (x) => { const q = S.net.nodes[x.node]; return metres(...p, q.lon, q.lat) > 60; };
+  if (r && far(r)) S.ride = { ...r, p }; else if (S.ride && (!far(S.ride) || metres(...p, ...S.ride.p) > Math.max(40, S.pos.accuracy * 2))) S.ride = null;
+}
+/** Where a way from "my position" begins, and in how many minutes. Nobody can get off in the air: on a lift it is the next station. */
+function fromHere() {
+  const ride = S.pos && !stale() ? S.ride : null, q = ride && S.net.nodes[ride.node];
+  return ride ? { ride, start: { type: 'gps', p: [q.lon, q.lat] }, wait: Math.ceil(ride.left) } : { ride: null, start: placeOf({ type: 'gps' }), wait: 0 };
+}
 export const ringHome = () => { const i = homeItem(); return i && RING.includes(i.area) ? i : null; };
 
 /** Reaching a place is only half the day: check the way home from there as well. */
@@ -31,15 +43,21 @@ export function afterHome(r, to) {
   return wayHome(S.net, S.adj, to, home, options(r.date, r.arrive));
 }
 
-/** kind: 'route' or 'tour'; from: place; rest: true to finish a Sellaronda already begun */
-export async function plan(kind, { from, to, dir, rest } = {}) {
-  S.fail = null;
-  if (from.type === 'gps' && !(await needPosition())) return (S.fail = { ok: false, reason: 'needGps' });
+let runs = 0;
+/**
+ * kind: 'route' or 'tour'; from: place; rest: true to finish a Sellaronda already begun; wanted(): false once nobody waits for the answer any more.
+ * Only the newest search changes what is on the screen: an older one answers { ok: false, reason: 'old' }.
+ */
+export async function plan(kind, { from, to, dir, rest, wanted = () => true } = {}) {
+  const mine = ++runs, old = () => mine !== runs || !wanted(), here = from.type !== 'gps' || needPosition(); S.fail = null;
+  if (!(await here)) return old() ? { ok: false, reason: 'old' } : (S.fail = { ok: false, reason: 'needGps' });
   if (navigator.onLine && startTime().date === today()) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 2500))]);
-  const w = startTime(), o = options(w.date, w.min), start = placeOf(from);
+  if (from.type === 'gps') await settle();
+  if (old()) return { ok: false, reason: 'old' };
+  const w = startTime(), me = from.type === 'gps' ? fromHere() : { ride: null, start: from, wait: 0 }, { start, ride } = me, o = options(w.date, w.min + (w.now ? me.wait : 0));
   const r = kind === 'tour' ? planSellaronda(S.net, S.adj, dir, start, to, { ...o, rest }) : planRoute(S.net, S.adj, start, to, o);
   if (!r.ok) return (S.fail = r);
-  S.route = r; S.routeTo = to; S.routeFrom = from; S.routeAt = start.p; S.routeRest = rest; S.homeAfter = afterHome(r, to);
+  S.route = r; S.routeTo = to; S.routeFrom = from; S.routeAt = start.p; S.routeRide = ride; S.routeRest = rest; S.homeAfter = afterHome(r, to);
   return r;
 }
 
@@ -50,9 +68,8 @@ export function checkHome(force) {
   homeAt = Date.now(); S.homeInfo = null;
   const home = homeItem(), now = rome();
   if (home && S.pos && !stale() && !S.nav && inSeason(S.net, now.date)) {
-    const here = [S.pos.lon, S.pos.lat];
-    if (metres(...here, ...home.p) > 1200) {
-      const r = wayHome(S.net, S.adj, { type: 'gps', p: here, z: S.pos.ele ?? undefined }, home, options(now.date, now.min));
+    if (metres(S.pos.lon, S.pos.lat, ...home.p) > 1200) {
+      const { start, wait } = fromHere(), r = wayHome(S.net, S.adj, start, home, options(now.date, now.min + wait));
       if (r.ok || r.reason !== 'far') S.homeInfo = r;
     }
   }

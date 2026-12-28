@@ -19,6 +19,7 @@ versions "Add to Home screen"), then the same download.
 - Directions between any two places with a limit on difficulty, step by step, only over connected pistes (downhill) and lifts
   (allowed direction). If there is no way, it says so and why.
 - Live navigation with voice: follows the GPS, announces the next step, plans again when you leave the route or take another lift.
+  Planned or started on a lift, the way begins at its next station; started half way along, it goes on from there.
   Without a usable position the steps go on by hand.
 - Sellaronda in both directions, with a warning when the last pass may not be crossed by 15:30.
 - Ski passes: Dolomiti Superski or a valley pass. The map dims what the pass does not cover, directions avoid it.

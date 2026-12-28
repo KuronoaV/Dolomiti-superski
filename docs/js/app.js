@@ -9,7 +9,7 @@ import { t, setLang, getLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
 import { open, close, redraw, toast, setDock, room, events, isOpen, announce } from './sheet.js';
 import { gps, startGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
-import { status, closedNow, checkHome, ringHome } from './plans.js';
+import { status, closedNow, checkHome, checkRide, ringHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from './pages.js';
 import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat } from './nav.js';
 import './eat.js';
@@ -103,7 +103,7 @@ function resumeRoute() {
   const r = S.resume, gps = { type: 'gps' }; S.resume = null; S.when = null; S.fail = null; startGps();
   if (!r.tour) { S.to = item(r.type, r.id); S.from = gps; open('directions'); find('route', 'directions', { from: gps, to: S.to }); } else {
     S.dir = r.tour; S.srFrom = gps; open('sellaronda');
-    if (ringHome()) find('tour', 'sellaronda', { from: gps, to: ringHome(), dir: S.dir, rest: true }); // half way round: the rest of the circuit, not all of it
+    if (ringHome()) find('tour', 'sellaronda', { from: gps, to: ringHome(), dir: S.dir, rest: !!r.rest }); // half way round: the rest of the circuit, not all of it
   }
   render();
 }
@@ -112,6 +112,7 @@ function resumeRoute() {
 events.change = () => { if (S.net) render(); };
 gps.changed = () => { render(); redraw('sos', 'menu'); };
 gps.moved = (first) => {
+  if (S.net) checkRide();
   if (first && S.map && !S.map.inArea([S.pos.lon, S.pos.lat])) { S.follow = false; toast(t('gpsOutside'), 6000); }
   if (S.nav) navMoved(); else { if (S.follow && (first || !S.sheet)) S.map?.map.isMoving() || centre(first ? 14.6 : 0); if (checkHome(first)) top(); }
   if (first) { side(); redraw('eat', 'lifts'); }

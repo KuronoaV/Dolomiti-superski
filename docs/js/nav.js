@@ -9,7 +9,7 @@ import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
 import { open, close, trail, toast, setDock, room, redraw, isOpen, announce, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
-import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
+import { startGps, needPosition, keepAwake, startCompass, unsure } from './gps.js';
 import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
 import { say, unlock, hush, hasVoice } from './voice.js';
@@ -24,13 +24,21 @@ const sure = () => live() && !weak();
 const here = () => [S.pos.lon, S.pos.lat];
 const speak = (x, urgent) => { if (S.voice) say(x, urgent); };
 
-/** Neither where the route begins nor anywhere on it. */
-const elsewhere = (r) => { const p = here(), near = (d) => d < Math.max(80, S.pos.accuracy * 2); return !(S.routeAt && near(metres(...p, ...S.routeAt))) && !r.steps.some((s) => near(project(s.line, ...p).d)); };
+const exact = () => live() && S.pos.accuracy <= 100; // good enough to plan from
+const aloft = () => !!S.ride && S.routeRide?.node === S.ride.node; // still on the lift from whose next station the way was planned
+const beside = (s) => project(s.line, ...here()).d < 45 + S.pos.accuracy; // the same distance at which somebody has left the route
+/** Neither where the route begins nor on the way up its first lift. Half way along it counts as elsewhere: nobody is sent back to the beginning. */
+const elsewhere = (r) => { const lift = r.steps.findIndex((s) => s.k === 'lift'); return !aloft() && !(S.routeAt && metres(...here(), ...S.routeAt) < Math.max(80, S.pos.accuracy * 2)) && !r.steps.slice(0, lift < 0 ? undefined : lift + 1).some(beside); };
+const ringStart = (r) => (r.tour ? r.steps.findIndex((s) => s.k === 'lift' && tourLifts(S.net, r.tour).some((x) => x.l.id === s.lift)) : -1);
+/** Half way round the Sellaronda, and not earlier than one can have got there: only the rest of it is left. */
+const begun = (r, now) => { const first = ringStart(r); return first >= 0 && r.date === now.date && elsewhere(r) && r.steps.some((s, i) => i > first && now.min - r.depart > (s.t0 - r.depart) * 0.6 && beside(s)); };
 /** The same journey planned again for now; if there is no way, the old plan stays. */
-async function again(from) {
-  const old = S.route, keep = { route: old, homeAfter: S.homeAfter, when: S.when }; S.when = { ...rome(), now: true };
-  const r = await plan(old.tour ? 'tour' : 'route', { from, to: S.routeTo, dir: old.tour, rest: S.routeRest }).catch(() => ({ ok: false, reason: 'unsafe' }));
-  if (!r.ok) Object.assign(S, keep, { fail: null });
+async function again(from, wanted) {
+  const old = S.route, now = rome(), keep = { route: old, homeAfter: S.homeAfter, when: S.when }, half = S.routeRest || (from.type === 'gps' && begun(old, now)); S.when = { ...now, now: true };
+  const ask = (rest) => plan(old.tour ? 'tour' : 'route', { from, to: S.routeTo, dir: old.tour, rest, wanted }).catch(() => ({ ok: false, reason: 'unsafe' }));
+  let r = await ask(old.tour && half);
+  if (!r.ok && r.reason !== 'old' && old.tour) { const x = await ask(!half); if (x.ok || x.reason === 'old') r = x; }
+  if (!r.ok && r.reason !== 'old') Object.assign(S, keep, { fail: null });
   return r;
 }
 let starting = false;
@@ -38,54 +46,60 @@ export async function startNav() {
   if (!S.route || starting) return;
   // Sound, compass and position are only allowed in answer to the tap itself.
   const first = unlock(); startGps(true); startCompass(true);
-  const now = rome(), old = S.route, late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90, away = live() && elsewhere(old); let note = null;
-  if (late || away) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
-    starting = true; toast(t('finding'), 15000); const r = await again(away ? { type: 'gps' } : S.routeFrom); starting = false; $('toast')?.remove();
-    if (!r.ok && late) { // without a way from here the guidance begins with the old one and says why
-      S.startFail = { head: t('notNow', { d: niceDate(old.date), t: hm(old.depart) }), text: t('nowNot', { r: failText(r, true).text }) };
+  const now = rome(), old = S.route, ahead = old.date > now.date || (old.date === now.date && old.depart > now.min), late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90; let note = null;
+  if (late || (exact() && elsewhere(old))) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
+    starting = true; toast(t('finding'), 15000); const r = await again(exact() ? { type: 'gps' } : S.routeFrom); starting = false; $('toast')?.remove();
+    if (r.reason === 'old') return;
+    if (!r.ok) { // the old plan would lead nowhere from here, or not now: the page of the route says why
+      S.startFail = { head: late ? t(ahead ? 'notNow' : 'wasThen', { d: niceDate(old.date), t: hm(old.depart) }) : t('noWayHere'), text: late ? t('nowNot', { r: failText(r, true).text }) : failText(r, true).text };
       if (isOpen('route')) { redraw('route'); $('startFail')?.scrollIntoView({ block: 'center' }); }
       return;
     }
-    if (r.ok) note = t(late ? 'planNow' : 'planHere');
+    note = t(late ? 'planNow' : 'planHere');
   }
-  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
-  begin(S.route, S.routeTo);
+  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour, rest: !!S.routeRest } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
+  set();
   close(); trail(); hints(note, keepAwake(true), first);
   document.documentElement.dataset.nav = '';
   S.map?.setPicked(null); show(true); nav.changed();
+  S.nav.blind = !exact(); // the first good position tells whether the way begins here
   // Without a position the map would stay where the route page left it, with the whole route behind the card.
-  if (live()) moved(); else S.nav.blind = true;
-  if (S.nav.blind) requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !live()) S.map?.fit(s.line, room()); });
+  if (live()) moved(); else requestAnimationFrame(() => { const s = S.nav?.route.steps.find((x) => x.line.length > 1); if (s && !live()) S.map?.fit(s.line, room()); });
 }
-/** Begun without a position, and the first one is somewhere else: silently the way from there. */
+/** Begun without a good position, and the first one is somewhere else: silently the way from there. */
 async function place(n) {
   n.blind = false; if (!elsewhere(n.route)) return;
-  n.placing = true; const r = await again({ type: 'gps' }); n.placing = false;
-  if (S.nav !== n) { if (S.route === r) S.route = null; return; } // ended meanwhile
-  if (r.ok) begin(S.route, S.routeTo); show(true); moved();
+  n.placing = true; const r = await again({ type: 'gps' }, () => S.nav === n); n.placing = false;
+  if (S.nav !== n) return; // ended meanwhile
+  if (r.ok) set(); else { n.view.lost = true; n.tried = Date.now(); noWay(n, r); }
+  show(true); moved();
 }
 let started = 0;
-/** What has to be known at the start, one message after the other. The answer to a tap comes first: a hint waits for it, and one that was pushed away too soon comes once more. */
+/** What has to be known at the start, one message after the other. The answer to a tap comes first: a hint waits for it, and one that was pushed away or covered by a page before it could be read comes once more. */
 async function hints(note, awake, first) {
   const mine = ++started, on = () => S.nav && mine === started, pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const show = async (text, ms) => {
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 3; k++) {
       while (on() && $('toast')) await pause(250);
       if (!on()) return;
-      toast(text, ms); const el = $('toast'), since = performance.now();
-      while (el?.isConnected) await pause(250);
-      if (performance.now() - since > ms / 2) return;
+      toast(text, ms); const el = $('toast'); let last = performance.now(), seen = 0;
+      while (el?.isConnected) { await pause(250); const now = performance.now(); if (el.getClientRects().length) seen += now - last; last = now; }
+      if (seen > ms / 2) return;
     }
   };
   if (note) await show(note, 4000);
   if (!(await awake)) await show(t('screenOff'), 9000); else if (!note) await pause(1500); // the phone needs a moment to list its voices
   if (S.voice) await (!hasVoice() ? show(t('noVoice'), 6000) : ios && first && show(t('silent'), 7000));
 }
-function begin(route, to, at = 0) {
-  const from = S.pos ? [S.pos.lon, S.pos.lat] : null, end = to.type === 'poi' ? to.p : null;
-  S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end, at }), step: at, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), userAt: 0, weakAt: null, on: null, done: null };
+/** The guidance for the way just planned. */
+function set() { begin(S.route, S.routeTo, exact() && !aloft() ? here() : S.routeAt); if (live() && aloft()) sit(S.ride, `${t('stayOn', { l: S.ride.lift.name || liftName(S.ride.lift) })}.`); }
+/** On a lift: until its next station nothing else counts. */
+function sit(ride, words) { const n = S.nav, q = S.net.nodes[ride.node]; n.on = { ...ride, off: 0, left: metres(...here(), q.lon, q.lat) }; n.said.add('go0'); speak(`${words} ${spokenStep(n.route.steps[0])}`); }
+function begin(route, to, from = here()) {
+  const end = to.type === 'poi' ? to.p : null;
+  S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end }), step: 0, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), userAt: 0, weakAt: null, on: null, done: null };
   S.nav.view = S.nav.tracker.view;
-  S.map?.setRoute(route, at); current();
+  S.map?.setRoute(route, 0); current();
 }
 export function endNav() {
   // Ended before the destination, perhaps by a glove: the map offers to go on.
@@ -100,6 +114,7 @@ export function endNav() {
 function current() {
   const n = S.nav, s = n.route.steps[n.step], x = n.route.steps[n.step + 1], turn = turnTo(s, x);
   S.map?.setCurrent(s, turn && x.line.length ? { line: x.line, icon: 'turn' } : null);
+  const first = ringStart(n.route), d = first >= 0 && n.step > first ? saved.get('dest') : null; if (d && !d.rest) saved.set('dest', { ...d, rest: true }); // to go on later means the rest of the circuit
 }
 export function goStep(i, byHand = true) {
   const n = S.nav; i = Math.max(0, Math.min(n.route.steps.length - 1, i));
@@ -118,7 +133,7 @@ const opens = (s) => { const now = rome(), w = s.k === 'lift' ? liftWindow(liftO
 export function moved() {
   const n = S.nav; if (!n || !S.pos) return;
   if (n.done) { if (metres(...here(), ...n.done.p) > 150) endNav(); return; } // arrived: nobody is sent back to the piste
-  if (n.blind && S.pos.accuracy <= 100) place(n);
+  if (n.blind && exact() && !unsure()) place(n);
   if (n.placing) return;
   if (!aboard(n)) {
     const before = n.step, v = n.view = n.tracker.update(S.pos, S.posAt);
@@ -174,7 +189,7 @@ function voice(p) {
 
 /** Follow camera: the way ahead points up, closer when something is about to happen. */
 export function camera(ms = 1000) {
-  const n = S.nav; if (!S.map || !S.pos || $('pocket')) return;
+  const n = S.nav; if (!S.map || !S.pos || $('pocket') || !S.map.inArea(here())) return;
   const v = n.view, ahead = v.joined && !v.lost && !v.off && !n.on ? n.tracker.ahead : null, s = n.route.steps[n.step];
   const bearing = ahead && ahead.bearing !== null && s.k !== 'reach' ? ahead.bearing : S.pos.course;
   const zoom = s.k === 'lift' || n.on ? 14.6 : s.k === 'reach' && !v.joined ? 14.8 : v.left < 350 ? 16.2 : 15.5;
@@ -223,6 +238,14 @@ const ended = () => !!S.nav.no || !!shutLift() || /^liftShut/.test(navWarning()?
 
 // ---------------------------------------------------------------- a new way when the skier has left the route
 let working = false;
+/** There is no way: the card says why, the voice says it once, whichever lifts or metres are behind the same sentence. */
+function noWay(n, r, byHand = false) {
+  const { text } = failText(r, true), key = r.reason + text.replace(/\d+/g, ''); n.finding = false;
+  if (byHand !== 'shut') { n.no = r; n.noAt = here(); }
+  if (byHand || key !== n.why) speak(text);
+  if (byHand && !n.view.lost) toast(text, 8000); // still on the old way: its card stays, the answer stands beside it
+  n.why = key; show(true);
+}
 export async function reroute(byHand = false, why = '') {
   const n = S.nav, since = Date.now() - (n?.tried || 0); if (!n) return;
   if (working) { if (byHand === true) { n.wanted = true; close(); } return; } // the answer follows as soon as the running search has ended
@@ -230,11 +253,11 @@ export async function reroute(byHand = false, why = '') {
   if (!byHand && (since < 15000 || (n.no && since < 60000 && metres(...here(), ...n.noAt) < 150))) return;
   const calm = !byHand && (n.view.joined || n.quiet) && slowly(n); working = true; n.tried = Date.now();
   try {
-    if (byHand === true) { close(); if (!(await needPosition())) { toast(t('needGps')); return; } } else if (!byHand && !n.no) { n.finding = true; if (n.view.joined && !calm) speak(t('sayLost'), true); show(true); }
+    if (byHand === true) { close(); if (!(await needPosition())) { if (S.gps !== 'off') toast(t('gpsFail'), 7000); return; } } else if (!byHand && !n.no) { n.finding = true; if (n.view.joined && !calm) speak(t('sayLost'), true); show(true); }
     if (navigator.onLine && S.nav === n) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 1200))]);
     if (S.nav !== n) return;
-    // On the wrong lift nobody can turn round: plan from the next station.
-    const ride = byHand === true ? null : ridingLift(S.net, n.tracker.trail), now = rome(), o = options(now.date, now.min + (ride ? Math.ceil(ride.left) : 0));
+    // On a lift nobody can turn round: plan from the next station.
+    const ride = byHand === true ? (live() ? S.ride : null) : ridingLift(S.net, n.tracker.trail), now = rome(), o = options(now.date, now.min + (ride ? Math.ceil(ride.left) : 0));
     const from = ride ? { type: 'gps', p: [S.net.nodes[ride.node].lon, S.net.nodes[ride.node].lat] } : placeOf({ type: 'gps' });
     if (!from) return;
     let r = null;
@@ -245,15 +268,9 @@ export async function reroute(byHand = false, why = '') {
       r = planSellaronda(S.net, S.adj, n.route.tour, from, n.to, { ...o, sequence });
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, n.to, o);
-    if (!r.ok) {
-      const { text } = failText(r, true), key = r.reason + text.replace(/\d+/g, ''); // the same sentence only once, whichever lifts or metres are behind it
-      n.finding = false; if (byHand !== 'shut') { n.no = r; n.noAt = from.p; }
-      if (byHand || key !== n.why) speak(text);
-      if (byHand && !n.view.lost) toast(text, 8000); // still on the old way: its card stays, the answer stands beside it
-      n.why = key; show(true); return;
-    }
-    S.route = r; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
-    if (ride) { S.nav.on = { ...ride, off: 0, left: metres(...here(), ...from.p) }; speak(`${t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })} ${spokenStep(r.steps[0])}`); } else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
+    if (!r.ok) { noWay(n, r, byHand); return; }
+    S.route = r; S.routeRide = ride; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
+    if (ride) sit(ride, t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })); else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
     S.nav.said.add('go0'); show(true); nav.changed();
   } finally {
     working = false;

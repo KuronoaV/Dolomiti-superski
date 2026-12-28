@@ -76,6 +76,64 @@ test('back on the way after "no route": the arrival is known again', T, () => wi
   // asked for by hand while on the way: the answer is written, not only spoken
   await p.click('#navList'); await p.click('#recalc'); await p.waitForFunction(() => /cannot be reached/.test(document.getElementById('toast')?.textContent)); // another short message may still be there
 }));
+/** The position is on, and somebody stands at `f` of the way (0 to 1), in the middle of a piste. */
+const along = async (app, f, time) => {
+  const p = await app.state('(S, f) => { const all = S.route.steps.filter((s) => s.k === "piste" && s.len > 400), l = all[Math.floor(all.length * f)].line; return l[Math.floor(l.length / 2)]; }', f);
+  await app.page.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, p); if (!await app.state('(S) => !!S.pos')) { await app.state('async () => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.startGps(); }'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); }
+  await app.fixes([{ time: at(time), lon: p[0], lat: p[1], accuracy: 8 }]); return p;
+};
+const metresTo = '(S, p) => { const s = S.nav.route.steps, l = s.find((x) => x.line.length).line[0]; return { m: Math.hypot((l[0] - p[0]) * 76500, (l[1] - p[1]) * 111195), lifts: S.nav.route.lifts, tour: S.nav.route.tour, rest: S.routeRest }; }';
+test('started half way along: the way from there, and for the Sellaronda the rest of it', T, () => with_({}, async (app, p) => {
+  await app.plan('Selva', 'Arabba'); const all_ = await app.state('(S) => S.route.lifts'), spot = await along(app, 0.7, '09:50:00'); await app.start();
+  const r = await app.state(metresTo, spot); assert.ok(r.m < 300, `begins ${Math.round(r.m)} m away`); assert.ok(r.lifts < all_); assert.match(await p.textContent('#toast'), /from where you are/);
+  const said = all(await app.run(still(spot, at('09:50:10'), 40))); assert.ok(!said.some((s) => /off the route|New route/i.test(s)), said.join(' | ')); await p.click('#navEnd');
+  await app.home('Selva'); await p.click('#tabSr'); await p.click('#srFrom'); await p.fill('#q', 'Selva'); await p.waitForTimeout(120); await p.click('#results li:first-child button'); await p.click('#find'); await p.waitForSelector('#startNav');
+  const round = await app.state('(S) => S.route.lifts'), mid = await along(app, 0.5, '11:15:00'); await app.start(); const x = await app.state(metresTo, mid);
+  assert.ok(x.m < 400, `begins ${Math.round(x.m)} m away`); assert.ok(x.lifts > 3 && x.lifts < round - 3, `${x.lifts} of ${round} lifts`); assert.equal(x.rest, true);
+}));
+test('a plan of some hours ago begins where somebody stands now', T, () => with_({ at: '2026-12-28T10:40:00Z' }, async (app, p) => {
+  await app.plan('Selva', 'Arabba'); const spot = await along(app, 0.7, '12:30:00'); await app.start(); assert.ok((await app.state(metresTo, spot)).m < 300); assert.match(await p.textContent('#toast'), /for now/);
+}));
+test('no way from here: no guidance that leads nowhere, the page says why', T, () => with_({}, async (app, p) => {
+  await app.plan('Selva', 'Corvara'); await along(app, 0.5, '09:01:00'); await app.fixes([{ time: at('09:02:00'), lon: 11.657, lat: 46.715, accuracy: 10 }]); await p.click('#startNav'); await p.waitForSelector('#startFail');
+  assert.match(await p.textContent('#startFail'), /No route from here.*too far from the pistes and lifts/); assert.equal(await app.state('(S) => !!S.nav'), false); assert.ok(await p.isVisible('#startNav'));
+  // begun without a position, and then it is a long way off: the card says it at once, and the map stays where the lifts are
+  await app.state('async (S) => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.stopGps(); window.__here = null; }'); await app.start(); await app.run(still([11.657, 46.715], at('09:03:00'), 4));
+  await app.until(() => p.textContent('#navText'), (x) => /No route from here/.test(x)); assert.match(await p.textContent('#navCard'), /No route from here.*too far/);
+}));
+test('the Sellaronda ended right after the start: going on means all of it, later the rest of it', T, () => with_({ at: '2026-12-28T08:00:00Z' }, async (app, p) => {
+  await app.home('Selva'); await p.click('#tabSr'); await p.click('#srFrom'); await p.fill('#q', 'Selva'); await p.waitForTimeout(120); await p.click('#results li:first-child button'); await p.click('#find'); await p.waitForSelector('#startNav');
+  const round = await app.state('(S) => S.route.lifts'), begin = await app.state('(S) => S.routeAt'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, begin); await app.start(); await app.run(still(begin, at('08:00:30'), 10)); await p.click('#navEnd');
+  await p.click('#resume .btn'); await p.waitForSelector('#startNav'); assert.ok(await app.state('(S) => S.route.lifts') >= round - 1); await app.start();
+  const step = await app.state('(S) => { const s = S.nav.route.steps, i = s.findIndex((x, j) => j > s.findIndex((y) => y.k === "lift") && x.k === "piste" && x.len > 300); return { i, line: s[i].line }; }');
+  await app.state('async (S, i) => { const n = await import(new URL("js/nav.js", document.baseURI).href); n.goStep(i - 1); }', step.i); await app.run(step.line.map((q, j) => ({ time: at('08:20:00') + j * 5000, lon: q[0], lat: q[1], accuracy: 6 })));
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ski.dest')).rest), true); await p.click('#navEnd'); await p.click('#resume .btn'); await p.waitForSelector('#startNav'); assert.equal(await app.state('(S) => S.routeRest'), true);
+}));
+test('sitting on a lift: the way begins at its next station, and nobody is told to walk or that there is no way', T, () => with_({ at: '2026-12-28T09:00:00Z' }, async (app, p) => {
+  await app.home('Corvara'); const line = await app.state('(S) => S.net.lifts.find((x) => x.name === "Dantercëpies I").line'), a = line[0], b = line.at(-1), up = (f, t) => ({ time: t, lon: a[0] + (b[0] - a[0]) * f, lat: a[1] + (b[1] - a[1]) * f, accuracy: 8, speed: 5 }), t0 = at('09:00:10');
+  await p.evaluate((h) => { window.__here = h; }, up(0.3, t0)); await p.click('#btnGps'); await app.until(() => app.state('(S) => !!S.pos'), Boolean); await app.run(Array.from({ length: 20 }, (_, i) => up(0.3 + i * 0.0025, t0 + i * 1000)));
+  assert.match(await app.state('(S) => S.ride.lift.name'), /Dantercëpies I/); assert.match(await p.textContent('#notes'), /Leave by|last pass/); assert.doesNotMatch(await p.textContent('#notes'), /may not/);
+  await app.plan(null, 'Corvara'); assert.match(await p.textContent('#fromLift'), /Dantercëpies I.*next station/); assert.notEqual(await app.state('(S) => S.route.steps[0].k'), 'reach');
+  await p.click('#startNav'); await p.waitForSelector('#navCard'); const out = await app.run(Array.from({ length: 30 }, (_, i) => up(0.35 + i * 0.0025, t0 + (20 + i) * 1000))), said = all(out);
+  assert.match(out.at(-1).text, /You are on Dantercëpies I.*next station/); assert.ok(said.length <= 1 && !said.some((x) => /walk|off the route/i.test(x)), said.join(' | '));
+  await p.click('#navList'); await p.click('#recalc'); await p.waitForFunction(() => !document.querySelector('#recalc')); await p.waitForTimeout(2500);
+  const asked = await app.run([up(0.43, t0 + 53000), up(0.4325, t0 + 54000)]); assert.match(asked.at(-1).text, /You are on Dantercëpies I.*next station/); assert.notEqual(await app.state('(S) => S.nav.route.steps[0].k'), 'reach');
+  const top = await app.run(Array.from({ length: 30 }, (_, i) => up(Math.min(1, 0.93 + i * 0.0025), t0 + (300 + i) * 1000))); assert.doesNotMatch(top.at(-1).text, /You are on Dantercëpies I:/); assert.ok(!all(top).some((x) => /walk|off the route/i.test(x)), all(top).join(' | '));
+}));
+test('two searches at once: only the newest one changes the screen', T, () => with_({}, async (app) => {
+  const r = await app.state(`async (S) => {
+    const { plan } = await import(new URL('js/plans.js', document.baseURI).href), n = S.net.nodes, at = (x) => { const l = S.net.lifts.find((y) => y.name === x), q = n[l.a]; return { type: 'poi', kind: 'station', p: [q.lon, q.lat] }; };
+    const a = plan('route', { from: at('Ciampinoi'), to: at('Dantercëpies I') }), b = plan('route', { from: at('Dantercëpies I'), to: at('Ciampinoi') }), x = await a, y = await b, z = await plan('route', { from: at('Ciampinoi'), to: at('Dantercëpies I'), wanted: () => false });
+    return { x: x.reason, y: y.ok, z: z.reason, kept: S.route === y };
+  }`); assert.deepEqual(r, { x: 'old', y: true, z: 'old', kept: true });
+}));
+test('position refused: the message that names the settings stays', T, () => with_({ init: 'navigator.geolocation.watchPosition = (ok, no) => { setTimeout(() => no({ code: 1 }), 20); return 1; };' }, async (app, p) => {
+  await app.plan('Selva', 'Corvara'); await app.start(); await p.click('#navList'); await p.click('#recalc'); await p.waitForTimeout(700); assert.match(await p.textContent('#toast'), /Allow location for this site/);
+}));
+test('a hint that lies under the list of steps comes again', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
+  const text = () => p.evaluate(() => { const e = document.getElementById('toast'); return e && e.getClientRects().length ? e.textContent : ''; }); await app.plan('Selva', 'Corvara'); await app.start(); await p.click('#navList');
+  await app.until(() => p.$('#toast'), (x) => !x); await p.click('#btnClose'); assert.match(await app.until(text, Boolean), /screen off/);
+}));
 test('hints at the start wait for the answer to a tap, and "new route" is answered even during a search', T, () => with_({ init: "Object.defineProperty(navigator, 'wakeLock', { value: undefined });" }, async (app, p) => {
   const here = await app.state(base, 'Ciampinoi'), shown = () => p.evaluate(() => window.__toasts.filter((x) => x.text)); await app.plan('Ciampinoi', 'Corvara');
   await p.evaluate(async () => { // writes down which short message was there and for how long; the first hint is pushed away at once
@@ -120,7 +178,7 @@ test('too late for the whole circuit: one tap leads home instead', T, () => with
   await app.home('Selva'); await p.click('#tabSr'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await p.textContent('#noRoute'), /full circuit is not possible/);
   await p.click('#findRest'); await p.waitForSelector('#startNav'); const r = await app.state('(S) => ({ ok: S.route.ok, arrive: S.route.arrive, lifts: S.route.lifts })'); assert.ok(r.ok && r.lifts >= 3 && r.arrive < 17 * 60, JSON.stringify(r));
 }));
-test('ended by a glove, and half way round after a restart: one tap goes on', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', tour: 'cw' } }, at: '2026-12-28T12:00:00Z' }, async (app, p) => {
+test('ended by a glove, and half way round after a restart: one tap goes on', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', tour: 'cw', rest: true } }, at: '2026-12-28T12:00:00Z' }, async (app, p) => {
   const here = await app.state(base, 'Sole'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here); await app.home('Corvara');
   await p.click('#resume .btn'); await p.waitForSelector('#startNav'); assert.ok(await app.state('(S) => S.route.ok && S.route.lifts >= 5 && S.route.lifts < 14'));
   await app.start(); await p.click('#navEnd'); assert.match(await p.textContent('#resume'), /Continue to Sellaronda/); await p.click('#resume .btn:last-child'); assert.equal(await p.$('#resume'), null);

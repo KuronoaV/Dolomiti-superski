@@ -19,7 +19,7 @@ export function startGps(follow = false) {
 }
 export function stopGps() {
   if (S.watch !== null) navigator.geolocation.clearWatch(S.watch);
-  S.watch = null; S.gps = 'off'; S.follow = false; S.pos = null; S.homeInfo = null;
+  S.watch = null; S.gps = 'off'; S.follow = false; S.pos = null; S.trail = []; S.ride = null; S.homeInfo = null;
   if (S.compass && S.compass.fn) removeEventListener(S.compass.ev, S.compass.fn);
   S.compass = null; S.map?.setPosition(null); gps.changed();
 }
@@ -27,6 +27,7 @@ function got({ coords: c }) {
   const moving = c.speed > 1.2 && Number.isFinite(c.heading);
   S.pos = { lon: c.longitude, lat: c.latitude, accuracy: c.accuracy || 999, ele: c.altitude, speed: c.speed, course: moving ? c.heading : null };
   S.posAt = Date.now(); S.gps = 'on'; draw();
+  S.trail = S.trail.filter((q) => S.posAt - q.time < 20000); if (S.pos.accuracy <= 60) S.trail.push({ p: [S.pos.lon, S.pos.lat], time: S.posAt, acc: S.pos.accuracy }); // the last seconds, in memory only: they tell whether somebody sits on a lift
   const f = first; first = false; gps.moved(f);
 }
 export function draw() { if (S.map && S.pos) S.map.setPosition({ ...S.pos, heading: S.pos.course ?? S.compass?.value, stale: stale() }); }
@@ -37,6 +38,10 @@ export async function needPosition() {
   for (let i = 0; i < 60 && !S.pos && S.gps !== 'off'; i++) await new Promise((r) => setTimeout(r, 250));
   return !!S.pos;
 }
+
+/** On the move, and the position has only just been switched on: a few seconds more show whether it is a lift. */
+export const unsure = () => S.gps === 'on' && S.pos?.speed > 1 && S.trail.length > 0 && S.posAt - S.trail[0].time < 6000;
+export async function settle() { for (let i = 0; i < 28 && unsure(); i++) await new Promise((r) => setTimeout(r, 250)); }
 
 /** iPhones ask for the compass separately, and only on a tap. */
 export function startCompass(quiet) {
