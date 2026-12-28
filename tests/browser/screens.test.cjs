@@ -1,0 +1,62 @@
+// The app in a phone-sized browser: start, search, directions, passes, languages, 2D/3D, satellite pictures.
+const test = require('node:test'), assert = require('node:assert/strict'), { launch, twoFingers } = require('./helpers.cjs');
+const AT = '2026-12-28T09:00:00Z', SELVA = { lon: 11.7618, lat: 46.5553 };
+const run = (name, opts, fn) => test(name, { timeout: 90000 }, async () => { const app = await launch({ at: AT, ...opts }); try { await fn(app, app.page); assert.deepEqual(app.errors, []); } finally { await app.close(); } });
+const text = (p, s) => p.textContent(s).then((x) => x.replace(/\s+/g, ' ').trim());
+
+run('first start: safety notice, then the whole map with all controls', {}, async (app, p) => {
+  await app.open({ intro: true });
+  assert.match(await text(p, '#sheet'), /planning aid, not a safety device/); assert.match(await text(p, '#sheet'), /helmet and liability insurance/);
+  await p.click('#introOk'); if (await p.$('#sheet')) await p.click('#btnClose');
+  for (const id of ['#btnSearch', '#btnMenu', '#tabRoute', '#tabSr', '#tabEat', '#tabLifts', '#tabSos', '#btnGps', '#btn3d', '#btnPhoto', '#zoomIn', '#zoomOut']) assert.ok(await p.isVisible(id), id);
+  assert.match(await text(p, '#dock'), /signs and closures come first/); assert.match(await text(p, '#dock'), /OpenStreetMap/); assert.equal(await p.title(), 'Dolomiti Ski Map');
+  const hosts = new Set(app.requests.map((u) => new URL(u).hostname)); hosts.delete('localhost'); hosts.delete(''); assert.deepEqual([...hosts].filter((h) => h !== 'tourism.opendatahub.com'), []);
+});
+
+run('search, a hut, directions with a difficulty limit, step list', { here: SELVA }, async (app, p) => {
+  await app.open(); await p.click('#btnSearch'); await p.fill('#q', 'emilio comici'); await p.waitForTimeout(150);
+  assert.match(await text(p, '#results'), /Rifugio Emilio Comici/); await p.click('#results button'); assert.match(await text(p, '#sheet h2'), /Rifugio Emilio Comici/);
+  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+  await p.click('#goHere'); await p.click('#maxDiff [data-value="2"]'); await p.click('#find'); await p.waitForSelector('#startNav');
+  const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
+  assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));
+  await p.click('#btnClose'); assert.ok(await p.isVisible('#backroute')); await p.click('#backroute'); assert.ok(await p.isVisible('#startNav'));
+});
+
+run('no route: the reason is said, and the limit is not silently changed', {}, async (app, p) => {
+  await app.open(); await p.click('#tabRoute'); await app.pick('#from', 'Moena'); await app.pick('#to', 'Canazei'); await p.click('#find'); await p.waitForSelector('#noRoute');
+  assert.match(await text(p, '#noRoute'), /not connected by pistes and lifts/);
+  await app.pick('#from', 'Selva'); await app.pick('#to', 'Arabba'); await p.click('#maxDiff [data-value="1"]'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await text(p, '#noRoute'), /needs red pistes/);
+  assert.equal(await app.state('(S) => S.max'), 1);
+});
+
+run('a valley ski pass: remembered, shown on the map, respected by directions', { locale: 'it-IT' }, async (app, p) => {
+  await app.open(); await p.click('#btnMenu'); await p.click('#menuPass'); await p.click('[data-pass=gardena]'); await p.click('#btnClose'); assert.equal(await text(p, '#btnPass'), 'Val Gardena / Alpe di Siusi');
+  await p.click('#tabRoute'); await app.pick('#from', 'Selva'); await app.pick('#to', 'Arabba'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await text(p, '#noRoute'), /Il tuo skipass non basta\. Servono: /);
+  await p.reload(); await app.ready(); assert.equal(await text(p, '#btnPass'), 'Val Gardena / Alpe di Siusi'); assert.ok(await app.state('(S) => S.map.pass.covered.size > 80'));
+});
+
+run('Sellaronda: both directions, finish of the day, last pass and 15:30', { at: '2026-12-28T07:30:00Z' }, async (app, p) => {
+  await app.open(); await p.click('#tabSr'); assert.ok(await p.isDisabled('#find')); await p.click('#home'); await p.click('[data-home=Selva]'); await app.pick('#srFrom', 'Selva');
+  for (const [dir, n] of [['cw', 16], ['ccw', 18]]) {
+    if (dir === 'ccw') await p.click('#tabSr'); await p.click(`#dir [data-value=${dir}]`); await p.fill('#time', '09:00'); await p.click('#find'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet'), /Last pass: Passo/);
+    assert.ok(await app.state('(S) => S.route.lifts') >= n - 1); assert.equal(await app.state('(S) => S.route.tour'), dir); await p.click('#btnClose'); await p.click('#dropRoute');
+  }
+  await p.click('#tabSr'); await p.fill('#time', '11:45'); await p.click('#find'); await p.waitForSelector('#startNav, #noRoute'); assert.match(await text(p, '#sheet'), /may not cross the last pass by 15:30|not possible at this time/);
+  assert.match(await text(p, '#sheet'), /signs and closures|signs, closures|before you would get there/i);
+});
+
+run('tilting with two fingers gives 3D, back down gives 2D, the button does both', {}, async (app, p) => {
+  if (process.env.BROWSER === 'webkit') return; // touch events cannot be faked there
+  await app.open(); const pitch = () => app.state('(S) => S.map.map.getPitch()'); assert.equal(await pitch(), 0);
+  await twoFingers(p, app.context, -260); assert.ok(await pitch() > 15, String(await pitch())); assert.equal(await p.getAttribute('#btn3d', 'aria-pressed'), 'true'); assert.ok(await app.state('(S) => !!S.map.map.getTerrain()'));
+  await twoFingers(p, app.context, 300); await p.waitForTimeout(700); assert.equal(Math.round(await pitch()), 0); assert.equal(await p.getAttribute('#btn3d', 'aria-pressed'), 'false');
+  await p.click('#btn3d'); await p.waitForTimeout(1500); assert.ok(await pitch() > 50); await p.click('#btn3d'); await p.waitForTimeout(900); assert.equal(Math.round(await pitch()), 0);
+});
+
+run('satellite pictures, places to eat, language', { here: SELVA }, async (app, p) => {
+  await app.open(); await p.click('#btnPhoto'); await p.waitForTimeout(400); assert.equal(await p.getAttribute('#btnPhoto', 'aria-pressed'), 'true'); assert.match(await text(p, '#toast'), /not today’s snow/); assert.match(await text(p, '#dock'), /Copernicus/);
+  await p.click('#btnPhoto'); await p.click('#tabEat'); assert.ok(await p.locator('#eatList li').count() >= 40); await p.click('#eatPrice [data-value=award]'); await p.click('#eatWhere [data-value=all]'); assert.match(await text(p, '#eatList'), /Michelin/);
+  await p.click('#eatPrice [data-value=award]'); await p.click('#eatPrice [data-value="1"]'); const n = await p.locator('#eatList li').count(); assert.ok(n > 5); assert.equal(await p.locator('#eatList .euro').count(), n);
+  await p.click('#btnClose'); await p.click('#btnMenu'); await p.click('#lang [data-value=it]'); assert.equal(await text(p, '#sheet h2'), 'Menu'); await p.click('#btnClose'); assert.match(await text(p, '#dock'), /Mangiare/); assert.equal(await p.getAttribute('html', 'lang'), 'it');
+});
