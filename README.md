@@ -89,6 +89,7 @@ build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```
 
 Tests: `npm test` (data, routes, guidance, privacy), `node --test tests/browser/*.test.cjs` (phone-sized browser, needs Playwright; `BROWSER=webkit`
-uses Safari's engine) and `node tests/iphone/run.mjs` (Safari in the iPhone simulator, on a Mac). All of them run on GitHub for every change.
+uses Safari's engine) and `node tests/iphone/run.mjs` (Safari in the iPhone simulator, on a Mac). The first two run on GitHub for every change,
+the last one when its own files change or on request.
 
 The code is free to use; the data keeps the licences above.

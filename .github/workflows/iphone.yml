@@ -10,11 +10,11 @@ permissions:
 concurrency: { group: "iphone-${{ github.sha }}" }
 jobs:
   safari:
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { ios: ["18", "26"] }
+      matrix: { include: [{ mac: macos-14, ios: "17" }, { mac: macos-15, ios: "18" }, { mac: macos-15, ios: "26" }] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
