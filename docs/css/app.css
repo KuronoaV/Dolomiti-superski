@@ -57,6 +57,8 @@ button:active, a.btn:active { transform: scale(.965); }
   .glass:is(.on, .late, .sos) { -webkit-backdrop-filter: blur(10px) saturate(1.5) brightness(.72); backdrop-filter: blur(10px) saturate(1.5) brightness(.72); }
   .glass.night { -webkit-backdrop-filter: blur(14px) saturate(1.7) brightness(.62); backdrop-filter: blur(14px) saturate(1.7) brightness(.62); }
 }
+/* Chrome on phones blurs less and less towards the right and the lower edge of a pane. Under a page that fills the screen the map is blurred too, so that nothing sharp shines through; iPhones do not need it. */
+@supports (not (-webkit-touch-callout: none)) { @media (max-width: 560px) and (orientation: portrait) { :root[data-sheet=tall]:not([data-solid]) #map { filter: blur(6px); } } }
 /* over satellite pictures, which can be dark, the clear panes carry a little more light */
 :root[data-photo] { --glass: rgb(255 247 226 / .66); --pane: rgb(255 249 234 / .62); --cell: rgb(255 255 255 / .46); }
 :root[data-solid] .glass { background: var(--full); -webkit-backdrop-filter: none; backdrop-filter: none; }
