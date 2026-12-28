@@ -8,7 +8,7 @@ test('after one download the app starts and works without a network', { timeout:
     await app.open(); await p.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)); await p.click('#btnMenu'); await p.waitForSelector('#download'); await p.click('#download');
     await p.waitForSelector('#offlineReady', { timeout: 90000 });
     app.srv.state.down = true; // Playwright's offline switch breaks service workers in WebKit: there the dead server and a blocked status source do the same
-    if (process.env.BROWSER === 'webkit') await app.context.route(/opendatahub/, (r) => r.abort()); else await app.context.setOffline(true);
+    if (process.env.BROWSER === 'webkit') await app.context.addInitScript(() => { const real = window.fetch; window.fetch = (u, o) => (/opendatahub/.test(String((u && u.url) || u)) ? Promise.reject(new TypeError('no network')) : real(u, o)); }); else await app.context.setOffline(true);
     await p.reload(); await p.waitForSelector('#tabRoute'); await app.ready();
     await p.click('#tabRoute'); await app.pick('#to', 'corvara'); await p.click('#find'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#steps'), /Take the/); await p.click('#btnClose'); await p.click('#dropRoute');
     await p.click('#tabLifts'); await p.waitForSelector('#statusNone'); assert.match(await text(p, '#statusNone'), /status unknown/); assert.ok(!/Reported open/.test(await text(p, '#liftList'))); await p.click('#btnClose');
