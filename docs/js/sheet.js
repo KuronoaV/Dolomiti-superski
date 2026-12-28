@@ -14,6 +14,7 @@ function aim(el) { if (!el) return; if (!keys) { el.classList.add('aim'); el.add
 /** A page exchanged under the finger stops the scrolling and loses the tap: news from outside waits until the finger is off and the list stands still. */
 let finger = 0, still = 0, later = false;
 for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(e, (x) => { finger = x.touches.length ? Date.now() : 0; still = Date.now(); }, { capture: true, passive: true });
+for (const e of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(e, (x) => { if (x.pointerType !== 'touch') finger = e === 'pointerdown' ? Date.now() : 0; }, true); // a mouse or a pen
 addEventListener('scroll', () => { still = Date.now(); }, { capture: true, passive: true });
 const busy = () => (finger && Date.now() - finger < 8000) || Date.now() - still < 350;
 function settle() { if (busy()) { setTimeout(settle, 200); return; } later = false; redraw(S.sheet?.name); }

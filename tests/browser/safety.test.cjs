@@ -67,6 +67,13 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await p.click('#btnMenu'); await say(); await p.click('#btnClose'); assert.ok(await apart('#dock') && await apart('#bar'), 'upright, page closed');
     await app.plan('Selva', 'Corvara'); await app.start(); await say(); await p.click('#navEnd'); assert.equal(await p.$('#toast'), null); assert.ok(await p.isVisible('#resume'));
   }));
+  test('news that come between press and release do not lose the tap, with a mouse or with a finger', T, () => with_({ width: 390, height: 844 }, async (app, p) => {
+    await app.open(); await p.click('#tabRoute'); await p.waitForSelector('#from'); await app.calm(); await p.waitForTimeout(500);
+    const news = () => app.state('async () => { const s = await import(new URL("js/sheet.js", document.baseURI).href), old = document.querySelector("#from"); s.redraw("directions"); return old === document.querySelector("#from"); }'), spot = async () => { const b = await (await p.$('#from')).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    let at = await spot(); await p.mouse.move(at.x, at.y); await p.mouse.down(); assert.ok(await news(), 'the page waits'); await p.mouse.up(); await p.waitForSelector('#q', { timeout: 10000 }); await p.click('#btnBack'); await p.waitForSelector('#from'); await p.waitForTimeout(500);
+    if (process.env.BROWSER === 'webkit') return; const cdp = await p.context().newCDPSession(p), touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints }); // only Chromium lets a test hold a finger down
+    at = await spot(); await touch('touchStart', [at]); assert.ok(await news(), 'the page waits'); await touch('touchEnd', []); await p.waitForSelector('#q', { timeout: 10000 });
+  }));
   test('pocket mode says what the card says and always shows the button that unlocks; no short message covers the warning', { timeout: 150000 }, async () => {
     for (const [width, height] of [[320, 568], [667, 375]]) await with_({ at: '2026-12-28T14:21:00Z', width, height }, async (app, p) => {
       await app.open(); const here = await app.state('(S) => { const l = S.net.lifts.find((x) => x.name === "Dantercëpies I"), q = S.net.nodes[l.a]; return { lon: q.lon, lat: q.lat }; }');
