@@ -1,6 +1,7 @@
 // The app in the real Safari of an iPhone simulator (macOS with Xcode only): node tests/iphone/run.mjs OUT [iOS version]
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 
@@ -74,6 +75,12 @@ if (/stopped/.test(failed)) {
 // the page by itself, as people see it: with the real toolbars, then from the phone without a network
 srv.state.down = false; await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/'); await wait(25000); await shot('whole-page');
 srv.state.down = true; await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/?again'); await wait(25000); await shot('whole-page-offline');
+// what the Mac itself wrote down about programs that stopped: the simulator's graphics run in one of them
+const reports = `${homedir()}/Library/Logs/DiagnosticReports`;
+for (const f of existsSync(reports) ? readdirSync(reports).filter((x) => /Metal|WebKit|Safari/i.test(x)).slice(0, 8) : []) {
+  const text = readFileSync(`${reports}/${f}`, 'utf8'); writeFileSync(`${out}/${f}.txt`, text);
+  try { const r = JSON.parse(text.slice(text.indexOf('\n') + 1)), t = r.threads?.[r.faultingThread ?? 0]; say(`stopped: ${r.procName}, ${JSON.stringify(r.exception || '')} ${JSON.stringify(r.termination || '')} ${JSON.stringify(r.asi || '')}\n        ${(t?.frames || []).slice(0, 14).map((x) => `${r.usedImages?.[x.imageIndex]?.name || '?'}: ${x.symbol || '?'}`).join('\n        ')}`); } catch { say(`stopped: ${f}`); }
+}
 say(failed ? `failed: ${failed}` : 'all steps passed');
 srv.close(); extra.close(); await sim('shutdown', phone.udid).catch(() => {});
 process.exit(failed ? 1 : 0);
