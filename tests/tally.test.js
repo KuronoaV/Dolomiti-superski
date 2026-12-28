@@ -1,0 +1,67 @@
+// Top speed and figures of the day: checked with a simulated skier whose true values are known.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Tally, kmh } from '../docs/js/tally.js';
+import { seated, cabinDown } from '../docs/js/guide.js';
+import { locate } from '../docs/js/router.js';
+import { metres } from '../docs/js/net.js';
+import { planRoute } from '../docs/js/plan.js';
+import { dice, drive } from './drive.js';
+import { net, adj, find, DAY } from './helpers.js';
+
+const piste = (f) => () => { const x = locate(net, ...f.p, { reach: 45, liftReach: 0 }).edges[0]; if (!x) return null; const a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele; return { ele: a + (b - a) * x.t }; };
+/** Adds the speed a phone reports: the true one of the simulated skier with a small error, and now and then nonsense. */
+function ski(fixes, { report = true, wild = 0, seed = 5 } = {}) {
+  const tally = new Tally(), rnd = dice(seed); let trail = [], ride = null, true_ = 0;
+  fixes.forEach((x, i) => {
+    const a = fixes[Math.max(0, i - 2)], b = fixes[Math.min(fixes.length - 1, i + 2)], v = Math.max(0, metres(a.lon, a.lat, b.lon, b.lat) / ((b.time - a.time) / 1000 || 1)), odd = rnd() < wild;
+    const f = { p: [x.lon, x.lat], time: x.time, acc: x.accuracy, speed: report ? (odd ? 60 + rnd() * 40 : Math.max(0, v + (rnd() - 0.5))) : null };
+    if (odd && rnd() < 0.5) f.p = [x.lon + 0.01, x.lat];
+    trail = trail.filter((q) => f.time - q.time < 20000); if (f.acc <= 60) trail.push({ p: f.p, time: f.time, acc: f.acc }); ride = seated(net, ride, trail);
+    if (x.piste) true_ = Math.max(true_, v); tally.add(f, ride, piste(f));
+  });
+  return { tally, true_ };
+}
+const way = (from, to) => { const r = planRoute(net, adj, find('town', from), find('town', to), { max: 3, date: DAY, min: 600 }); assert.ok(r.ok, `${from} ${to}`); return { r, fixes: drive(r.steps, { seed: 3 }).map((f) => ({ ...f, piste: r.steps[f.step].k === 'piste' })) }; };
+
+test('a day on skis: speed, way, height and lifts come out close to the truth', () => {
+  const { r, fixes } = way('Selva', 'Arabba'), { tally: x, true_ } = ski(fixes), f = x.figures();
+  assert.ok(Math.abs(f.top - true_) < 2.5, `top ${kmh(f.top)} km/h, true ${kmh(true_)}`);
+  assert.ok(f.dist > r.ski * 0.75 && f.dist < r.ski * 1.35, `${f.dist} m of ${r.ski}`);
+  assert.ok(f.down > r.down * 0.75 && f.down < r.down * 1.25, `${f.down} m down of ${r.down}`);
+  assert.ok(Math.abs(f.lifts - r.steps.filter((s) => s.k === 'lift').length) <= 1, `${f.lifts} lifts`);
+});
+test('jumps of the position and impossible speeds never become the top speed', () => {
+  const { fixes } = way('Selva', 'Arabba'), { tally, true_ } = ski(fixes, { wild: 0.05 });
+  assert.ok(tally.top <= true_ + 2.5, `${kmh(tally.top)} of ${kmh(true_)}`); assert.ok(tally.top > true_ * 0.6);
+});
+test('a phone that reports no speed still gives a sensible one', () => {
+  const { fixes } = way('Selva', 'Arabba'), { tally, true_ } = ski(fixes, { report: false });
+  assert.ok(tally.top > true_ * 0.5 && tally.top < true_ + 4, `${kmh(tally.top)} of ${kmh(true_)}`);
+});
+test('riding a fast lift, sitting in a bus and standing still count for nothing', () => {
+  const l = net.lifts.find((x) => x.type === 'cable_car' && x.len > 1500), fast = [], at = (t) => { const n = l.line.length - 1, a = l.line[0], b = l.line[n]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  for (let s = 0; s * 10 < l.len; s++) { const p = at(s * 10 / l.len); fast.push({ lon: p[0], lat: p[1], time: 1e12 + s * 1000, accuracy: 6 }); }
+  assert.ok(ski(fast).tally.top < 1, 'lift');
+  const bus = []; for (let s = 0; s < 300; s++) bus.push({ lon: 11.9 + s * 0.0003, lat: 46.9, time: 1e12 + s * 1000, accuracy: 6 }); assert.deepEqual(ski(bus).tally.figures(), { top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0 });
+  const rnd = dice(9), e = net.edges.find((x) => x.len > 500), still = []; for (let s = 0; s < 900; s++) still.push({ lon: e.line[1][0] + (rnd() - 0.5) * 6e-5, lat: e.line[1][1] + (rnd() - 0.5) * 4e-5, time: 1e12 + s * 1000, accuracy: 8 });
+  const y = ski(still).tally.figures(); assert.ok(y.dist < 60 && y.top < 3, JSON.stringify(y));
+});
+test('a car beside a piste, a jump after unlocking and the last metres of a lift give no top speed', () => {
+  const at = (n, p, ele, v) => ({ f: { p, time: 1e12 + n * 1000, acc: 6, speed: v }, ele }), feed = (l) => { const x = new Tally(); for (const { f, ele } of l) x.add(f, null, () => (ele === null ? null : { ele })); return kmh(x.figures().top); }, east = (m) => [11.8 + m / 76500, 46.5];
+  const car = Array.from({ length: 200 }, (_, s) => at(s, east(s * 19), s > 60 && s < 90 ? 1500 - s : null, 19)); assert.equal(feed(car), 0, 'a road that touches a piste');
+  assert.equal(feed(Array.from({ length: 80 }, (_, s) => at(s, east(s * 8), 1500 + s, 8))), 0, 'uphill');
+  assert.equal(feed(Array.from({ length: 80 }, (_, s) => at(s, s ? east(0) : east(90), 1500 - s * 0.1, null))), 0, 'one wrong first position');
+  const run = Array.from({ length: 120 }, (_, s) => at(s, east(s * 15), 2300 - s * 3, 15)); assert.equal(feed(run), 54); assert.ok(feed(run.filter((_, i) => i % 9 === 0)) >= 45, 'only one position every nine seconds, as in low power mode');
+});
+test('riding a cabin down is not skiing', () => {
+  let n = 0; for (const l of net.lifts.filter((x) => /gondola|cable_car|funicular/.test(x.type) && x.len > 900)) {
+    const line = [...l.line].reverse(), v = Math.min(10, Math.max(5, l.len / l.min / 60)), trail = []; let here = 0, seen = 0, left = 0, k = 1;
+    for (let s = 0; k < line.length; s++) { let need = s * v - left; while (k < line.length && metres(...line[k - 1], ...line[k]) < need) { const d = metres(...line[k - 1], ...line[k]); left += d; need -= d; k++; } if (k >= line.length) break; const d = metres(...line[k - 1], ...line[k]) || 1, a = line[k - 1], b = line[k]; trail.push({ p: [a[0] + (b[0] - a[0]) * need / d, a[1] + (b[1] - a[1]) * need / d], time: s * 1000, acc: 8 }); if (trail.length > 20) trail.shift(); if (s > 18) { here++; if (cabinDown(net, trail)) seen++; } }
+    n++; assert.ok(seen > here * 0.95, `${l.name}: ${seen} of ${here}`);
+  }
+  assert.ok(n > 40);
+});
+test('figures of the same day go on after a restart, nonsense from the storage is ignored', () => {
+  assert.equal(new Tally({ top: 15, dist: 900, lifts: 3 }).figures().dist, 900); assert.equal(new Tally({ top: 'x', dist: -4 }).figures().top, 0); assert.equal(new Tally(null).figures().lifts, 0);
+});

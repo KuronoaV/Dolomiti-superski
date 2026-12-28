@@ -1,11 +1,12 @@
 // Places to eat: what to expect, price range and published guide awards. What is not known is said to be unknown.
-import { S, eatOf, placeName, areaShort, stale, kindIcon, homeItem, today, niceDate } from './core.js';
+import { S, eatOf, placeName, areaShort, stale, kindIcon, homeItem, today, niceDate, hm } from './core.js';
+import { openSpans } from './time.js';
 import { metres } from './net.js';
 import { fold, search } from './search.js';
 import { t, getLang, cap } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { AREAS } from './tour.js';
-import { PAGES, open, redraw, row, box, cells, chipRow, quiet, btn, linkRow, rise } from './sheet.js';
+import { PAGES, open, redraw, row, box, cells, chipRow, quiet, btn, link, linkRow, rise } from './sheet.js';
 import { showItem } from './pages.js';
 
 const RATED = { mi: 0, green: 1, bib: 1, gm: 2, es: 3, gr: 3, sf: 2 };
@@ -46,14 +47,20 @@ export function season(e, date = today()) {
   const [, from, to, days = [], but = []] = e.s, shut = date < from || date > to || (days.includes(new Date(`${date}T12:00:00Z`).getUTCDay() || 7) && !but.includes(date));
   return { shut, head: t('season', { a: niceDate(from), b: niceDate(to) }) + (days.length ? `, ${t('closedOn', { d: days.map(weekday).join(', ') })}` : ''), short: t('shutToday') };
 }
+/** Today's hours as OpenStreetMap has them, with the year somebody last looked: '' when nothing is known. */
+export function eatHours(e, date = today()) {
+  const s = openSpans(e?.h, date); if (!s) return '';
+  return t('hoursToday', { h: !s.length ? t('hoursOff') : s[0][0] === 0 && s[0][1] >= 1440 ? t('hoursDays') : s.map(([a, b]) => `${hm(a)}–\u2060${hm(b)}`).join(', ') });
+}
 /** What a card for a place to eat shows. */
 export function eatDetails(o) {
   const e = eatOf(o); if (!e) return [];
-  const out = [], text = about(e), when = season(e);
+  const out = [link(reviewsUrl(o), t('reviews'), 'star', { id: 'reviews' })], text = about(e), when = season(e), hours = when?.shut ? '' : eatHours(e);
   if (when && when.shut) out.push(box('caution', 'warn', when.short, when.head.replace(/\.?$/, '.'), { id: 'eatShut' }));
   out.push(h('div', { class: 'cells' },
     h('div', { class: 'pad', id: 'eatText' }, text || h('span', { class: 'mute' }, t('noText'))),
     when && !when.shut && h('div', { class: 'pad', id: 'eatSeason' }, when.head),
+    !when?.shut && h('div', { class: 'pad', id: 'eatHours' }, hours ? [hours, h('span', { class: 'mute' }, ` (${t('hoursSrc', { y: e.hy })})`)] : h('span', { class: 'mute' }, `${t('hoursNot')}.`)),
     h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', h('span', { class: 'mute' }, e.py ? ` (${e.py})` : ` (${words('date of the menu unknown', 'data del menu sconosciuta')})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
     h('div', { class: 'pad', id: 'eatRating' }, e.a ? h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))) : h('span', { class: 'mute' }, t('ratingNone')))));
   if (e.f && e.f.length) out.push(h('div', { class: 'tags' }, e.f.map((f) => h('span', {}, t(`f_${f}`)))));
@@ -64,9 +71,8 @@ export function eatLinks(o) {
   if (e && e.u) out.push(linkRow(e.u, t(/\.pdf$/i.test(e.u) ? 'source' : 'website'), host(e.u)));
   if (e && e.s) out.push(linkRow(S.eat.urls[e.s[0]], t('seasonFrom'), host(S.eat.urls[e.s[0]])));
   if (e && e.ps) out.push(linkRow(e.ps, t('menuPage'), host(e.ps)));
-  out.push(linkRow(reviewsUrl(o), t('reviews'), '', { id: 'reviews' }));
   if (e && e.a) for (const u of [...new Set(e.a.map((a) => S.eat.urls[a[3]]))].slice(0, 3)) out.push(linkRow(u, t('source'), host(u)));
-  return cells(out);
+  return out.length ? cells(out) : null;
 }
 
 // ---------------------------------------------------------------- the list
@@ -110,5 +116,5 @@ PAGES.eat = () => {
     chipRow('eatWhere', [['piste', t('eatOnPiste')], ['village', t('eatVillage')], ['all', t('eatAll')], ...AREAS.map((a) => [a, areaShort(a)])], F.where, (v) => change('where', v)),
     chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('many_pizzeria'))], ['bar', t('chBar')]], F.kinds, (v) => change('kinds', v)),
     chipRow('eatPrice', [['award', t('eatAwards'), 'star'], [1, '€'], [2, '€€'], [3, '€€€']], [F.award ? 'award' : null, F.price], (v) => (v === 'award' ? change('award', !F.award) : change('price', F.price === v ? 0 : v))),
-    h('label', { class: 'find' }, svg('search', 24), input), quiet(t(S.pos && !stale() ? 'eatFromYou' : 'eatFromMap')), list, more, quiet(t('priceRule'), ' ', t('openUnknown'))] };
+    h('label', { class: 'find' }, svg('search', 24), input), quiet(t(S.pos && !stale() ? 'eatFromYou' : 'eatFromMap')), list, more, quiet(t('priceRule'), ' ', t('eatHoursHint'))] };
 };

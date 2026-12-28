@@ -1,4 +1,4 @@
-// What all screens share: state, preferences, names. Positions live in memory only: they are never written to storage and never sent.
+// What all screens share: state, preferences, names. Positions live in memory only and are never written to storage; only friends.js sends one, when the skier shares it.
 import { metres } from './net.js';
 import { liftWindow } from './router.js';
 import { fold } from './search.js';
@@ -45,6 +45,7 @@ export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${
 export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
 export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
 export function kindIcon(i, cls = '') {
+  if (i.type === 'spot') return plainSign('friends', cls);
   if (i.kind === 'lift') return liftSign(i.sub, cls);
   if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
   const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
@@ -54,6 +55,7 @@ export function kindIcon(i, cls = '') {
 export function itemName(i) {
   if (!i) return t('choose');
   if (i.type === 'gps') return t('myPos');
+  if (i.type === 'spot') return `${i.name}, ${niceStamp(i.time)}`;
   if (i.type === 'lift') return liftName(liftOf(i.id));
   if (i.type === 'piste') return pisteName(pisteOf(i.id));
   return placeName(S.pois[i.id]) || cap(t(i.kind));
@@ -70,6 +72,7 @@ function beside(i) {
   return i.by;
 }
 export function itemSub(i) {
+  if (i.type === 'spot') return t('spotT');
   if (i.type === 'poi' && !placeName(S.pois[i.id])) { // the title already says what it is
     const by = beside(S.index.find((x) => x.type === 'poi' && x.id === i.id) || i);
     if (by) return cap(t('beside', { n: itemName(by) }));

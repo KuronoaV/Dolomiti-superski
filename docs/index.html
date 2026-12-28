@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- This policy lets the page talk to one other host only: the open-data service for reported lift status. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tourism.opendatahub.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- This policy lets the page talk to these hosts only: the open-data service for reported lift status, and four open relays that carry encrypted notes while the skier shares the position with friends. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tourism.opendatahub.com wss://nos.lol wss://relay.primal.net wss://offchain.pub wss://relay.nostr.net; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dolomiti Ski Map</title>
 <meta name="description" content="Free offline ski map of all 12 Dolomiti Superski areas: pistes, lifts, huts, 3D terrain, step-by-step directions with live position, and the Sellaronda.">
@@ -44,6 +44,10 @@
 <link rel="modulepreload" href="js/eat.js">
 <link rel="modulepreload" href="js/offices.js">
 <link rel="modulepreload" href="js/offline.js">
+<link rel="modulepreload" href="js/friends.js">
+<link rel="modulepreload" href="js/relay.js">
+<link rel="modulepreload" href="js/day.js">
+<link rel="modulepreload" href="js/tally.js">
 </head>
 <body>
 <div id="map" role="application" aria-label="Map"></div>

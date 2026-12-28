@@ -35,6 +35,7 @@ const begun = (r, now) => { const first = ringStart(r); return first >= 0 && r.d
 /** The same journey planned again for now; if there is no way, the old plan stays. */
 async function again(from, wanted) {
   const old = S.route, now = rome(), keep = { route: old, homeAfter: S.homeAfter, when: S.when }, half = S.routeRest || (from.type === 'gps' && begun(old, now)); S.when = { ...now, now: true };
+  const to = S.routeTo.now?.(); if (to) S.routeTo = { ...S.routeTo, ...to }; // a friend has moved on: to where they are now
   const ask = (rest) => plan(old.tour ? 'tour' : 'route', { from, to: S.routeTo, dir: old.tour, rest, wanted }).catch(() => ({ ok: false, reason: 'unsafe' }));
   let r = await ask(old.tour && half);
   if (!r.ok && r.reason !== 'old' && old.tour) { const x = await ask(!half); if (x.ok || x.reason === 'old') r = x; }
@@ -57,7 +58,7 @@ export async function startNav() {
     }
     note = t(late ? 'planNow' : 'planHere');
   }
-  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour, rest: !!S.routeRest } : { date: today(), type: S.routeTo.type, id: S.routeTo.id });
+  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour, rest: !!S.routeRest } : S.routeTo.type === 'spot' ? null : { date: today(), type: S.routeTo.type, id: S.routeTo.id }); // where a friend stands is never written down
   set();
   close(); trail(); hints(note, keepAwake(true), first);
   document.documentElement.dataset.nav = '';
@@ -100,7 +101,7 @@ function sit(ride, words) {
 }
 const onText = (on) => t(on.stay ? 'stayIn' : 'stayOn', { l: liftName(on.lift) });
 function begin(route, to, from = here()) {
-  const end = to.type === 'poi' ? to.p : null;
+  const end = to.type === 'poi' || to.type === 'spot' ? to.p : null;
   S.nav = { route, to, tracker: new Tracker(route.steps, { from, to: end }), step: 0, since: rome().min, said: new Set(), byHand: 0, tried: 0, homeAfter: S.homeAfter, warned: S.nav?.warned || new Set(), userAt: 0, weakAt: null, on: null, done: null };
   S.nav.view = S.nav.tracker.view;
   S.map?.setRoute(route, 0); current();
@@ -275,7 +276,7 @@ export async function reroute(byHand = false, why = '') {
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, n.to, o);
     if (!r.ok) { noWay(n, r, byHand); return; }
-    S.route = r; S.routeRide = ride; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
+    S.route = r; S.routeRide = ride; S.homeAfter = afterHome(r, S.routeTo); begin(r, S.routeTo); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
     if (ride) sit(ride, t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })); else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
     S.nav.said.add('go0'); show(true); nav.changed();
   } finally {
@@ -361,6 +362,7 @@ PAGES.navlist = () => {
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets
 function pocketText() {
+  if (!S.nav) { const x = pocketWords(); fill($('pocketText'), x.join('|'), () => [h('div', { class: 'far' }, x[0]), h('div', { class: 'what' }, x[1]), x[3] && h('p', { class: 'box caution' }, svg('warn', 26), h('span', {}, h('b', {}, x[3]))), x[2] && h('p', {}, x[2])]); return; }
   const n = S.nav, steps = n.route.steps, x = steps[n.step + 1], v = n.view, s = steps[n.step], w = navWarning(), on = sure() && v.joined && !v.lost, arrive = n.done || ended() ? '' : `${t('arriveT')} ${hm(n.route.arrive + navDelta())}`;
   // The same instruction as on the card: at the bottom of a lift it is that lift, not what comes after it, and never one that has closed.
   const shut = shutLift(), atLift = s.k === 'lift' && !v.riding && v.m < 45;
@@ -368,7 +370,12 @@ function pocketText() {
   const what = n.done ? t('arrived') : n.on ? onText(n.on) : n.no ? t('noWayHere') : n.finding ? t('offRoute') : shut ? `${stepText(steps[shut.i]).name}: ${shut.to === null ? t('repClosed') : t('shutSince', { t: hm(shut.to) })}` : x && on && !atLift ? stepText(x).title : stepText(s).title;
   fill($('pocketText'), [far, what, arrive, w && w.head].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('span', {}, h('b', {}, w.head), w.text && h('small', {}, w.text))), arrive && h('p', {}, arrive)]);
 }
-function pocket() {
+let pocketWords = () => ['', ''];
+/** Without guidance the dark screen shows the time and what goes on; words(): [big, middle, small]. */
+export function setPocket(words) { pocketWords = words; }
+export function pocketBeat() { if (!S.nav && $('pocket')) pocketText(); }
+export function pocket() {
+  if ($('pocket')) return; unlock(); if (!S.nav) keepAwake(true).then((on) => { if (!on && !S.nav && $('pocket')) $('pocketNote')?.replaceChildren(t('screenOffPlain')); });
   const hold = h('button', { id: 'pocketOff' }, h('i', {}), h('span', {}, t('pocketHint')));
   let timer = null;
   const stop = () => { clearTimeout(timer); hold.classList.remove('hold'); };
@@ -376,10 +383,10 @@ function pocket() {
   for (const e of ['pointerup', 'pointerleave', 'pointercancel']) hold.addEventListener(e, stop);
   hold.addEventListener('keydown', (e) => { if (e.key === 'Enter') unpocket(); });
   document.documentElement.dataset.pocket = '';
-  $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', {}, t(S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
+  $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', { id: 'pocketNote' }, t(!S.nav ? 'pocketPlain' : S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
-function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (S.nav && S.follow) camera(0); }
+function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(false); else if (S.follow) camera(0); }
 
 /** The map was moved by hand: give it back after a while without touching. */
 export function released() { const n = S.nav; if (n && !S.follow && live() && Date.now() - n.userAt > 15000 && !S.sheet) { S.follow = true; camera(); nav.changed(); } }

@@ -16,7 +16,7 @@ run('first start: safety notice, then the whole map with all controls', {}, asyn
 run('search, a hut, directions with a difficulty limit, step list', { here: SELVA }, async (app, p) => {
   await app.open(); await p.click('#btnSearch'); await p.fill('#q', 'emilio comici'); await p.waitForTimeout(150);
   assert.match(await text(p, '#results'), /Rifugio Emilio Comici/); await p.click('#results button'); assert.match(await text(p, '#sheet h2'), /Rifugio Emilio Comici/);
-  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d; may have changed\)|Hours not known here\.)$/);
   await p.click('#goHere'); await p.click('#maxDiff [data-value="2"]'); await p.click('#find'); await p.waitForSelector('#startNav');
   const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
   assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));

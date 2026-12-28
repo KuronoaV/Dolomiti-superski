@@ -50,3 +50,9 @@ test('opening dates belong to this winter and name the list they come from', () 
 });
 
 test('no link to a taken-over website', () => { assert.ok(!/baitalisasalm\.it|casino|gambling/i.test(JSON.stringify(eat))); });
+
+test('opening hours: rows for this winter, with the year they were last looked at', () => {
+  const all = eat.places.filter((e) => e.h);
+  assert.ok(all.length > 300, `${all.length}`);
+  for (const e of all) { assert.ok(e.hy >= 2022 && e.hy <= 2027); for (const [a, b, days, from, to] of e.h) { assert.match(a + b, /^\d{4}-\d\d-\d\d\d{4}-\d\d-\d\d$/); assert.ok(a <= b); assert.ok(days.every((d) => d >= 1 && d <= 7)); assert.match(from + to, /^\d\d:\d\d\d\d:\d\d$/); assert.ok(from < to, `${from} ${to}`); } }
+});

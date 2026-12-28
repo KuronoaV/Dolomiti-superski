@@ -35,16 +35,19 @@ test('pictures carry no camera, author or place details', () => {
   }
 });
 
-test('the app talks to one other host only and never stores or sends a position', () => {
+test('the app talks to named hosts only, stores no position, and sends one only where the skier shares it', () => {
   const src = files.filter((f) => /^docs\/js\/.*\.js$/.test(f)).map((f) => [f, read(f)]), all = src.map(([, s]) => s).join('\n'), html = read('docs/index.html');
-  const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
-  assert.match(csp, /default-src 'none'/); assert.match(csp, /connect-src 'self' https:\/\/tourism\.opendatahub\.com;/); assert.match(csp, /form-action 'none'/);
-  assert.ok(!/sendBeacon|XMLHttpRequest|WebSocket|EventSource|document\.cookie|indexedDB|sessionStorage|google-analytics|gtag|plausible|matomo|sentry/i.test(all));
-  // everything kept on the phone: preferences and names of places chosen by hand, one wrapper, no other access to storage
+  const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1], relays = [.../RELAYS = \[([^\]]+)\]/.exec(read('docs/js/relay.js'))[1].matchAll(/'(wss:\/\/[\w.]+)'/g)].map((m) => m[1]);
+  assert.match(csp, /default-src 'none'/); assert.match(csp, /form-action 'none'/); assert.equal(/connect-src ([^;]+);/.exec(csp)[1], ["'self'", 'https://tourism.opendatahub.com', ...relays].join(' ')); assert.equal(relays.length, 4);
+  assert.ok(!/sendBeacon|XMLHttpRequest|EventSource|document\.cookie|indexedDB|sessionStorage|google-analytics|gtag|plausible|matomo|sentry/i.test(all));
+  // One door to the relays, used by one module, which seals every note before it goes out.
+  assert.deepEqual(src.filter(([, s]) => /WebSocket/.test(s)).map(([f]) => f), ['docs/js/relay.js']); assert.deepEqual(src.filter(([, s]) => /from '\.\/relay\.js'|import\('\.\/relay\.js'\)/.test(s)).map(([f]) => f), ['docs/js/friends.js']);
+  assert.match(read('docs/js/relay.js'), /content: await seal\(this\.room, this\.from, note\)/); assert.equal((read('docs/js/relay.js').match(/\.send\(/g) || []).length, 2, 'the question for the room and the sealed note, nothing else');
+  // everything kept on the phone: preferences, names of places chosen by hand, the group's code and the numbers of the day; one wrapper, no other access to storage
   const keys = [...new Set([...all.matchAll(/saved\.set\('([\w-]+)'/g)].map((m) => m[1]))].sort();
-  assert.deepEqual(keys.filter((k) => !['dest', 'home', 'intro', 'lang', 'mapTry', 'max', 'offline', 'pass', 'photo', 'shut', 'solid', 'voice'].includes(k)), []);
+  assert.deepEqual(keys.filter((k) => !['day', 'dest', 'group', 'home', 'intro', 'lang', 'mapTry', 'max', 'offline', 'pass', 'photo', 'shut', 'solid', 'voice'].includes(k)), []);
   assert.ok((all.match(/localStorage/g) || []).length <= 3, 'one wrapper only');
-  for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|coords|latitude|longitude/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
+  for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|\bkeep\(\{|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|coords|latitude|longitude|\bp: \[/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
 });
 
 test('every author in the history is the tool or the anonymous address of the platform', () => {

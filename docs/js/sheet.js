@@ -11,6 +11,13 @@ let drawn = null, opener = null, keys = false;
 for (const e of ['keydown', 'pointerdown']) addEventListener(e, () => { keys = e === 'keydown'; }, true);
 /** For screen readers: the focus follows into a page, through its changes and back to the button that opened it. The ring is drawn for a keyboard only. */
 function aim(el) { if (!el) return; if (!keys) { el.classList.add('aim'); el.addEventListener('blur', () => el.classList.remove('aim'), { once: true }); } el.focus({ preventScroll: true }); }
+/** A page exchanged under the finger stops the scrolling and loses the tap: news from outside waits until the finger is off and the list stands still. */
+let finger = 0, still = 0, later = false;
+for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(e, (x) => { finger = x.touches.length ? Date.now() : 0; still = Date.now(); }, { capture: true, passive: true });
+addEventListener('scroll', () => { still = Date.now(); }, { capture: true, passive: true });
+const busy = () => (finger && Date.now() - finger < 8000) || Date.now() - still < 350;
+function settle() { if (busy()) { setTimeout(settle, 200); return; } later = false; redraw(S.sheet?.name); }
+const typing = (a) => a?.tagName === 'INPUT' && (a.type === 'search' || a.type === 'text');
 const tapped = () => (window.event?.type === 'click' && window.event.target.closest?.('button')) || document.activeElement;
 /** Said once by a screen reader: only what is added to a region that is already there is read reliably. */
 export const announce = (text) => { const el = h('div', {}, text); $('live')?.append(el); setTimeout(() => el.remove(), 8000); };
@@ -29,14 +36,15 @@ export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
 /** With names: news from outside (status, position). It waits while somebody types: a new field would close the keyboard in the middle of a word. */
 export function redraw(...names) {
   if (!S.sheet || (names.length && !names.includes(S.sheet.name))) return;
+  if (names.length && busy()) { if (!later) { later = true; setTimeout(settle, 200); } return; }
   const a = document.activeElement;
-  if (!names.length || a?.type !== 'search' || !$('sheet')?.contains(a)) { draw(false); return; }
+  if (!names.length || !typing(a) || !$('sheet')?.contains(a)) { draw(false); return; }
   if (!a.dataset.wait) { a.dataset.wait = 1; a.addEventListener('blur', () => setTimeout(() => { delete a.dataset.wait; redraw(S.sheet?.name); }, 400), { once: true }); } // after the tap that ended the typing
 }
 
 function draw(fresh) {
   if (!S.sheet) return;
-  const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
+  const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install', 'message'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close, kept = same ? [tapped(), document.activeElement].find((x) => old.contains(x) && x.matches('button, a, #sheetTitle')) : null;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
@@ -44,7 +52,7 @@ function draw(fresh) {
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
   // The keyboard covers the end of a list: it goes away with its own key and as soon as the list is moved.
-  const away = () => { const a = document.activeElement; if (a?.type === 'search') a.blur(); };
+  const away = () => { const a = document.activeElement; if (typing(a)) a.blur(); };
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter') away(); }); el.querySelector('.body').addEventListener('touchmove', away, { passive: true });
   const like = (r) => [...r.querySelectorAll(kept.tagName)].filter((x) => (kept.id ? x.id === kept.id : x.textContent === kept.textContent)), nth = kept ? like(old).indexOf(kept) : -1;
   if (old) old.replaceWith(el); else $('ui').append(el);
@@ -80,8 +88,8 @@ export function setDock() {
   const high = `${Math.round(innerHeight - upper)}px`; root.style.setProperty('--dock', low ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
   // Warnings are never covered: with little height left the buttons over the map give way, most useful last, then all but a warning's first sentence.
   const free = () => (low ? innerHeight : upper) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
-  set('least', false); set('tiny', false); set('tight', false); set('crowd', false);
-  set('tight', free() < 220); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);
+  set('least', false); set('short', false); set('tiny', false); set('tight', false); set('crowd', false);
+  set('tight', free() < 220); set('short', !S.sheet && free() < 156); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);
   // The guidance scrolls only when it has no room: a box that scrolls cuts the shadows off at its edges.
   const nav = $('nav'), last = $('navWarn'); if (nav) nav.classList.toggle('long', last.offsetTop + last.offsetHeight > nav.clientHeight + 1);
 }

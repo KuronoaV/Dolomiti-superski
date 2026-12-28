@@ -178,6 +178,17 @@ export function ridingLift(net, trail) {
   return best && { lift: best.lift, node: best.node, left: best.left };
 }
 
+/** Down in a cabin, which ridingLift() leaves out because pistes lie below cables too: for 15 seconds straight along the cable, close to it. Only for the figures of the day. */
+export function cabinDown(net, trail) {
+  const a = trail[0], b = trail[trail.length - 1], secs = b ? (b.time - a.time) / 1000 : 0, m = b ? metres(...a.p, ...b.p) : 0;
+  if (secs < 15 || m / secs < 2.5 || m / secs > 12.5) return null;
+  return net.lifts.find((l) => {
+    if (!/gondola|cable_car|funicular/.test(l.type) || metres(...l.line[0], ...b.p) > l.len + 300) return false;
+    const on = trail.map((q) => project(l.line, ...q.p)); if (on.some((x, i) => x.d > Math.max(12, trail[i].acc))) return false;
+    return (on[0].t - on[on.length - 1].t) * l.len > m * 0.97 && on.every((x, i) => !i || x.t <= on[i - 1].t + 5 / l.len);
+  }) || null;
+}
+
 /**
  * With every new position: the lift somebody sits on, or null. ride: what this said the last time.
  * Pistes and queues lie beside cables too: a ride has to move, begins only 60 m after the station, and outlasts a stop only when it was seen for 20 seconds, or for 5 far from every station.

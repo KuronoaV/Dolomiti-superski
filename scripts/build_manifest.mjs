@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('../docs/', import.meta.url).pathname;
-const skip = new Set(['sw.js', 'files.json', '.nojekyll', 'fonts/OFL.txt', 'vendor/maplibre-LICENSE.txt', 'data/LICENSE.md']);
+const skip = new Set(['sw.js', 'files.json', '.nojekyll', 'fonts/OFL.txt', 'vendor/maplibre-LICENSE.txt', 'vendor/secp256k1-LICENSE.txt', 'data/LICENSE.md']);
 const files = {};
 (function walk(dir) {
   for (const f of readdirSync(dir).sort()) {

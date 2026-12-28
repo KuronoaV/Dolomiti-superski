@@ -24,6 +24,8 @@ ml.addProtocol('pack', async ({ url }) => {
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
 const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
+// Where the mark of a friend may stand, the nearest first: beside, below and above the place.
+const PLACES = [0, 76, -76, 152, -152].flatMap((y) => Array.from({ length: 41 }, (_, i) => [(i % 2 ? 1 : -1) * Math.ceil(i / 2) * 10, y])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
   constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onStyle = () => {}, onReady, onLost = () => {}, onGap = () => {} }) {
@@ -171,10 +173,36 @@ export class SkiMap {
     el.classList.toggle('heading', turned);
     if (turned) this.marker.setRotation(pos.heading);
     // The arrow turns several times a second: the ring goes to the map only when it has changed.
-    const key = pos.accuracy > 12 ? [pos.lon, pos.lat, pos.accuracy].join() : ''; if (key === this.ring) return; this.ring = key;
+    const key = pos.accuracy > 12 ? [pos.lon, pos.lat, pos.accuracy].join() : ''; if (key === this.ring || document.documentElement.dataset.pocket !== undefined) return; this.ring = key; // nothing is drawn behind the dark screen
     const ring = [], kx = 111320 * Math.cos(pos.lat * Math.PI / 180), r = Math.min(pos.accuracy, 2000);
     for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI; ring.push([pos.lon + Math.cos(a) * r / kx, pos.lat + Math.sin(a) * r / 111195]); }
     this.#set('accuracy', fc(r > 12 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : []));
+  }
+  /** Friends who share their position: { id, name, p, old, text, color }. Drawn only, never kept. */
+  setFriends(list, onTap) {
+    if (!this.crew) { this.crew = new Map(); this.map.on('moveend', () => this.#spread()); } const now = new Set(list.map((f) => f.id));
+    for (const [k, m] of this.crew) if (!now.has(k)) { m.remove(); this.crew.delete(k); }
+    for (const f of list) {
+      let m = this.crew.get(f.id);
+      if (!m) {
+        const el = document.createElement('button'); el.append(document.createElement('b'), document.createElement('span')); el.lastChild.append(document.createElement('strong'), document.createElement('small'));
+        el.addEventListener('click', (e) => { e.stopPropagation(); onTap(f.id); });
+        m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: 1 }).setLngLat(f.p).addTo(this.map); this.crew.set(f.id, m);
+      }
+      const el = m.getElement(), [dot, tag] = el.children; m.setLngLat(f.p); el.classList.add('pal'); el.classList.toggle('old', f.old); el.setAttribute('aria-label', `${f.name}, ${f.text}`);
+      dot.textContent = [...f.name][0].toUpperCase(); dot.style.background = f.old ? '' : f.color; tag.firstChild.textContent = f.name; tag.lastChild.textContent = f.text;
+    }
+    this.#spread();
+  }
+  /** Friends at the same place, a hut for example, stand side by side and not on one's own dot: every name can be read and tapped. */
+  #spread() {
+    const taken = this.marker ? [{ x: this.map.project(this.marker.getLngLat()).x, y: this.map.project(this.marker.getLngLat()).y - 18, w: 34, h: 34 }] : []; // the mark of a friend reaches further down than up
+    for (const m of this.crew.values()) {
+      const q = this.map.project(m.getLngLat()), w = Math.max(44, m.getElement().lastChild.offsetWidth) + 4, h = 74;
+      const [dx, dy] = PLACES.find(([x, y]) => !taken.some((o) => Math.abs(o.x - q.x - x) < (o.w + w) / 2 && Math.abs(o.y - q.y - y) < (o.h + h) / 2)) || [0, 0];
+      taken.push({ x: q.x + dx, y: q.y + dy, w, h }); m.setOffset([dx, dy]);
+      const line = m.getElement().firstChild.style; line.setProperty('--off', `${Math.round(Math.hypot(dx, dy))}px`); line.setProperty('--to', `${Math.atan2(-dy, -dx)}rad`); // a thin line to the place itself
+    }
   }
   inArea(p) { return p[0] > BOUNDS[0] && p[0] < BOUNDS[2] && p[1] > BOUNDS[1] && p[1] < BOUNDS[3]; }
 }

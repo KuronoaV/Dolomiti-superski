@@ -25,6 +25,7 @@ exports.launch = async (opts = {}) => {
   if (opts.prefs) await context.addInitScript(`for (const [k, v] of Object.entries(${JSON.stringify(opts.prefs)})) if (localStorage.getItem('ski.' + k) === null) localStorage.setItem('ski.' + k, JSON.stringify(v));`);
   if (opts.init) await context.addInitScript(opts.init);
   await context.route(/tourism\.opendatahub\.com/, (r) => (opts.status ? r.fulfill({ json: opts.status, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); // tests never depend on, or load, the outside source
+  if (opts.relay) await opts.relay.attach(context); else await context.routeWebSocket(/^wss:/, (ws) => ws.close());
   const page = await context.newPage(), errors = [], requests = [];
   page.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack || '').split('\n').slice(1, 4).join('\n')}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text().slice(0, 300)); });
@@ -86,4 +87,32 @@ exports.throughGlass = async (page) => {
     for (const e of document.querySelectorAll('[data-try]')) { const r = e.getBoundingClientRect(); out[e.dataset.try] = seen(r.left + 60, r.top + 28, 90); } out.bare = seen(100, 90, 90);
     for (const e of document.querySelectorAll('.try')) e.remove(); return out;
   }, png);
+};
+
+/** The open relays, played by the test: each keeps one note per sender and room, hands it out, and checks that every note is properly signed. down: nobody gets through; out: relays (hosts) that cannot be reached. */
+exports.relay = () => {
+  const lines = new Set(), log = []; let secp;
+  const r = {
+    stores: new Map(), log, down: false, out: new Set(),
+    cut(host) { for (const l of [...lines]) if (!host || l.host === host) { l.ws.close(); lines.delete(l); } },
+    async attach(context) {
+      secp ||= await import('../../docs/vendor/secp256k1.js');
+      await context.routeWebSocket(/^wss:/, (ws) => {
+        const host = new URL(ws.url()).host; if (r.down || r.out.has(host)) { ws.close(); return; }
+        if (!r.stores.has(host)) r.stores.set(host, new Map()); const store = r.stores.get(host), l = { ws, host, ask: null }; lines.add(l); ws.onClose(() => lines.delete(l));
+        ws.onMessage(async (text) => {
+          const m = JSON.parse(text);
+          if (m[0] === 'REQ') { l.ask = m[2]; for (const e of store.values()) if (hit(l.ask, e)) ws.send(JSON.stringify(['EVENT', m[1], e])); ws.send(JSON.stringify(['EOSE', m[1]])); return; }
+          if (m[0] !== 'EVENT') return;
+          const e = m[1], id = require('node:crypto').createHash('sha256').update(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content])).digest('hex'), bytes = (h) => Uint8Array.from(Buffer.from(h, 'hex'));
+          const good = id === e.id && await secp.schnorr.verifyAsync(bytes(e.sig), bytes(id), bytes(e.pubkey)), key = e.pubkey + e.tags.find((x) => x[0] === 'd')[1], had = store.get(key);
+          log.push({ host, good, e }); ws.send(JSON.stringify(['OK', e.id, good, good ? '' : 'invalid: signature']));
+          if (!good || (had && had.created_at > e.created_at)) return; store.set(key, e);
+          for (const o of lines) if (o.host === host && o.ask && hit(o.ask, e)) o.ws.send(JSON.stringify(['EVENT', 'group', e]));
+        });
+      });
+    },
+  };
+  const hit = (f, e) => f.kinds.includes(e.kind) && f['#d'].includes(e.tags.find((x) => x[0] === 'd')[1]);
+  return r;
 };

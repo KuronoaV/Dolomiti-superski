@@ -26,6 +26,9 @@ versions "Add to Home screen"), then the same download.
 - 103 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
+- Friends on the map: a group with a code, no account. Everybody who shares sees the others with the time of their position, and gets directions to them.
+  Or one message with the place where one is now, for any messenger.
+- My day: top speed, distance, descent and lifts from the GPS, worked out on the phone.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -58,7 +61,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Each one was found on a page or piste map of the lift company or tourist board for this winter and checked a second time.
   Where the source names only the lift, the mark stands at its station and the app says so.
 - **Places to eat.** Price level: usual main course under 15 € (€), 15 to 25 € (€€), over 25 € (€€€), from the place's own menu of 2024 or later.
-  Quality: published guide awards with guide and year. Star ratings of review sites may not be copied, so there is a link instead.
+  Quality: published guide awards with guide and year.
   Opening dates of this winter: the official list of the Val di Fassa huts. Corrections made by checking against the places' own pages are in
   `scripts/place_fixes.json`. Unknown stays "unknown".
 - **Offline.** One download of about 36 MB holds the map, 3D terrain, search and directions. The satellite picture is a second, optional download of about 23 MB.
@@ -68,8 +71,19 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   packed for slow lines (2.2 MB for the first start). After the first visit the app starts from the phone, without the network.
 - **If the map stops the browser** twice in a row, the app opens without it: directions, search, places and the emergency page still work,
   and one tap tries the map again.
-- **Privacy.** The position stays in memory: never saved, logged or sent. No analytics. Every file is served from this site;
-  the only outside request is the lift status, without any information about the user.
+- **Privacy.** The position stays in memory: never saved, never logged. It leaves the phone in two cases only, both started by the skier: while it is shared with friends, encrypted,
+  and in a message sent by hand to a person of their choice. No analytics. Every file is served from this site; the only other outside requests are the lift status, without any
+  information about the user, and the relays below while a group is open.
+- **Sharing with friends** needs something in the middle that passes notes on: two phones cannot find each other by themselves, and this app has no server.
+  It uses four free open [Nostr](https://github.com/nostr-protocol/nips) relays at the same time (nos.lol, relay.primal.net, offchain.pub, relay.nostr.net); one that works is enough.
+  Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
+  a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only; to leave somebody out, make a new group.
+  It is off until switched on, sends every 20 seconds at most, ends at 20:00 (or after three hours for those who start later) and can be stopped at any time, which replaces the last note by an empty one.
+  Without a signal at that moment the empty note goes out as soon as there is one. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
+  The phone keeps the code and the name until the skier leaves the group, never a position.
+- **Top speed** counts only when it is held for about two seconds, agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
+- **Opening hours and reviews from Google Maps** may not be copied into another app, and Google's interface needs a key with a bill. Every place therefore has a button that opens its page there.
+  The hours shown in the app are the ones in OpenStreetMap, with the year somebody last changed or checked the place.
 
 ## Known gaps
 
@@ -85,7 +99,9 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - The official My Dolomiti app could not be run for a comparison: it exists only for phones, and its website refuses automatic requests. What was compared instead is listed below.
 - Opening hours were published for 45 of the 103 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
-- Opening dates are known only for 62 huts of the Val di Fassa.
+- Opening dates are known only for 62 huts of the Val di Fassa, daily hours for about 430 of the 3000 places, 80 of them at the pistes.
+- With a locked phone, or another app in front, a web app gets no position: friends then see the last one. The dark pocket screen keeps the app open instead, at the price of battery.
+- The four relays are run by volunteers without any promise. If all of them are down, friends do not see each other; the one-time message still works.
 
 ## How it was tested
 
@@ -97,6 +113,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Lifts of South Tyrol:** positions compared with the lift register of the Province of Bolzano; two lifts rebuilt in 2025 (Kameriot, Dolomiti) were moved to their new stations.
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
   Without any fault (a wrong or late instruction, an unnecessary new route): 94 % with a GPS error of up to 12 m, 73 % with 18 to 25 m. Several of the rest are the last 100 m on foot in Cortina, where the arrival is shown too early.
+- **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening; and by hand through the four real relays with made-up places.
+- **Top speed:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on simulated iPhones with iOS 18.6 and 26.2), every word on it
   has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.
@@ -113,11 +131,11 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | 16 runs, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015) | CC0, CC BY 4.0 |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
-| Places to eat | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
+| Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
 | Awards | Michelin, Gault&Millau, L'Espresso, Gambero Rosso, Slow Food, Südtiroler Gasthaus: facts with a link | |
 | Terrain | [Mapterhorn](https://mapterhorn.com) (Bozen, Trento, TINITALY, Copernicus and others) | see [LICENSE.md](docs/data/LICENSE.md) |
 | Satellite picture | Contains modified Copernicus Sentinel data 2026 | free and open |
-| Map engine, font | [MapLibre GL JS](https://maplibre.org), Noto Sans | BSD-3-Clause, OFL 1.1 |
+| Map engine, signatures, font | [MapLibre GL JS](https://maplibre.org), [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1), Noto Sans | BSD-3-Clause, MIT, OFL 1.1 |
 
 ## Code
 
@@ -131,6 +149,7 @@ build_pois.py        pois.json     places (refresh_distances.py after a change o
 build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
+eat_hours.py         daily hours of places to eat from OpenStreetMap
 add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```

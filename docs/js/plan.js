@@ -66,7 +66,7 @@ export function planRoute(net, adj, from, to, opts) {
   const { max = 3, date, min, closed = null, closedPistes = null, pass = null, doubt = null, doubtPistes = null } = opts;
   const { sets, distance } = startSets(net, from);
   if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
-  const every = endsFor(net, to), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
+  const beside = endsFor(net, to), every = beside.length || to.type !== 'spot' ? beside : endsFor(net, to, true), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
   let way = [sets, ends];
@@ -76,7 +76,7 @@ export function planRoute(net, adj, from, to, opts) {
   if (!r && ends !== every && ends.length < every.length) { way = [sets, every]; r = skiFirst(net, attempt); if (!r) way = [sets, ends]; }
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
-    const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts.filter(walkable(net, from))], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
+    const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts.filter(walkable(net, from))], e = to.type === 'poi' || to.type === 'spot' ? endsFor(net, to, true) : ends;
     const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
     if (other) r = skiFirst(net, attempt); else way = [sets, ends];
   }

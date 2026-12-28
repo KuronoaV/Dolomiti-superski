@@ -1,5 +1,5 @@
-// The position of the phone: asked for on a tap, kept in memory, never stored and never sent.
-import { S, stale, standalone } from './core.js';
+// The position of the phone: asked for on a tap, kept in memory and never stored. Only friends.js sends it, and only while the skier shares it.
+import { S, stale, standalone, ios } from './core.js';
 import { t } from './i18n.js';
 import { toast } from './sheet.js';
 
@@ -23,10 +23,12 @@ export function stopGps() {
   if (S.compass && S.compass.fn) removeEventListener(S.compass.ev, S.compass.fn);
   S.compass = null; S.map?.setPosition(null); gps.changed();
 }
-function got({ coords: c }) {
+function got({ coords: c, timestamp }) {
+  // An iPhone first answers with the place it still remembers, minutes or hours old: it keeps its own time, and never replaces a newer one.
+  const now = Date.now(), at = ios && timestamp < now ? timestamp : now; if (S.pos && at < S.posAt && now - at > 2000) return;
   const moving = c.speed > 1.2 && Number.isFinite(c.heading);
   S.pos = { lon: c.longitude, lat: c.latitude, accuracy: c.accuracy || 999, ele: c.altitude, speed: c.speed, course: moving ? c.heading : null };
-  S.posAt = Date.now(); S.gps = 'on'; draw();
+  S.posAt = at; S.gps = 'on'; draw();
   S.trail = S.trail.filter((q) => q.time <= S.posAt && S.posAt - q.time < 20000); if (S.pos.accuracy <= 60) S.trail.push({ p: [S.pos.lon, S.pos.lat], time: S.posAt, acc: S.pos.accuracy }); // the last seconds, in memory only: they tell whether somebody sits on a lift
   const f = first; first = false; gps.moved(f);
 }
