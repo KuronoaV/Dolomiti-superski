@@ -57,7 +57,7 @@ if (GLASS) run('the glass is frosted: a fine pattern behind it cannot be made ou
 
 const LOOKS = [['on glass, map, Italian', 'it-IT', {}], ['on glass, satellite, English', 'en-GB', { photo: true }], ['with less transparency, map, English', 'en-GB', { solid: true }], ['with less transparency, satellite, Italian', 'it-IT', { solid: true, photo: true }]];
 for (const [name, locale, prefs] of LOOKS.filter(([, , o]) => (GLASS ? !(o.solid && o.photo) : o.solid))) run(`every word can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, relay: relay(), prefs: { intro: 1, ...prefs } }, async (app, p) => {
-  const faint = [], look = async (page) => { await p.waitForTimeout(500); await app.calm(); let all = await measure(p); assert.ok(all.length > (page === 'rename' ? 2 : 5), page);
+  const faint = [], look = async (page) => { await p.waitForTimeout(500); await app.calm(); let all = await measure(p); assert.ok(all.length > (page === 'rename' ? 1 : 5), page);
     if (all.some((w) => w.ratio < w.need)) { await p.waitForTimeout(2000); await app.calm(); all = await measure(p); } // a slow computer may still be drawing the page: what is really faint is faint again
     for (const w of all) if (w.ratio < w.need) faint.push(`${page}: "${w.s}" ${w.ratio.toFixed(2)}`); };
   await app.open(); await look('map'); await app.home('Selva'); await p.click('#btnGps'); await p.waitForSelector('#notes .note'); await p.waitForTimeout(1500); await look('late warning');

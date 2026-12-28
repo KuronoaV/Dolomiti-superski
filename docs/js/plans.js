@@ -14,8 +14,7 @@ status.changed = () => {};
 /** The hours that came with the reports are of today: they replace the stored ones until the app is closed. Nothing is saved. */
 export function hoursOfTheDay() {
   if (!S.net || !status.current) return;
-  for (const l of S.net.lifts) { const r = status.of(l.official); if (r && r.hours.length) l.hours = r.hours; }
-  S.net.hoursDate = today();
+  for (const l of S.net.lifts) { const r = status.of(l.official); if (r && r.hours.length) { l.hours = r.hours; l.day = today(); } }
 }
 /** Reported closed, but the report is old: used only where it saves a lot, and always with a note. */
 export const inDoubt = (l, r) => doubtful(r, l.hours[0]?.[0]);
@@ -69,6 +68,7 @@ export async function plan(kind, { from, to, dir, rest, wanted = () => true } = 
   const w = startTime(), me = from.type === 'gps' ? fromHere() : { ride: null, start: from, wait: 0 }, { start, ride } = me, o = options(w.date, w.min + (w.now ? me.wait : 0));
   const r = kind === 'tour' ? planSellaronda(S.net, S.adj, dir, start, to, { ...o, rest }) : planRoute(S.net, S.adj, start, to, o);
   if (!r.ok) return (S.fail = r);
+  const seen = status.last && rome(new Date(status.last.at)).date; S.routeBlind = w.date !== today() || seen !== w.date; // the closures of that day are not known
   S.route = r; S.routeTo = to; S.routeFrom = from; S.routeAt = start.p; S.routeRide = ride; S.routeRest = rest; S.homeAfter = afterHome(r, to);
   return r;
 }

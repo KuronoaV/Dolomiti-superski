@@ -1,7 +1,7 @@
 // Friends on the map: only while it is switched on, only for those who have the group's code. Positions of others live in memory and are never written down.
 import { S, $, saved, standalone, ios, stale, rome, hm, niceStamp, plainSign } from './core.js';
 import { metres } from './net.js';
-import { t } from './i18n.js';
+import { t, cap } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { PAGES, open, close, redraw, btn, tile, box, quiet, head, cells, row, facts, toggle, toast, room, isOpen } from './sheet.js';
 import { startGps, needPosition } from './gps.js';
@@ -28,7 +28,7 @@ const colorOf = (id) => COLORS[parseInt(String(id).slice(0, 6), 16) % COLORS.len
 const clock = (ms) => hm(rome(new Date(ms)).min);
 const ago = (time) => { const n = Math.floor((Date.now() - time) / 60000); return n < 3 ? t('justNow') : n < 60 ? t('minAgo', { n }) : t('atTime', { t: clock(time) }); };
 const old = (f) => Date.now() - f.time > 10 * 60000;
-const spotTime = (f) => (f.time ? niceStamp(f.time) : t('timeNot'));
+const spotTime = (f) => (f.time ? niceStamp(f.time) : t('timeNot')), spotSub = (f) => (f.name === t('spotT') ? spotTime(f) : `${t('spotT')}, ${spotTime(f)}`);
 
 // ---------------------------------------------------------------- sending and receiving
 /** A note: v, n (name), t (when the position was measured), u (until when it may be shown), p (place, accuracy, height). An old position never becomes younger by being sent again. */
@@ -258,7 +258,6 @@ function enter(code, more) { const name = need(), old = group(); if (!name) retu
 const create = () => { const name = clean(typedTitle, 24); if (need()) decide(async () => { const { code, adm } = await newGroup(); enter(code, { adm, title: name, r: now() }); }); };
 const invite = (code) => pass(`${t(group()?.title ? 'inviteNamed' : 'inviteText', { c: showCode(code), n: group()?.title })}\n${base()}#g=${code}`);
 const spotRow = () => row({ sign: plainSign('send'), title: t('spotSend'), sub: t('spotSendS'), more: false, attrs: { id: 'sendSpot' }, onclick: sendSpot });
-const how = () => [quiet(t('sharePrivate')), quiet(t(ios ? 'shareIos' : 'shareOpen'))];
 const away = (f) => (S.pos && f.p ? dist(metres(S.pos.lon, S.pos.lat, ...f.p)) : '');
 
 function joinPage(code, menu, other) {
@@ -269,11 +268,11 @@ function joinPage(code, menu, other) {
     h('div', { class: 'group' }, h('span', { class: 'lab', 'aria-hidden': 'true' }, t('yourName')), field('myName', t('yourName'), typedName ?? g?.name ?? '', { icon: 'friends', max: 16, caps: 'words' }, (v) => { typedName = v; })),
     code ? btn('main', t('join'), () => enter(code), 'check', { id: 'join' }) : [h('div', { class: 'group' }, h('span', { class: 'lab', 'aria-hidden': 'true' }, t('groupNameOpt')), field('groupName', t('groupName'), typedTitle, { icon: 'edit', max: 24, caps: 'sentences' }, (v) => { typedTitle = v; })), btn('main', t(busy ? 'oneMoment' : 'newGroup'), create, 'plus', { id: 'newGroup', disabled: busy }),
       h('div', { class: 'group' }, h('span', { class: 'lab', 'aria-hidden': 'true' }, t('haveCode')), field('code', t('code'), typedCode, { icon: 'pocket', max: 400, caps: 'characters' }, (v) => { typedCode = v; }), h('div', { class: 'two' }, navigator.clipboard?.readText && tile(t('paste'), async () => { try { typedCode = await navigator.clipboard.readText(); const c = readCode(typedCode); typedCode = c ? showCode(c) : ''; if (!c) toast(t('codeWrong'), 7000); redraw(); } catch { toast(t('pasteNo'), 6000); } }, 'copy', { id: 'paste' }), tile(t('join'), () => enter(readCode(typedCode)), 'check', { id: 'join' }))),
-      !other && [head(t('orOnce')), cells(spotRow())]], box('', 'info', '', t('joinStarts')), how()] };
+      !other && [head(t('orOnce')), cells(spotRow())]], quiet(t('joinStarts'), ' ', t('sharePrivate'), ' ', t('shareOpen'))] };
 }
 function status() {
   const g = group(), last = friends.sentAt && t('shareLast', { t: clock(friends.sentAt) }), now = phase();
-  if (!now) return g.out ? box('caution', 'warn', t('outT'), t('outS'), { id: 'groupOut' }) : box('', 'info', '', t('shareOff'));
+  if (!now) return g.out ? box('caution', 'warn', t('outT'), t('outS'), { id: 'groupOut' }) : null;
   if (now === 'gpsOff') return [box('caution', 'locate', t('gpsOff'), `${t('sharePosOff')}`), btn('main', t('gpsUse'), () => { startGps(); redraw(); }, 'locate', { id: 'shareGps' })];
   if (now === 'waitGps' || now === 'shareNoPos') return box('caution', 'locate', t(now), last || t('shareNoPosS'));
   if (now === 'shareOn') return box('good', 'check', t('shareOn'), t('shareOnS', { t: clock(g.until) }), { id: 'shareOk' });
@@ -284,20 +283,20 @@ PAGES.friends = (arg = {}) => {
   const on = sharing(), here = new Set([...friends.list.values()].map((f) => f.k)), late = g.late || {}, wait = now() - late.t < 7 * DAY ? late.n : [], rest = [...new Map([...Object.entries(g.crew || {}).filter(([, c]) => now() - c.t < 31 * DAY), ...crew])].filter(([k]) => !here.has(k)).map(([, c]) => c.n), all = [...friends.list.values()].sort((a, b) => (S.pos ? (a.p ? metres(S.pos.lon, S.pos.lat, ...a.p) : 1e9) - (b.p ? metres(S.pos.lon, S.pos.lat, ...b.p) : 1e9) : a.name.localeCompare(b.name)));
   return { title: g.title || t('friends'), sub: t(g.adm ? 'youAreBoss' : 'youAre', { n: g.name }), back: arg.menu ? () => open('menu') : null, body: [
     cells(toggle('shareOn', on, t('shareMine'), t('shareMineS'), (v) => (v ? begin() : stop()))), status(), phase() !== 'shareQuiet' && waits(),
-    on && (all.length ? cells(all.map((f) => row({ sign: badge(f), title: f.name, sub: `${f.p ? `${ago(f.time)}${old(f) ? `, ${t('lastSeen')}` : ''}` : t('noPlace')}${f.k && f.k === g.boss ? `, ${t('bossT')}` : ''}`, right: away(f), onclick: () => (f.p ? open('friend', { id: f.id, list: true }) : toast(t('noPlace'))) }))) : quiet(t('nobody'))), on && rest.length > 0 && quiet(t('notSharing', { n: rest.sort((a, b) => a.localeCompare(b)).join(', ') })),
-    friends.spot && cells(row({ sign: plainSign('pin'), title: friends.spot.name, sub: `${t('spotT')}, ${spotTime(friends.spot)}`, right: away(friends.spot), attrs: { id: 'spotHere' }, onclick: () => open('friend', { id: 'spot', list: true }) })), // it can share a mark on the map with a friend
+    on && (all.length ? cells(all.map((f) => row({ sign: badge(f), title: f.name, sub: `${f.p ? `${cap(ago(f.time))}${old(f) ? `, ${t('lastSeen')}` : ''}` : cap(t('noPlace'))}${f.k && f.k === g.boss ? `, ${t('bossT')}` : ''}`, right: away(f), onclick: () => (f.p ? open('friend', { id: f.id, list: true }) : toast(cap(t('noPlace')))) }))) : quiet(t('nobody'))), on && rest.length > 0 && quiet(t('notSharing', { n: rest.sort((a, b) => a.localeCompare(b)).join(', ') })),
+    friends.spot && cells(row({ sign: plainSign('pin'), title: friends.spot.name, sub: spotSub(friends.spot), right: away(friends.spot), attrs: { id: 'spotHere' }, onclick: () => open('friend', { id: 'spot', list: true }) })), // it can share a mark on the map with a friend
     on && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketShare'), attrs: { id: 'pocketShare' }, onclick: () => { S.sheet && $('btnClose')?.click(); pocket(); } })),
     cells(g.adm && row({ sign: plainSign('shield'), title: t('manage'), sub: t('manageS'), attrs: { id: 'manage' }, onclick: () => open('manage') }), row({ sign: plainSign('edit'), title: t('yourName'), sub: g.name, attrs: { id: 'editName' }, onclick: () => { typedNew = null; open('rename', { what: 'me' }); } })),
     on && !g.adm && !g.boss && friends.state === 'on' && Date.now() - friends.since > 12000 && quiet(t('noBoss')), wait.length > 0 && box('caution', 'info', t('sendNew', { n: wait.join(', ') }), t('sendNewS'), { id: 'sendNew' }), late.all && now() - late.t < DAY && box('caution', 'info', t('sendAll'), t('sendAllS'), { id: 'sendAll' }),
     g.out ? btn('main', t('newCodeHere'), () => open('friends', { other: true, menu: arg.menu }), 'pocket', { id: 'newCodeHere' }) : [head(t('inviteT')), h('div', { class: 'box code', id: 'groupCode' }, h('b', { class: 'coords' }, showCode(g.code))), btn(on && !all.length ? 'main' : '', t('invite'), () => invite(g.code), 'send', { id: 'invite' })],
     cells(spotRow(), row({ sign: plainSign('copy'), title: t('otherCode'), sub: t('otherCodeS'), attrs: { id: 'otherCode' }, onclick: () => open('friends', { other: true, menu: arg.menu }) }),
-      row({ sign: plainSign('close'), title: t(Date.now() - sure < 5000 ? 'leaveSure' : 'leave2'), sub: t(g.adm ? 'leaveBoss' : 'leave2S'), more: false, attrs: { id: 'leaveGroup' }, onclick: () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('friends'), 5100); return; } sure = 0; stop(); typedName = g.name; keep(null); depart(g); redraw(); } })), how()], after: (el, first) => { if (first && g.out) peek(); } };
+      row({ sign: plainSign('close'), title: t(Date.now() - sure < 5000 ? 'leaveSure' : 'leave2'), sub: t(g.adm ? 'leaveBoss' : 'leave2S'), more: false, attrs: { id: 'leaveGroup' }, onclick: () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('friends'), 5100); return; } sure = 0; stop(); typedName = g.name; keep(null); depart(g); redraw(); } })), on && quiet(t('shareOpen'))], after: (el, first) => { if (first && g.out) peek(); } };
 };
 /** Another name for oneself, or for the group. */
 PAGES.rename = ({ what }) => {
   const g = group(), me = what === 'me', back = () => open(me ? 'friends' : 'manage'); if (!g || (!me && !g.adm)) return { title: t('friends'), body: [quiet(t('nobody'))] };
   const save = async () => { const v = clean(typedNew ?? (me ? g.name : g.title), me ? 16 : 24); if (me && !v) { toast(t('nameFirst')); $('newName')?.focus(); return; } typedNew = null; if (me) setName(v); else if (!await setTitle(v)) return; if (isOpen('rename')) back(); confirmed(t('savedIt')); };
-  return { title: t(me ? 'yourName' : 'groupName'), back, body: [field('newName', t(me ? 'yourName' : 'groupName'), typedNew ?? (me ? g.name : g.title || ''), { icon: me ? 'friends' : 'edit', max: me ? 16 : 24, caps: me ? 'words' : 'sentences', enter: save }, (v) => { typedNew = v; }), btn('main', t(busy ? 'oneMoment' : 'saveIt'), save, 'check', { id: 'saveName', disabled: busy }), quiet(t(me ? 'nameSeen' : 'titleSeen'))] };
+  return { title: t(me ? 'yourName' : 'groupName'), back, body: [field('newName', t(me ? 'yourName' : 'groupName'), typedNew ?? (me ? g.name : g.title || ''), { icon: me ? 'friends' : 'edit', max: me ? 16 : 24, caps: me ? 'words' : 'sentences', enter: save }, (v) => { typedNew = v; }), btn('main', t(busy ? 'oneMoment' : 'saveIt'), save, 'check', { id: 'saveName', disabled: busy })] };
 };
 let typedNew = null;
 PAGES.manage = () => {
@@ -305,9 +304,9 @@ PAGES.manage = () => {
   const live = new Map([...friends.list.values()].map((f) => [f.k || f.id, f])), all = new Map([...Object.entries(g.crew || {}).map(([k, c]) => [k, c.n]), ...[...live].map(([k, f]) => [k, f.name])]);
   return { title: t('manage'), sub: title(g), back, body: [
     waits(),
-    cells(row({ sign: plainSign('edit'), title: t('groupName'), sub: g.title || t('noTitle'), attrs: { id: 'editTitle' }, onclick: () => { typedNew = null; open('rename', { what: 'title' }); } })),
+    cells(row({ sign: plainSign('edit'), title: t('groupName'), sub: g.title || cap(t('noTitle')), attrs: { id: 'editTitle' }, onclick: () => { typedNew = null; open('rename', { what: 'title' }); } })),
     head(t('people')), all.size ? cells([...all].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => row({ sign: badge(live.get(k) || { id: k, name: n, time: 0 }), title: n, sub: t(live.has(k) ? 'sharesNow' : 'sharesNot'), right: t('takeOut'), more: true, attrs: { 'data-member': n }, onclick: () => open('sure', { what: 'out', k, n }) }))) : quiet(t('nobodyYet')),
-    cells(row({ sign: plainSign('refresh'), title: t('changeCode'), sub: t('changeCodeS'), attrs: { id: 'changeCode' }, onclick: () => open('sure', { what: 'code' }) }), row({ sign: plainSign('close'), title: t('endGroup'), sub: t('endGroupS'), attrs: { id: 'endGroup' }, onclick: () => open('sure', { what: 'end' }) })), quiet(t('bossHow'))],
+    cells(row({ sign: plainSign('refresh'), title: t('changeCode'), sub: t('changeCodeS'), attrs: { id: 'changeCode' }, onclick: () => open('sure', { what: 'code' }) }), row({ sign: plainSign('close'), title: t('endGroup'), sub: t('endGroupS'), attrs: { id: 'endGroup' }, onclick: () => open('sure', { what: 'end' }) }))],
   after: (el, first) => { if (first) peek(); } };
 };
 /** Before something that cannot be taken back: what will happen, in one place. */
@@ -320,9 +319,9 @@ PAGES.friend = ({ id, list, fly }) => {
   const got = id === 'spot', f = got ? friends.spot : who(id), back = list && (() => open('friends'));
   if (!f || !f.p) return { title: t('friends'), part: true, back, body: [quiet(t('gone'))] };
   const near = nearText(...f.p), inside = !S.map || S.map.inArea(f.p), aim = { type: 'spot', kind: 'spot', id, name: f.name, p: f.p, z: f.z ?? undefined, time: f.time, now: () => { const x = who(id); return x?.p ? { p: x.p, z: x.z ?? undefined, time: x.time } : null; } };
-  return { title: f.name, sub: got ? `${t('spotT')}, ${spotTime(f)}` : `${ago(f.time)}${old(f) ? `, ${t('lastSeen')}` : ''}`, part: true, back, body: [
+  return { title: f.name, sub: got ? spotSub(f) : `${cap(ago(f.time))}${old(f) ? `, ${t('lastSeen')}` : ''}`, part: true, back, body: [
     inside ? h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe(aim) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('showIt'), () => S.map?.fly(f.p, 14.5, room()), 'pin', { id: 'showFriend' })) : box('caution', 'info', '', t('friendOut')),
-    facts([[t('distance'), away(f)], [t('heightT'), f.z ? `${Math.round(f.z)} m` : ''], [t('atT'), got ? spotTime(f) : clock(f.time)]]), near && box('', 'piste', '', near), old(f) && box('caution', 'clock', '', t(got ? 'spotOld' : 'oldPlace')), quiet(t('spotNote')),
+    facts([[t('distance'), away(f)], [t('heightT'), f.z ? `${Math.round(f.z)} m` : ''], [t('atT'), got ? '' : clock(f.time)]]), near && box('', 'piste', '', cap(near)), old(f) && box('caution', 'clock', '', t(got ? 'spotOld' : 'oldPlace')),
     !got && boss() && btn('', t('takeOutLong'), () => open('sure', { what: 'out', k: f.k || f.id, n: f.name }), 'close', { id: 'takeOut' }),
     got && btn('', t('spotGone'), () => { friends.spot = null; close(); show(); }, 'close', { id: 'spotGone' })],
   after: (el, first) => { if (!first || !inside) return; S.follow = false; friends.changed(); if (list || fly) S.map?.fly(f.p, 14.5, room()); else S.map?.reveal(f.p, room()); } };

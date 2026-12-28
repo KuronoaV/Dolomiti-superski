@@ -355,9 +355,9 @@ PAGES.navlist = () => {
   const n = S.nav; if (!n) return { title: '', body: [] };
   const d = navDelta(), on = sure(), time = ended() ? () => null : hm;
   return { title: t('steps'), sub: itemName(n.to), body: [
-    box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
+    !on && box('', 'locate', '', t('tapHere')),
     cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: i < n.step ? svg('check', 22) : time(s.t0 + d), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
-    cells(toggle('navSay', S.voice, t('voiceSet'), S.voice ? t('silent') : null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))],
+    cells(toggle('navSay', S.voice, t('voiceSet'), S.voice ? t('silent') : null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone')],
     after: (el, fresh) => { if (fresh) showRow(el, el.querySelector('[aria-current=step]'), 130); } }; // opens where one is, not at the start of the day
 };
 

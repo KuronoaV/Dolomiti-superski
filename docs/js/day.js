@@ -56,12 +56,12 @@ const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.fl
 
 PAGES.day = (arg = {}) => {
   const x = now(), any = !!(x.top || x.dist || x.lifts), v = speedNow(x);
-  return { title: t('day'), sub: t('dayS'), back: arg.menu ? () => open('menu') : null, body: [
+  return { title: t('day'), back: arg.menu ? () => open('menu') : null, body: [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
     facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),
-    box('caution', 'warn', '', t('daySafe')), quiet(t('dayHow')), quiet(t('trackNote')),
+    quiet(t('dayHow')),
     any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); saved.set('day', null); trace.clear(); drawTrace(true); redraw(); }, 'undo', { id: 'dayReset' })] };
 };

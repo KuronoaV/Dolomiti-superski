@@ -45,7 +45,7 @@ function startTrack() { if (!S.map) sayNoMap(); track(); if (S.track && S.pos) c
 function dock() {
   const tab = (id, icon, label, page) => h('button', { id, onclick: () => { S.fail = null; open(page); } }, svg(icon, 27), h('span', {}, t(label)));
   fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')),
-    h('div', { class: 'credit' }, h('span', {}, t('signsShort')), h('button', { onclick: () => open('about') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'))]);
+    h('div', { class: 'credit' }, h('span', {}, t('signsShort')), h('button', { id: 'btnCredit', onclick: () => open('licences') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'))]);
   requestAnimationFrame(setDock);
 }
 const note = (cls, icon, head, text, onclick, attrs) => h(onclick ? 'button' : 'div', { class: `glass note ${cls}`, role: onclick ? null : cls === 'late' ? 'alert' : 'status', onclick, ...attrs }, svg(icon, 28), h('span', { class: 'grow' }, head, text && h('small', {}, text)), onclick && svg('next', 22));
@@ -96,7 +96,7 @@ async function togglePhoto() {
   if (!S.map) { sayNoMap(); return; }
   if (!S.photo && !navigator.onLine && offline.photo.state !== 'ready') { toast(t('photoFail'), 7000); return; }
   S.photo = !S.photo; saved.set('photo', S.photo || null); S.map.setPhoto(S.photo); render();
-  if (S.photo) toast(t('photoNote'), 6000);
+  if (S.photo && !saved.get('photoSaid')) { saved.set('photoSaid', 1); toast(t('photoNote'), 5000); } // once: how old the picture is
 }
 const sayNoMap = () => toast(t({ nowebgl: 'noWebgl', off: 'mapOff', fail: 'loadFail' }[S.mapState] || 'loading'), 6000);
 /** Always brings the skier back to the middle. The position is switched off in the menu, never by one tap too many. */

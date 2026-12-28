@@ -36,13 +36,13 @@ function typical(type) {
   const kind = LIKE[type]; if (!kind) return '';
   const all = S.eat.places.filter((r) => r.pr && LIKE[r.t] === kind); if (all.length < 10) return '';
   const middle = (i) => Math.round(all.map((r) => r.pr[i]).sort((a, b) => a - b)[Math.floor(all.length / 2)]);
-  return t('priceTypical', { n: all.length, k: t(`many_${kind}`), a: middle(0), b: middle(1) });
+  return t('priceTypical', { k: cap(t(`many_${kind}`)), a: middle(0), b: middle(1) });
 }
 const weekday = (n) => new Date(Date.UTC(2027, 0, 3 + n)).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', timeZone: 'UTC' }); // 4 January 2027 is a Monday
 /** Open in winter? What the place itself or the list of its valley says, for one date. Nothing published: null. */
 export function season(e, date = today()) {
   if (!e || !e.w) return null;
-  if (e.w === 'closed') return { shut: true, head: t('winClosed'), short: t('winShut') }; // head: who says so
+  if (e.w === 'closed') return { shut: true, head: '', short: t('winShut') }; // head: who says so
   if (!e.s) return { shut: false, head: t('winOpen') };
   const [, from, to, days = [], but = []] = e.s, shut = date < from || date > to || (days.includes(new Date(`${date}T12:00:00Z`).getUTCDay() || 7) && !but.includes(date));
   return { shut, head: t('season', { a: niceDate(from), b: niceDate(to) }) + (days.length ? `, ${t('closedOn', { d: days.map(weekday).join(', ') })}` : ''), short: t('shutToday') };
@@ -56,13 +56,13 @@ export function eatHours(e, date = today()) {
 export function eatDetails(o) {
   const e = eatOf(o); if (!e) return [];
   const out = [link(reviewsUrl(o), t('reviews'), 'star', { id: 'reviews' })], text = about(e), when = season(e), hours = when?.shut ? '' : eatHours(e);
-  if (when && when.shut) out.push(box('caution', 'warn', when.short, when.head.replace(/\.?$/, '.'), { id: 'eatShut' }));
+  if (when && when.shut) out.push(box('caution', 'warn', when.short, when.head, { id: 'eatShut' }));
   out.push(h('div', { class: 'cells' },
-    h('div', { class: 'pad', id: 'eatText' }, text || h('span', { class: 'mute' }, t('noText'))),
+    text && h('div', { class: 'pad', id: 'eatText' }, text),
     when && !when.shut && h('div', { class: 'pad', id: 'eatSeason' }, when.head),
-    !when?.shut && h('div', { class: 'pad', id: 'eatHours' }, hours ? [hours, h('span', { class: 'mute' }, ` (${t('hoursSrc', { y: e.hy })})`)] : h('span', { class: 'mute' }, `${t('hoursNot')}.`)),
-    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', h('span', { class: 'mute' }, e.py ? ` (${e.py})` : ` (${words('date of the menu unknown', 'data del menu sconosciuta')})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
-    h('div', { class: 'pad', id: 'eatRating' }, e.a ? h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))) : h('span', { class: 'mute' }, t('ratingNone')))));
+    !when?.shut && h('div', { class: 'pad', id: 'eatHours' }, hours ? [hours, h('span', { class: 'mute' }, ` (${t('hoursSrc', { y: e.hy })})`)] : h('span', { class: 'mute' }, t('hoursNot'))),
+    h('div', { class: 'pad', id: 'eatPrice' }, e.p ? h('span', {}, euro(e.p), ' ', e.pr ? t('priceMain', { a: e.pr[0], b: e.pr[1] }) : '', e.py && h('span', { class: 'mute' }, ` (${e.py})`)) : h('span', { class: 'mute' }, t('priceUnknown'), typical(e.t) && h('small', { style: 'display:block' }, typical(e.t)))),
+    e.a && h('div', { class: 'pad', id: 'eatRating' }, h('div', { class: 'tags' }, e.a.map((a) => h('span', { class: a[0] in RATED ? 'award' : '' }, awardText(a)))))));
   if (e.f && e.f.length) out.push(h('div', { class: 'tags' }, e.f.map((f) => h('span', {}, t(`f_${f}`)))));
   return out;
 }
@@ -116,5 +116,5 @@ PAGES.eat = () => {
     chipRow('eatWhere', [['piste', t('eatOnPiste')], ['village', t('eatVillage')], ['all', t('eatAll')], ...AREAS.map((a) => [a, areaShort(a)])], F.where, (v) => change('where', v)),
     chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('many_pizzeria'))], ['bar', t('chBar')]], F.kinds, (v) => change('kinds', v)),
     chipRow('eatPrice', [['award', t('eatAwards'), 'star'], [1, '€'], [2, '€€'], [3, '€€€']], [F.award ? 'award' : null, F.price], (v) => (v === 'award' ? change('award', !F.award) : change('price', F.price === v ? 0 : v))),
-    h('label', { class: 'find' }, svg('search', 24), input), quiet(t(S.pos && !stale() ? 'eatFromYou' : 'eatFromMap')), list, more, quiet(t('priceRule'), ' ', t('eatHoursHint'))] };
+    h('label', { class: 'find' }, svg('search', 24), input), !(S.pos && !stale()) && quiet(t('eatFromMap')), list, more, quiet(t('priceRule'))] };
 };

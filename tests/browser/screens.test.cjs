@@ -6,20 +6,28 @@ const text = (p, s) => p.textContent(s).then((x) => x.replace(/\s+/g, ' ').trim(
 
 run('first start: safety notice, then the whole map with all controls', {}, async (app, p) => {
   await app.open({ intro: true });
-  assert.match(await text(p, '#sheet'), /planning aid, not a safety device/); assert.match(await text(p, '#sheet'), /helmet and liability insurance/);
+  assert.match(await text(p, '#sheet'), /signs, closures and staff always come first.*can contain mistakes.*before they close/);
   await p.click('#introOk'); if (await p.$('#sheet')) await p.click('#btnClose');
   for (const id of ['#btnSearch', '#btnMenu', '#tabRoute', '#tabSr', '#tabEat', '#tabLifts', '#tabSos', '#btnGps', '#btn3d', '#btnPhoto', '#zoomIn', '#zoomOut']) assert.ok(await p.isVisible(id), id);
   assert.match(await text(p, '#dock'), /signs and closures come first/); assert.match(await text(p, '#dock'), /OpenStreetMap/); assert.equal(await p.title(), 'Dolomiti Ski Map');
   const hosts = new Set(app.requests.map((u) => new URL(u).hostname)); hosts.delete('localhost'); hosts.delete(''); assert.deepEqual([...hosts].filter((h) => h !== 'tourism.opendatahub.com'), []);
 });
 
+run('what has to be read once stands in one place, the full credits on a page of their own, and there is a way back', {}, async (app, p) => {
+  await app.open(); await p.click('#btnMenu'); await p.click('#btnAbout'); assert.match(await text(p, '#safety'), /signs, closures and staff always come first.*before they close.*steel cables.*helmet and liability insurance.*Avalanche bulletin/); assert.match(await text(p, '#sheet'), /not affiliated with Dolomiti Superski/);
+  await p.click('#btnLicences'); const all = await text(p, '#sources'); for (const x of [/© OpenStreetMap contributors \(ODbL\)/, /Dolomiti Superski \/ Open Data Hub \(CC0\)/, /LTS \(Landesverband/, /Contains modified Copernicus Sentinel data 2026/, /Provincia Autonoma di Trento 2015 \(CC BY 4\.0\)/, /INGV \(CC BY 4\.0/, /© DLR e\.V\. 2010–2014 and © Airbus/, /MapLibre/]) assert.match(all, x);
+  await p.click('#btnBack'); assert.equal(await text(p, '#sheet h2'), 'Safety and sources'); await p.click('#btnBack'); assert.equal(await text(p, '#sheet h2'), 'Menu'); await p.click('#btnClose');
+  await p.click('#btnCredit'); assert.match(await text(p, '#sources'), /OpenStreetMap contributors/); assert.equal(await p.$('#btnBack'), null);
+});
+
 run('search, a hut, directions with a difficulty limit, step list', { here: SELVA }, async (app, p) => {
   await app.open(); await p.click('#btnSearch'); await p.fill('#q', 'emilio comici'); await p.waitForTimeout(150);
   assert.match(await text(p, '#results'), /Rifugio Emilio Comici/); await p.click('#results button'); assert.match(await text(p, '#sheet h2'), /Rifugio Emilio Comici/);
-  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d; may have changed\)|Hours not known here\.)$/);
+  assert.match(await text(p, '#eatPrice'), /\S/); assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d\)|Hours not known here)$/);
   await p.click('#goHere'); await p.click('#maxDiff [data-value="2"]'); await p.click('#find'); await p.waitForSelector('#startNav');
   const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
   assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));
+  assert.match(await text(p, '#sheet .body'), /signs and closures come first\. Lift status not checked\. Estimated times/); // no report of the day in this test
   await p.click('#btnClose'); assert.ok(await p.isVisible('#backroute')); await p.click('#backroute'); assert.ok(await p.isVisible('#startNav'));
   // From now on the limit is known: a place leads straight to the way there, and the form is one step back.
   await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'dantercepies'); await p.waitForTimeout(150); await p.click('#results button'); await p.click('#goHere'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet h2'), /Danterc/);
@@ -87,7 +95,7 @@ run('tilting with two fingers gives 3D, back down gives 2D, the button does both
 });
 
 run('satellite pictures, places to eat, language', { here: SELVA }, async (app, p) => {
-  await app.open(); await p.click('#btnPhoto'); await p.waitForTimeout(400); assert.equal(await p.getAttribute('#btnPhoto', 'aria-pressed'), 'true'); assert.match(await text(p, '#toast'), /not today’s snow/); assert.match(await text(p, '#dock'), /Copernicus/);
+  await app.open(); await p.click('#btnPhoto'); await p.waitForTimeout(400); assert.equal(await p.getAttribute('#btnPhoto', 'aria-pressed'), 'true'); assert.match(await text(p, '#toast'), /Picture of 26 February 2026/); assert.match(await text(p, '#dock'), /Copernicus/);
   await p.click('#btnPhoto'); await p.click('#tabEat'); assert.ok(await p.locator('#eatList li').count() >= 40); await p.click('#eatPrice [data-value=award]'); await p.click('#eatWhere [data-value=all]'); assert.match(await text(p, '#eatList'), /Michelin/);
   await p.click('#eatPrice [data-value=award]'); await p.click('#eatPrice [data-value="1"]'); const n = await p.locator('#eatList li').count(); assert.ok(n > 5); assert.equal(await p.locator('#eatList .euro').count(), n);
   await p.click('#btnClose'); await p.click('#btnMenu'); await p.click('#lang [data-value=it]'); assert.equal(await text(p, '#sheet h2'), 'Menu'); await p.click('#btnClose'); assert.match(await text(p, '#dock'), /Mangiare/); assert.equal(await p.getAttribute('html', 'lang'), 'it');
@@ -100,7 +108,7 @@ run('the way down is on skis; where only a lift goes down, the page of the route
 
 run('an old report "closed" is a doubt, a fresh one is a closure', { at: '2026-12-28T09:00:00Z', here: SELVA, status: { Items: [...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2026-12-28T06:00:00Z' })).concat([['4_408', '2026-12-25T14:00:06Z'], ['4_409', '2026-12-28T06:00:00Z']].map(([n, d]) => ({ Id: `urn:odhactivitypoi:dss:lift:${n}`, IsOpen: false, Active: true, LastChange: d }))) } }, async (app, p) => {
   await app.open(); await p.click('#tabLifts'); await p.waitForSelector('#statusTimes'); await p.fill('#liftQ', 'comici'); const list = await text(p, '#liftList'); assert.match(list, /Comici I \(51\)Perhaps closed: old report/); assert.match(list, /Reported closed/);
-  await p.locator('#liftList button', { hasText: '(51)' }).click(); assert.match(await text(p, '#liftStatus'), /Reported closed on .*25.*, with no news since\. It may be open again/);
+  await p.locator('#liftList button', { hasText: '(51)' }).click(); assert.match(await text(p, '#liftStatus'), /Perhaps closed: old report.*Reported closed on .*25.*, no news since\./);
   const sets = await app.state('async () => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return [c.closed.size, c.doubt.size]; }'); assert.deepEqual(sets, [1, 1]);
 });
 
@@ -108,7 +116,7 @@ run('a run reported closed before the season is used where nothing else is near,
   await app.open(); await app.state('async () => { const { status } = await import(new URL("js/plans.js", document.baseURI).href); await status.refresh(true); }');
   const sets = await app.state('async () => { const c = (await import(new URL("js/plans.js", document.baseURI).href)).closedNow("2026-12-28"); return [c.closedPistes.size, c.doubtPistes.size]; }'); assert.equal(sets[0], 0); assert.ok(sets[1] >= 1);
   const tour = await app.state('async () => { const m = await import(new URL("js/plans.js", document.baseURI).href), { S } = await import(new URL("js/core.js", document.baseURI).href), { planSellaronda } = await import(new URL("js/plan.js", document.baseURI).href), { findHomes } = await import(new URL("js/tour.js", document.baseURI).href), h = findHomes(S.index).find((x) => x.n === "Corvara").i; return ["cw", "ccw"].map((d) => planSellaronda(S.net, S.adj, d, h, h, { ...m.options("2026-12-28", 540), max: 2 }).ok); }'); assert.deepEqual(tour, [true, true]);
-  await p.click('#btnSearch'); await p.fill('#q', '4 pordoi'); await p.waitForTimeout(150); await p.locator('#results button', { hasText: 'Pordoi' }).filter({ hasText: /Piste|Arabba/ }).first().click(); assert.match(await text(p, '#pisteStatus'), /Perhaps closed: old report.*Reported closed on .*24.*much longer/);
+  await p.click('#btnSearch'); await p.fill('#q', '4 pordoi'); await p.waitForTimeout(150); await p.locator('#results button', { hasText: 'Pordoi' }).filter({ hasText: /Piste|Arabba/ }).first().click(); assert.match(await text(p, '#pisteStatus'), /Perhaps closed: old report.*Reported closed on .*24.*, no news since\./);
 });
 
 const OPENS = (slopes) => ({ Items: [...[...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2026-12-28T06:00:00Z' })), ...slopes.map(([id, open]) => ({ Id: `urn:odhactivitypoi:dss:slope:${id}`, IsOpen: open, Active: true, LastChange: '2026-12-28T06:00:00Z' }))] });
@@ -137,6 +145,7 @@ for (const open of [true, false]) run(`a way home over a run that is often shut:
 
 run('the hours of the day come from the official source; without it the stored ones stay', { at: '2027-01-15T09:00:00Z', here: SELVA, status: { Items: [...Array(250).keys()].map((n) => ({ Id: `urn:odhactivitypoi:dss:lift:0_${n}`, IsOpen: true, Active: true, LastChange: '2027-01-15T06:00:00Z' })).concat([{ Id: 'urn:odhactivitypoi:dss:lift:4_408', IsOpen: true, Active: true, LastChange: '2027-01-15T06:00:00Z', OperationSchedule: [{ Start: '2026-12-03T00:00:00', Stop: '2027-04-04T00:00:00', OperationScheduleTime: [{ Start: '09:15:00', End: '15:40:00' }] }] }]) } }, async (app, p) => {
   await app.open(); const open = async (q, n) => { await p.click('#tabLifts'); await p.waitForSelector('#statusTimes'); await p.fill('#liftQ', q); await p.locator('#liftList button', { hasText: n }).click(); await p.waitForSelector('#liftStatus'); return text(p, '#sheet'); };
-  const one = await open('comici', '(51)'); assert.match(one, /09:15–\u2060?15:40/); assert.match(one, /Published lift hours \(15 Jan/); assert.match(one, /Reported open/);
-  await p.click('#btnClose'); assert.match(await open('comici', '(52)'), /09:00–\u2060?16:30/); // no hours in the answer: the stored ones
+  const one = await open('comici', '(51)'); assert.match(one, /09:15–\u2060?15:40/); assert.match(one, /Published hours/); assert.doesNotMatch(one, /Hours of/); assert.match(one, /Reported open/);
+  await p.click('#btnClose'); const two = await open('comici', '(52)'); assert.match(two, /09:00–\u2060?16:30/); assert.match(two, /Hours of \d{1,2} [A-Z][a-z]{2}/);
+  await p.click('#btnClose'); await app.plan('Selva', 'Corvara'); const way = await text(p, '#sheet .body'); assert.match(way, /signs and closures come first/); assert.doesNotMatch(way, /Lift status not checked/); // no hours in the answer: the stored ones
 });

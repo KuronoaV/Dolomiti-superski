@@ -23,11 +23,11 @@ export function officeState(o) {
 export const officeSub = (o) => { const kind = t(`tk_${o.o.t}`), first = fold(kind).split(' ')[0]; return cap([fold(placeName(o)).startsWith(first) ? '' : kind, areaShort(o.a)].filter(Boolean).join(', ')); };
 /** What the card of a sales point shows. */
 export function officeDetails(o) {
-  const st = officeState(o), d = today(), notes = [st && t('officeHoliday'), o.o.q && t('officeOnce'), o.o.at && t('officeAt')].filter(Boolean).join(' '), line = (day) => h('div', { class: 'pad' }, h('span', { class: 'mute' }, `${t(day === d ? 'today' : 'tomorrow')}: `), spans(openSpans(o.o.h, day)));
-  return [st ? box(st.open ? 'good' : 'caution', st.open ? 'check' : 'info', st.text, st.open ? '' : cap(st.next), { id: 'officeNow' }) : box('', 'info', t('officeHoursNo'), t('officeAsk'), { id: 'officeNow' }),
-    h('div', { class: 'cells' }, st && line(d), st && line(nextDay(d)), h('div', { class: 'pad', id: 'officeSells' }, o.o.s ? t(`sells_${o.o.s}`) : h('span', { class: 'mute' }, t('sellsNo')), o.o.n && `. ${t(o.o.n === 1 ? 'sellsDay' : 'sellsDays', { n: o.o.n })}`),
+  const st = officeState(o), d = today(), none = !st && !o.o.s, line = (day) => h('div', { class: 'pad' }, h('span', { class: 'mute' }, `${t(day === d ? 'today' : 'tomorrow')}: `), spans(openSpans(o.o.h, day)));
+  return [st ? box(st.open ? 'good' : 'caution', st.open ? 'check' : 'info', st.text, st.open ? '' : cap(st.next), { id: 'officeNow' }) : box('', 'info', t(none ? 'officeNone' : 'officeHoursNo'), '', { id: 'officeNow' }),
+    h('div', { class: 'cells' }, st && line(d), st && line(nextDay(d)), !none && h('div', { class: 'pad', id: 'officeSells' }, o.o.s ? t(`sells_${o.o.s}`) : h('span', { class: 'mute' }, t('sellsNo')), o.o.n && `. ${t(o.o.n === 1 ? 'sellsDay' : 'sellsDays', { n: o.o.n })}`),
       o.o.m && h('div', { class: 'pad' }, t(o.o.m === 24 ? 'machine24' : 'machineToo'))),
-    notes && quiet(notes)];
+    o.o.at && quiet(t('officeAt'))];
 }
 export const officeLinks = (o) => cells(linkRow(o.o.u, t('source'), host(o.o.u)), linkRow(SHOP, t('buyOnline'), host(SHOP), { id: 'buyOnline' }));
 
@@ -48,6 +48,6 @@ PAGES.offices = (arg = {}) => {
     more.replaceChildren(...(near.length > limit ? [btn('', `${t('showAll')} (${near.length - limit})`, () => { limit = Infinity; draw(); }, 'plus')] : []));
   };
   limit = 20; draw();
-  return { title: t('officesT'), sub: t('officesS'), back: arg.back ? () => open(arg.back.name, arg.back.arg) : null, body: [quiet(t(gps ? 'eatFromYou' : 'eatFromMap')), list, more, cells(linkRow(SHOP, t('buyOnline'), host(SHOP))), quiet(t('officesNote'))] };
+  return { title: t('officesT'), sub: t('officesS'), back: arg.back ? () => open(arg.back.name, arg.back.arg) : null, body: [!gps && quiet(t('eatFromMap')), list, more, cells(linkRow(SHOP, t('buyOnline'), host(SHOP)))] };
 };
 export const officesRow = (back) => row({ sign: plainSign('pin'), title: t('officesT'), sub: t('officesS'), attrs: { id: 'toOffices' }, onclick: () => open('offices', { back }) });

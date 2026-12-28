@@ -24,13 +24,13 @@ export function stepText(s, size = '') {
     const bare = s.legs.some((l) => l.e && pisteOf(l.e.piste).uncontrolled); // also where such a link is only a short part of the step
     if (s.foot) return { sign: plainSign('walk', size), title: nm ? t('onFoot', { n: nm }) : cap(t('footpath')), sub: [dist(s.len), t('footpathHint'), bare && t('uncontrolledStep')].filter(Boolean).join(', ') };
     const d = hardestOf(s), flat = s.connection || s.down < s.len * 0.03;
-    return { sign: pisteSign(d, p.ref, size), title: cap((s.connection && !nm ? t('skiConn', { n: '' }) : t(d ? 'skiOn' : 'skiOn0', { c: t(`d${d}`), n: nm })).trim()), sub: [len, !nm && !s.connection && t('noName'), flat && t('connectionHint'), bare && t('uncontrolledStep')].filter(Boolean).join(', ') };
+    return { sign: pisteSign(d, p.ref, size), title: cap((s.connection && !nm ? t('skiConn', { n: '' }) : t(d ? 'skiOn' : 'skiOn0', { c: t(`d${d}`), n: nm })).trim()), sub: [len, flat && t('connectionHint'), bare && t('uncontrolledStep')].filter(Boolean).join(', ') };
   }
   const m = dist(s.len);
   // Slopes mapped as open areas have no line of their own.
   if (s.k === 'walk' && s.legs[0].why === 'slope area') return { sign: plainSign('piste', size), title: t('crossSlope', { m }), sub: '' };
   if (s.k === 'walk') return { sign: plainSign('walk', size), title: t('walkGap', { m }), sub: '' };
-  return { sign: plainSign('walk', size), title: t(walkWords(s), { m }), sub: t('walkStraight') };
+  return { sign: plainSign('walk', size), title: t(walkWords(s), { m }), sub: s.len > 700 ? cap(t('walkStraight')) : '' };
 }
 
 /** Distances the way one says them. */

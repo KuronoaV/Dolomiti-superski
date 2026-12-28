@@ -5,7 +5,7 @@ Private and unofficial, not affiliated with Dolomiti Superski. English and Itali
 
 **Open it: <https://kuronoav.github.io/Dolomiti-superski/>**
 
-> A planning aid, not a safety device. The map can be wrong or out of date.
+> A planning aid, not a safety device. The map can be wrong or out of date. The app itself keeps its notes short: what has to be read once is under Menu, Safety and sources; a warning appears where it changes what to do now.
 > On-site signs, closures and staff always come first.
 
 **Install on iPhone:** open the link in Safari, tap Share, "Add to Home Screen", leave "Open as Web App" on, tap Add. Open the
@@ -48,7 +48,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Three kinds of runs are marked:** fun slopes are only drawn and never used for directions; two runs that are often shut are used only while they are reported open that day;
   links that nobody checks or secures (Cortina) are named so in the step.
 - **Runs that OpenStreetMap does not have:** 25 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
-  aerial photos of the Province of Trento and Sentinel-2 pictures (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. The page of such a run says so.
+  aerial photos of the Province of Trento and Sentinel-2 pictures (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. Such a line may be some metres off.
 - **Lift hours** come from the official records: the ones of the day whenever there is a signal, the stored ones otherwise. For nine lifts without hours there they were read on the operators' pages. A lift with unknown hours is used only between 9:00 and 16:00.
   The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
   or where skiing would miss the last lift or the last pass; the page of the route says which. It is allowed only where the map data says so, with a note to ask the staff.
