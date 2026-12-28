@@ -60,10 +60,11 @@ function top() {
   const list = [];
   if (S.mapState === 'loading') list.push(['load', () => note('', 'peaks', t('loading'))]);
   if (S.mapState === 'nowebgl') list.push(['nogl', () => note('caution', 'warn', t('noWebgl'))]);
+  if (S.mapState === 'off') list.push(['off', () => note('caution', 'peaks', t('mapOff'), t('mapOffS'), () => { saved.set('mapTry', null); location.reload(); }, { id: 'mapOff' })]);
   if (S.mapState === 'fail') list.push(['fail', () => note('late', 'warn', t('loadFail'), null, () => location.reload())]);
   if (S.gaps) list.push(['gaps', () => note('caution', 'save', t('notSaved'), null, () => open('menu'))]);
   if (S.update) list.push(['update', () => note('', 'refresh', t('update'), null, () => S.update.postMessage('update'), { id: 'update' })]);
-  if (S.net && S.resume) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
+  if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
   if (S.net) { const x = homeNote(); if (x) list.push([`home${x.textContent}`, () => x]); }
   if (S.pos && stale()) { const n = Math.max(1, Math.round((Date.now() - S.posAt) / 60000)); list.push([`stale${n}`, () => note('caution', 'locate', t('gpsStale', { n }))]); }
   if (S.route && !S.nav && !S.sheet) { const n = S.route.tour ? t('sellaronda') : itemName(S.routeTo); list.push([`route${n}`, () => h('div', { class: 'glass note', style: 'padding:6px 6px 6px 16px' }, h('button', { id: 'backroute', class: 'grow', style: 'display:flex;align-items:center;gap:12px;min-height:48px', onclick: showRoute }, svg('list', 26), h('span', {}, n)), h('button', { class: 'round', id: 'dropRoute', 'aria-label': t('close'), onclick: () => { S.route = null; S.map?.setRoute(null); render(); } }, svg('close', 24)))]); }
@@ -72,13 +73,17 @@ function top() {
 }
 function render() { document.title = t('app'); document.documentElement.lang = getLang(); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); top(); side(); dock(); if (S.nav) showNav(); }
 
+/** A phone may stop the page while it draws the map (graphics memory). After one such start the map is drawn lighter, after two it stays off for a week or until asked for: search, directions and SOS must always open. */
+const deaths = () => { const x = saved.get('mapTry'); return x && today() < x.until ? x.n : 0; };
+const count = (n) => saved.set('mapTry', n ? { n, until: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } : null);
+
 async function togglePhoto() {
   if (!S.map) { sayNoMap(); return; }
   if (!S.photo && !navigator.onLine && offline.photo.state !== 'ready') { toast(t('photoFail'), 7000); return; }
   S.photo = !S.photo; saved.set('photo', S.photo || null); S.map.setPhoto(S.photo); side(); dock();
   if (S.photo) toast(t('photoNote'), 6000);
 }
-const sayNoMap = () => toast(t(S.mapState === 'nowebgl' ? 'noWebgl' : S.mapState === 'fail' ? 'loadFail' : 'loading'), 6000);
+const sayNoMap = () => toast(t({ nowebgl: 'noWebgl', off: 'mapOff', fail: 'loadFail' }[S.mapState] || 'loading'), 6000);
 /** Always brings the skier back to the middle. The position is switched off in the menu, never by one tap too many. */
 function tapLocate() {
   if (!S.map) sayNoMap();
@@ -148,7 +153,10 @@ async function start() {
   if (!saved.get('intro') && !isOpen('sos')) open('intro'); else redraw(); // a page asked for too early opens now
   render(); offline.check();
   try {
+    if (deaths() > 1) throw new Error('off');
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('webgl');
+    const light = deaths() === 1, calm = () => count(light ? 1 : 0); count(light ? 2 : 1);
+    addEventListener('pagehide', calm); document.addEventListener('visibilitychange', () => { if (document.hidden) calm(); });
     const [{ SkiMap }, photo] = await Promise.all([import('./map.js'), photoIndex().catch(() => null)]);
     const loop = (dir) => {
       const first = tourLifts(S.net, dir)[0], n = { kind: 'node', n: first.rev ? first.l.b : first.l.a }, r = planTour(S.net, S.adj, dir, [n], [n], { max: 2 });
@@ -159,16 +167,16 @@ async function start() {
     const cw = loop('cw'), home = homeItem(), seen = home ? S.net.lifts.filter((l) => l.area === home.area).flatMap((l) => l.line) : cw, xs = seen.map((c) => c[0]), ys = seen.map((c) => c[1]);
     S.map = new SkiMap($('map'), {
       start: seen.length ? [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] : null,
-      net: S.net, pois: S.pois, loops: { cw, ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: photo ? photo.max : 0,
+      light, net: S.net, pois: S.pois, loops: { cw, ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: photo ? photo.max : 0,
       onPick: (hit) => { if (isOpen('route', 'navlist')) return; if (hit) showItem(item(hit.type, hit.id), { fly: false }); else if (S.sheet) close(); },
       onMode: () => side(), onMoveByUser: touched,
       onLost: (gone) => { if (gone) { S.mapState = 'fail'; top(); } else if (S.mapState === 'fail') { S.mapState = 'ready'; top(); } },
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
-      onReady: () => { S.mapState = 'ready'; applyPass(); offLifts(); if (saved.get('photo') && photo) { S.photo = true; S.map.setPhoto(true); } drawPosition(); if (S.route) S.map.setRoute(S.route); document.documentElement.dataset.map = 'ready'; render(); },
+      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; applyPass(); offLifts(); if (saved.get('photo') && photo) { S.photo = true; S.map.setPhoto(true); } drawPosition(); if (S.route) S.map.setRoute(S.route); document.documentElement.dataset.map = 'ready'; render(); },
     });
-  } catch (e) { S.mapState = e.message === 'webgl' ? 'nowebgl' : 'fail'; }
+  } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; }
   render();
   setInterval(tick, 5000);
 }

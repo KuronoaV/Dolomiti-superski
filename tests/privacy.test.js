@@ -42,7 +42,7 @@ test('the app talks to one other host only and never stores or sends a position'
   assert.ok(!/sendBeacon|XMLHttpRequest|WebSocket|EventSource|document\.cookie|indexedDB|sessionStorage|google-analytics|gtag|plausible|matomo|sentry/i.test(all));
   // everything kept on the phone: preferences and names of places chosen by hand, one wrapper, no other access to storage
   const keys = [...new Set([...all.matchAll(/saved\.set\('([\w-]+)'/g)].map((m) => m[1]))].sort();
-  assert.deepEqual(keys.filter((k) => !['dest', 'home', 'intro', 'lang', 'max', 'pass', 'photo', 'shut', 'solid', 'voice'].includes(k)), []);
+  assert.deepEqual(keys.filter((k) => !['dest', 'home', 'intro', 'lang', 'mapTry', 'max', 'pass', 'photo', 'shut', 'solid', 'voice'].includes(k)), []);
   assert.ok((all.match(/localStorage/g) || []).length <= 3, 'one wrapper only');
   for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|coords|latitude|longitude/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
 });

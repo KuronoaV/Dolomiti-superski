@@ -3,6 +3,7 @@ name: iPhone simulator
 on:
   push:
     branches: ["claude/**"]
+    paths: ["tests/iphone/**", ".github/workflows/iphone.yml"]
   workflow_dispatch:
 permissions:
   contents: read

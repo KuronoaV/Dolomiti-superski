@@ -178,7 +178,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* what is on screen while a sheet is open */
 :root[data-sheet] #dock, :root[data-sheet] #left, :root[data-sheet] #side .zoom, :root[data-sheet=tall] #side, :root[data-sheet=tall] #top, :root[data-sheet=tall] #nav, :root[data-sheet=tall] #navbar, :root[data-nav] #dock, :root[data-nav] #top .searchbar, :root[data-nav][data-sheet] #navbar, :root[data-nav] #side .zoom { display: none; }
 :root[data-nav] #top { display: none; } :root[data-pocket] #map { visibility: hidden; }
-:root[data-tight] #side .stack { display: none; }
+:root[data-tight] #side .stack, :root[data-crowd] #side { display: none; }
 /* very little height: the warning stays, what one is on now goes first */
 :root[data-tight][data-nav] #nav:has(#navWarn > *) .card .now, :root[data-tiny][data-nav] .card .now { display: none; } :root[data-tiny] :is(#side, #left, #navPocket, #navVoice, .credit span) { display: none; }
 .round.sos { display: none; background: var(--sos); color: #fff; font-weight: 800; font-size: calc(15 * var(--u)); } #navbar .round.sos { background: var(--sos); } :root[data-tiny] .round.sos { display: grid; } :root[data-tiny] .credit { justify-content: flex-end; }

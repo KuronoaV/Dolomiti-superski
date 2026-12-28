@@ -39,6 +39,19 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await app.open(); for (let i = 0; i < 4; i++) { await p.click('#btnGps'); await p.waitForTimeout(250); } assert.deepEqual(await app.state('(S) => [S.gps, S.follow]'), ['on', true]);
     await p.click('#btnMenu'); await p.click('#gpsUse'); assert.deepEqual(await app.state('(S) => [S.gps, S.pos]'), ['off', null]); assert.equal(await p.getAttribute('#gpsUse', 'aria-checked'), 'false');
   }));
+  test('a map that stops the page twice stays off, everything else opens', T, () => with_({ here: ARABBA, init: "for (const [t, e] of [[window, 'pagehide'], [document, 'visibilitychange']]) t.addEventListener(e, (x) => { if (window.__died) x.stopImmediatePropagation(); }, true);" }, async (app, p) => {
+    const count = () => p.evaluate(() => JSON.parse(localStorage.getItem('ski.mapTry') || '{}').n || 0), state = '(S) => S.mapState', again = async (died) => { await p.evaluate((d) => { window.__died = d; }, died); await p.goto(`${app.srv.url}elsewhere`); await p.goto(app.srv.url); };
+    await app.open(); assert.equal(await count(), 1);
+    await again(false); await app.ready(); assert.equal(await count(), 1, 'closing the app soon is no crash');
+    await again(true); await app.ready(); assert.equal(await count(), 2); // one death: a lighter map
+    await again(true); await p.waitForSelector('#mapOff'); assert.equal(await app.state(state), 'off');
+    await p.click('#tabSos'); assert.ok(await p.isVisible('#call112')); await p.click('#btnClose'); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok')); await p.click('#btnClose');
+    await Promise.all([p.waitForEvent('load'), p.click('#mapOff')]); await app.ready(); assert.equal(await app.state(state), 'ready'); assert.equal(await count(), 1);
+    await app.until(count, (n) => n === 0, 20000); assert.equal(await count(), 0, 'a map that runs is trusted again');
+  }));
+  test('while a route is open, nothing lies on the buttons of a note', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', type: 'poi', id: 0 } }, height: 700 }, async (app, p) => {
+    await app.open(); await p.waitForSelector('#resume'); await app.plan('Selva', 'Corvara'); assert.equal(await p.$('#resume'), null); await p.click('#btnClose'); if (await p.$('#dropRoute')) await p.click('#dropRoute'); assert.ok(await p.isVisible('#resume'));
+  }));
   test('no 3D graphics: the buttons say why', T, () => with_({ here: ARABBA, init: '{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; }' }, async (app, p) => {
     await p.goto(app.srv.url); await p.waitForSelector('#notes .caution'); await p.click('#btn3d'); assert.match(await p.textContent('#toast'), /cannot draw the map/); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok'));
   }));

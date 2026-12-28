@@ -26,13 +26,13 @@ const LABELS = ['lift-name', 'piste-no', 'huts', 'food', 'food-far', 'toilets', 
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
-  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, onPick, onMode, onMoveByUser, onReady, onLost = () => {}, onGap = () => {} }) {
+  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onReady, onLost = () => {}, onGap = () => {} }) {
     Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
       container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
       bounds: start || [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 96, bottom: 120, left: 26, right: 70 } },
-      minZoom: 7.4, maxZoom: 18, maxPitch: 72, maxBounds: [[10.7, 45.75], [13.2, 47.35]], attributionControl: false, pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-      touchPitch: true, cooperativeGestures: false, dragRotate: true, fadeDuration: 150, maxTileCacheZoomLevels: 3, localIdeographFontFamily: false, renderWorldCopies: false,
+      minZoom: 7.4, maxZoom: 18, maxPitch: 72, maxBounds: [[10.7, 45.75], [13.2, 47.35]], attributionControl: false, pixelRatio: light ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+      touchPitch: true, cooperativeGestures: false, dragRotate: true, fadeDuration: 150, maxTileCacheZoomLevels: light ? 1 : 3, localIdeographFontFamily: false, renderWorldCopies: false,
     });
     map.touchZoomRotate.enable();
     addImages(map);
