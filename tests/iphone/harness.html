@@ -21,6 +21,16 @@ const step = async (name, fn) => { now = name; const t = performance.now(); try 
 const hook = () => { win().addEventListener('error', (e) => errors.push(e.message)); win().addEventListener('unhandledrejection', (e) => errors.push(String(e.reason))); };
 const position = (lon, lat) => { const geo = win().navigator.geolocation; geo.watchPosition = (yes) => { win().__fix = () => yes({ coords: { longitude: lon, latitude: lat, accuracy: 8, altitude: null, speed: null, heading: null } }); setTimeout(win().__fix, 50); return 1; }; geo.clearWatch = () => {}; };
 
+if (location.search === '?glass') { // only the panes of the app's stylesheet, over a fine pattern: after the map a simulator may draw nothing at all
+  await step('the glass is frosted', async () => {
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/Dolomiti-superski/css/app.css' }); await new Promise((yes, no) => { link.onload = yes; link.onerror = no; document.head.append(link); });
+    const kinds = ['', 'sheet', 'on', 'sos', 'late', 'night', 'caution'], add = (cls, css) => { const e = document.createElement('div'); e.className = cls; e.style.cssText = `position:fixed;margin:0;max-width:none;animation:none;${css}`; document.body.append(e); };
+    add('', 'inset:0;z-index:98;background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)'); kinds.forEach((k, i) => add(`glass ${k}`, `left:40px;right:40px;bottom:auto;width:auto;top:${70 + i * 64}px;height:46px;border-radius:20px;z-index:99`));
+    await wait(2500); const blurred = await post('glass'); if (blurred === 'nothing drawn') { await post('log', 'not measured: this simulator draws nothing'); return; }
+    ok(blurred === kinds.length, `blurred: ${blurred} of ${kinds.length} kinds`); await post('log', `all ${blurred} kinds of glass blur what is behind them`);
+  });
+  await post('done', failed); await new Promise(() => {});
+}
 await step('3D graphics of this simulator', async () => {
   if (flat) return; const t = performance.now(), g = document.createElement('canvas').getContext('webgl2'); if (!g) { await post('log', 'no WebGL here'); return; }
   const x = g.getExtension('WEBGL_debug_renderer_info'); await post('log', `${g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)}, largest texture ${g.getParameter(g.MAX_TEXTURE_SIZE)}, ${Math.round(performance.now() - t)} ms`);
@@ -41,11 +51,6 @@ await step('starts', async () => { await until('the notice', () => seen('#introO
 await step('browser has what the app needs', async () => {
   const w = win(), info = { ua: w.navigator.userAgent, glass: w.CSS.supports('-webkit-backdrop-filter', 'blur(1px)') || w.CSS.supports('backdrop-filter', 'blur(1px)'), wake: 'wakeLock' in w.navigator, say: 'speechSynthesis' in w, voices: w.speechSynthesis?.getVoices().filter((v) => /^(it|en)/.test(v.lang)).length, sw: 'serviceWorker' in w.navigator, zip: 'DecompressionStream' in w, w: w.innerWidth, h: w.innerHeight, wide: doc().documentElement.scrollWidth };
   await post('log', JSON.stringify(info)); ok(info.glass && info.say && info.sw, 'a feature is missing'); ok(info.wide <= info.w, 'page is wider than the screen');
-});
-await step('the glass is frosted', async () => {
-  const kinds = ['', 'sheet', 'on', 'sos', 'late', 'night', 'caution'], add = (cls, css) => { const e = doc().createElement('div'); e.className = `try ${cls}`; e.style.cssText = `position:fixed;margin:0;max-width:none;animation:none;${css}`; $('#ui').append(e); };
-  add('', 'inset:0;z-index:98;background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)'); kinds.forEach((k, i) => add(`glass ${k}`, `left:40px;right:40px;bottom:auto;width:auto;top:${70 + i * 64}px;height:46px;border-radius:20px;z-index:99`));
-  await wait(900); const blurred = await post('glass'); for (const e of doc().querySelectorAll('.try')) e.remove(); ok(blurred === kinds.length, `blurred: ${blurred} of ${kinds.length} kinds`); await post('log', `all ${blurred} kinds of glass blur what is behind them`);
 });
 await step('position, search, directions', async () => { position(11.7618, 46.5553); await tap('#btnGps'); await wait(1500); await shot('position'); await tap('#tabRoute'); await pick('#to', 'corvara'); await shot('form'); await tap('#find'); await until('a route', () => seen('#startNav'), 25000); ok(/Take the|Prendi/.test(text('#steps')), text('#steps').slice(0, 200)); await wait(1800); await shot('route'); });
 await step('navigation', async () => { await tap('#startNav'); await wait(2500); ok(text('#navText'), 'no instruction'); await shot('navigation'); await tap('#navEnd'); });

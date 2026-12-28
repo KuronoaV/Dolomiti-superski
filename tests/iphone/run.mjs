@@ -1,11 +1,11 @@
-// The app in the real Safari of an iPhone simulator (macOS with Xcode only): node tests/iphone/run.mjs OUT [iOS version]
+// The app in the real Safari of an iPhone simulator (macOS with Xcode only): node tests/iphone/run.mjs OUT [iOS version] [glass]
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 
-const { serve } = createRequire(import.meta.url)('../browser/server.cjs'), out = process.argv[2] || 'iphone-shots', wanted = process.argv[3] || '';
+const { serve } = createRequire(import.meta.url)('../browser/server.cjs'), out = process.argv[2] || 'iphone-shots', wanted = process.argv[3] || '', part = process.argv[4] || '';
 const run = promisify(execFile), wait = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = Date.now();
 const sim = async (...a) => (await run('xcrun', ['simctl', ...a], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 300000 })).stdout;
 const say = (...x) => console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)} s `, ...x);
@@ -35,6 +35,7 @@ const panes = async () => {
   const f = `${out}/${String(++n).padStart(2, '0')}-glass.png`, b = `${out}/glass.bmp`; await sim('io', phone.udid, 'screenshot', f); await run('sips', ['-s', 'format', 'bmp', f, '--out', b]); const d = readFileSync(b); rmSync(b);
   const at = d.readUInt32LE(10), w = d.readInt32LE(18), h = Math.abs(d.readInt32LE(22)), bytes = d.readUInt16LE(28) / 8, line = Math.ceil(w * bytes / 4) * 4, rows = [];
   for (let y = 0; y < h; y++) { let lo = 255, hi = 0; for (let x = Math.round(w * 0.4); x < w * 0.6; x++) { const v = d[at + y * line + x * bytes + 1]; lo = Math.min(lo, v); hi = Math.max(hi, v); } rows.push(hi - lo); }
+  if (!rows.some((v) => v > 200)) return 'nothing drawn';
   let found = 0, calm = 0; for (let y = rows.findIndex((v) => v > 200); y >= 0 && y <= rows.findLastIndex((v) => v > 200); y++) { if (rows[y] <= 16) calm++; else { if (calm > 40) found++; calm = 0; } }
   return found;
 };
@@ -72,8 +73,8 @@ async function drive(query, port = 8099, patience = 180) {
 }
 
 await sim('boot', phone.udid); await sim('bootstatus', phone.udid, '-b'); say('started');
-let failed = await drive('');
-if (/stopped/.test(failed)) {
+let failed = await drive(part && `?${part}`);
+if (!part && /stopped/.test(failed)) {
   say(`${failed}; again without 3D graphics`);
   await sim('spawn', phone.udid, 'log', 'show', '--last', '6m', '--style', 'compact', '--predicate', 'process CONTAINS "WebKit" AND (messageType == error OR messageType == fault)').then((t) => writeFileSync(`${out}/webkit.log`, t.split('\n').slice(-3000).join('\n'))).catch((e) => say(e.message.slice(0, 200)));
   const results = [];
@@ -82,8 +83,10 @@ if (/stopped/.test(failed)) {
   await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); failed = await drive('?flat=1');
 }
 // the page by itself, as people see it: with the real toolbars, then from the phone without a network
-srv.state.down = false; await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/'); await wait(25000); await shot('whole-page');
-srv.state.down = true; await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/?again'); await wait(25000); await shot('whole-page-offline');
+if (!part) {
+  srv.state.down = false; await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/'); await wait(25000); await shot('whole-page');
+  srv.state.down = true; await sim('terminate', phone.udid, 'com.apple.mobilesafari').catch(() => {}); await sim('openurl', phone.udid, 'http://localhost:8099/Dolomiti-superski/?again'); await wait(25000); await shot('whole-page-offline');
+}
 // what the Mac itself wrote down about programs that stopped: the simulator's graphics run in one of them
 const reports = `${homedir()}/Library/Logs/DiagnosticReports`;
 for (const f of existsSync(reports) ? readdirSync(reports).filter((x) => /Metal|WebKit|Safari/i.test(x)).slice(0, 8) : []) {

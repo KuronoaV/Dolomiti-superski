@@ -9,7 +9,8 @@ Private and unofficial, not affiliated with Dolomiti Superski. English and Itali
 > On-site signs, closures and staff always come first.
 
 **Install on iPhone:** open the link in Safari, tap Share, "Add to Home Screen", leave "Open as Web App" on, tap Add. Open the
-new icon while you have signal and tap Menu, "Download for offline". **Android:** Chrome menu, "Add to Home screen", then the same download.
+new icon while you have signal and tap Menu, "Download for offline". **Android:** Chrome menu, "Install and create shortcut" (on older
+versions "Add to Home screen"), then the same download.
 
 ## What it does
 

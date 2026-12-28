@@ -23,6 +23,21 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "iphone-ios${{ matrix.ios }}", path: shots, retention-days: 3 }
+  # Blur behind the panes of glass, read from a picture of the phone's screen. By itself: the map stops the graphics of these simulators.
+  glass:
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { ios: ["18", "26"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/iphone/run.mjs shots ${{ matrix.ios }} glass
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "iphone-glass-ios${{ matrix.ios }}", path: shots, retention-days: 3 }
   mac:
     runs-on: macos-15
     timeout-minutes: 25
