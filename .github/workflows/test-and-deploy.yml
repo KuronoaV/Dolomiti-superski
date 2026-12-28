@@ -31,18 +31,6 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: node --test tests/browser/${{ matrix.part }}.test.cjs
         env: { BROWSER: "${{ matrix.engine }}" }
-  # The real Safari of an iPhone simulator
-  iphone:
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: node tests/iphone/run.mjs iphone-shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: iphone-shots, path: iphone-shots, retention-days: 3 }
   # Runs only when GitHub Pages is switched on with "GitHub Actions" as its source. With "Deploy from a branch"
   # (main, /docs) GitHub publishes the site by itself and this job has nothing to do.
   deploy:

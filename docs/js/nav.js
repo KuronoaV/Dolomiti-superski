@@ -8,7 +8,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
-import { open, close, toast, setDock, room, redraw, isOpen, btn, box, cells, row, quiet, PAGES } from './sheet.js';
+import { open, close, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
 import { options, placeOf, afterHome, status, plan } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -229,10 +229,11 @@ function card() {
   else if (v.weak) kids.push(h('div', { class: 'sub', role: 'status' }, t('weakGps')));
   return kids;
 }
+function setVoice(on) { const n = S.nav; S.voice = on; saved.set('voice', on); if (on) { unlock(); say(spokenStep(n.route.steps[n.step])); } else hush(); show(true); }
 function bar() {
   const n = S.nav, arrive = n.route.arrive + navDelta(), left = Math.max(1, Math.round(arrive - (navAt() + navDelta()))), long = left >= 60 ? `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : `${left} ${t('min')}`;
   return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, hm(arrive)), h('small', {}, `${long}, ${dist(n.tracker.remaining)}`)),
-    h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => { S.voice = !S.voice; saved.set('voice', S.voice); if (S.voice) { unlock(); say(spokenStep(n.route.steps[n.step])); } else hush(); show(true); } }, svg(S.voice ? 'voice' : 'mute', 27)),
+    h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 27)),
     h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
     h('button', { id: 'navEnd', onclick: endNav }, t('end'))];
 }
@@ -267,7 +268,7 @@ PAGES.navlist = () => {
   return { title: t('steps'), sub: itemName(n.to), body: [
     box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
     cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0 + (i >= n.step ? d : 0)), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: hm(n.route.arrive + d), more: false, onclick: close })),
-    btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
+    cells(toggle('navSay', S.voice, t('voiceSet'), null, (v) => { setVoice(v); redraw(); })), btn('', t('recalc'), () => reroute(true), 'refresh', { id: 'recalc' }), btn('', t('sosTitle'), () => open('sos'), 'phone'), quiet(t('timesSlow'))] };
 };
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets

@@ -1,22 +1,33 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>test</title>
 <style>html, body { margin: 0; height: 100%; overflow: hidden; } iframe { border: 0; width: 100%; height: 100dvh; display: block; }</style></head>
-<body><iframe src="/Dolomiti-superski/" allow="geolocation"></iframe>
+<body><iframe allow="geolocation"></iframe>
 <script type="module">
 // Drives the untouched app inside this page and reports to the runner (tests/iphone/run.mjs).
 const frame = document.querySelector('iframe'), post = (path, body) => fetch(`/__test/${path}`, { method: 'POST', body: JSON.stringify(body ?? null) }).then((r) => r.json());
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), doc = () => frame.contentDocument, win = () => frame.contentWindow, $ = (css) => doc().querySelector(css);
 const until = async (what, fn, ms = 40000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(200)) { try { if (await fn()) return; } catch { /* page is loading */ } } throw new Error(`waited too long for ${what}`); };
-const seen = (css) => { const e = $(css); return !!e && e.getClientRects().length > 0; }, ready = () => doc().documentElement.dataset.map === 'ready';
+const seen = (css) => { const e = $(css); return !!e && e.getClientRects().length > 0; }, ready = () => (flat ? seen('#notes .caution') || seen('#sheet') : doc().documentElement.dataset.map === 'ready');
 const tap = async (css) => { await until(css, () => seen(css), 15000); $(css).click(); await wait(350); };
 const type = async (css, text) => { await until(css, () => seen(css), 8000); const e = $(css); e.value = text; e.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); };
 const text = (css) => ($(css)?.textContent || '').replace(/\s+/g, ' ').trim(), ok = (yes, what) => { if (!yes) throw new Error(what); };
 const shot = (name) => post('shot', name), pick = async (field, words) => { await tap(field); await type('#q', words); await tap('#results button'); };
-const errors = []; let failed = 0;
-const step = async (name, fn) => { try { await fn(); await post('log', `ok   ${name}`); } catch (e) { failed++; await post('log', `FAIL ${name}: ${e.message}`); await shot('failed'); } };
+const errors = [], flat = location.search.includes('flat'); let failed = 0, now = 'opening';
+setInterval(() => post('beat', `${now}, map ${doc()?.documentElement?.dataset.map || '-'}`).catch(() => {}), 3000);
+/** Without 3D graphics: the app has to work with its lists and directions alone. */
+const early = () => { try { const p = win().HTMLCanvasElement?.prototype; if (p && !p.__flat) { p.__flat = true; const g = p.getContext; p.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; } } catch { /* not loaded yet */ } };
+if (flat) setInterval(early, 2);
+const step = async (name, fn) => { now = name; const t = performance.now(); try { await fn(); await post('log', `ok   ${name} (${Math.round((performance.now() - t) / 1000)} s)`); } catch (e) { failed++; await post('log', `FAIL ${name}: ${e.message}`); await shot('failed'); } };
 const hook = () => { win().addEventListener('error', (e) => errors.push(e.message)); win().addEventListener('unhandledrejection', (e) => errors.push(String(e.reason))); };
 const position = (lon, lat) => { const geo = win().navigator.geolocation; geo.watchPosition = (yes) => { win().__fix = () => yes({ coords: { longitude: lon, latitude: lat, accuracy: 8, altitude: null, speed: null, heading: null } }); setTimeout(win().__fix, 50); return 1; }; geo.clearWatch = () => {}; };
 
+await step('3D graphics of this simulator', async () => {
+  if (flat) return; const t = performance.now(), g = document.createElement('canvas').getContext('webgl2'); if (!g) { await post('log', 'no WebGL here'); return; }
+  const x = g.getExtension('WEBGL_debug_renderer_info'); await post('log', `${g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)}, largest texture ${g.getParameter(g.MAX_TEXTURE_SIZE)}, ${Math.round(performance.now() - t)} ms`);
+  const t2 = performance.now(), p = g.createProgram(); for (const [k, s] of [[g.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 1.0; }'], [g.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; out vec4 c; void main() { c = vec4(1.0); }']]) { const h = g.createShader(k); g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); }
+  g.linkProgram(p); const fine = g.getProgramParameter(p, g.LINK_STATUS); g.useProgram(p); g.drawArrays(g.POINTS, 0, 1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); await post('log', `first drawing ${fine ? 'fine' : 'failed'}, ${Math.round(performance.now() - t2)} ms`);
+});
+frame.src = '/Dolomiti-superski/';
 await step('starts', async () => { await until('the notice', () => seen('#introOk'), 60000); hook(); await shot('intro'); await tap('#introOk'); await until('the map', ready, 90000); await wait(2500); if (seen('#btnClose')) await tap('#btnClose'); await wait(1500); await shot('map'); });
 await step('browser has what the app needs', async () => {
   const w = win(), info = { ua: w.navigator.userAgent, glass: w.CSS.supports('-webkit-backdrop-filter', 'blur(1px)') || w.CSS.supports('backdrop-filter', 'blur(1px)'), wake: 'wakeLock' in w.navigator, say: 'speechSynthesis' in w, voices: w.speechSynthesis?.getVoices().filter((v) => /^(it|en)/.test(v.lang)).length, sw: 'serviceWorker' in w.navigator, zip: 'DecompressionStream' in w, w: w.innerWidth, h: w.innerHeight, wide: doc().documentElement.scrollWidth };
@@ -25,7 +36,7 @@ await step('browser has what the app needs', async () => {
 await step('position, search, directions', async () => { position(11.7618, 46.5553); await tap('#btnGps'); await wait(1500); await shot('position'); await tap('#tabRoute'); await pick('#to', 'corvara'); await shot('form'); await tap('#find'); await until('a route', () => seen('#startNav'), 25000); ok(/Take the|Prendi/.test(text('#steps')), text('#steps').slice(0, 200)); await wait(1800); await shot('route'); });
 await step('navigation', async () => { await tap('#startNav'); await wait(2500); ok(text('#navText'), 'no instruction'); await shot('navigation'); await tap('#navEnd'); });
 await step('all pages', async () => { for (const t of ['#tabSr', '#tabEat', '#tabLifts', '#tabSos', '#btnMenu']) { await tap(t); await wait(900); ok(doc().querySelector('#sheet').getBoundingClientRect().right <= win().innerWidth, `${t} is too wide`); await shot(t.slice(1)); await tap('#btnClose'); } });
-await step('3D and satellite', async () => { await tap('#btn3d'); await wait(4000); await shot('3d'); await tap('#btnPhoto'); await wait(4000); await shot('satellite3d'); await tap('#btn3d'); await wait(2500); await shot('satellite'); await tap('#btnPhoto'); });
+if (!flat) await step('3D and satellite', async () => { await tap('#btn3d'); await wait(4000); await shot('3d'); await tap('#btnPhoto'); await wait(4000); await shot('satellite3d'); await tap('#btn3d'); await wait(2500); await shot('satellite'); await tap('#btnPhoto'); });
 await step('download for offline use', async () => { await tap('#btnMenu'); await tap('#download'); await until('the download', () => seen('#offlineReady'), 150000); await shot('offline-ready'); });
 await step('starts and works without a network', async () => {
   await post('down', true); win().location.reload(); await wait(1500); await until('the app', () => ready() && seen('#tabRoute'), 60000); hook(); await wait(1500);

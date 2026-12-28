@@ -69,3 +69,12 @@ test('reported status: old or withdrawn records are not used', () => {
   assert.equal(parse([rec('4_1', true, '2026-12-20T08:00:00Z')], now).stale, true); assert.equal(parse([], now).stale, true);
   const u = new URL(url('lifts')); assert.equal(u.host, 'tourism.opendatahub.com'); assert.ok(!/lat|lon|key|token/i.test(u.search));
 });
+
+test('every script can be read by a browser, and every text it asks for exists', async () => {
+  const fs = await import('node:fs'), { spawnSync } = await import('node:child_process'), dir = new URL('../docs/js/', import.meta.url), words = fs.readFileSync(new URL('i18n.js', dir), 'utf8');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const code = fs.readFileSync(new URL(f, dir), 'utf8'), r = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: code, encoding: 'utf8' });
+    assert.equal(r.status, 0, `${f}: ${r.stderr.slice(0, 300)}`);
+    for (const [, key] of code.matchAll(/(?<![\w.$])t\('([A-Za-z0-9]+)'/g)) assert.ok(new RegExp(`(?<![\\w])${key}: \\[`).test(words), `${f} asks for the text "${key}"`);
+  }
+});

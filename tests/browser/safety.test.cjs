@@ -20,8 +20,8 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     assert.ok(await p.evaluate(() => window.__call.isConnected && document.activeElement === window.__call)); assert.match(await p.textContent('#coords'), /11\.87680/);
   }));
 
-  for (const [w, h, size] of [[320, 568, 0], [375, 553, 34], [320, 568, 34], [852, 393, 0], [852, 393, 34], [393, 852, 34]]) test(`the last-pass warning is readable at ${w} x ${h}${size ? ' with the largest text' : ''}`, T, () => with_({ at: '2026-12-28T12:40:00Z', here: ARABBA, width: w, height: h, locale: 'it-IT' }, async (app, p) => {
-    await app.open(); if (size) await p.addStyleTag({ content: `:root { font-size: ${size}px !important; }` });
+  for (const [w, h, size] of [[320, 568, 0], [375, 553, 34], [320, 568, 34], [852, 393, 0], [852, 393, 34], [667, 320, 34], [393, 852, 34]]) test(`the last-pass warning is readable at ${w} x ${h}${size ? ' with the largest text' : ''}`, T, () => with_({ at: '2026-12-28T12:40:00Z', here: ARABBA, width: w, height: h, locale: 'it-IT' }, async (app, p) => {
+    await app.open(); if (size) await p.addStyleTag({ content: `:root { font-size: ${size}px !important; } * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }` }); // wide letters: the worst case
     await app.home('Selva'); await p.click('#btnGps'); await p.waitForFunction(() => /15:30/.test(document.getElementById('notes').textContent)); await p.waitForTimeout(400); assert.ok(await p.evaluate(covered, '#notes > *') < 0.01, 'covered on the map');
     // one tap on the warning finds the way home
     await p.click('#notes > *'); await p.waitForSelector('#startNav'); assert.match(await p.textContent('#sheetTitle'), /Selva/); await p.click('#startNav'); await p.waitForSelector('#navWarn > *'); await p.waitForTimeout(400);

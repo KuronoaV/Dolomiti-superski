@@ -47,10 +47,11 @@ export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
   const high = `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`; root.style.setProperty('--dock', sideways() ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
-  // Warnings are never covered: with little height left the buttons over the map give way, most useful last.
-  const low = sideways(), at = (id) => { const b = $(id)?.getBoundingClientRect(); return b && b.height ? b.bottom : 0; };
-  const under = low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'), free = (low ? innerHeight : el.getBoundingClientRect().top) - under;
-  root.toggleAttribute('data-tight', free < 220); root.toggleAttribute('data-tiny', !S.sheet && free < 82);
+  // Warnings are never covered: with little height left the buttons over the map give way, most useful last, then all but a warning's first sentence.
+  const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(); return b && b.height ? b.top + e.scrollHeight : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
+  const free = () => (low ? innerHeight : el.getBoundingClientRect().top) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
+  set('least', false); set('tiny', false); set('tight', false);
+  set('tight', free() < 220); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6);
 }
 const sideways = () => innerWidth >= 640 && innerHeight <= 540;
 /** What the controls cover on each side of the map, so that routes and places are drawn where they can be seen. */
