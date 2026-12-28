@@ -18,7 +18,7 @@ export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
 export function redraw(...names) { if (S.sheet && (!names.length || names.includes(S.sheet.name))) draw(false); }
 
 function draw(fresh) {
-  if (!S.net || !S.sheet) return;
+  if (!S.sheet || (!S.net && S.sheet.name !== 'sos')) return; // the emergency page works before the map data is there, and without it
   const { name, arg } = S.sheet, page = PAGES[name](arg), old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
   const part = page.part && !S.sheet.big, done = page.close || close;
@@ -46,14 +46,17 @@ function drag(head, el, { grow, shrink }) {
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
-  root.style.setProperty('--dock', sideways() ? '0px' : `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`);
-  const r = room(); root.toggleAttribute('data-tight', innerHeight - r.top - r.bottom < 190);
+  const high = `${Math.round(innerHeight - el.getBoundingClientRect().top)}px`; root.style.setProperty('--dock', sideways() ? '0px' : high); if (!S.sheet) root.style.setProperty('--low', high);
+  // Warnings are never covered: with little height left the buttons over the map give way, most useful last.
+  const low = sideways(), at = (id) => { const b = $(id)?.getBoundingClientRect(); return b && b.height ? b.bottom : 0; };
+  const under = low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'), free = (low ? innerHeight : el.getBoundingClientRect().top) - under;
+  root.toggleAttribute('data-tight', free < 220); root.toggleAttribute('data-tiny', !S.sheet && free < 82);
 }
 const sideways = () => innerWidth >= 640 && innerHeight <= 540;
 /** What the controls cover on each side of the map, so that routes and places are drawn where they can be seen. */
 export function room() {
   const at = (id) => { const e = $(id), r = e && e.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
-  const sheet = $('sheet'), card = at('navCard') || at('top'), low = at('navbar') || at('dock');
+  const sheet = $('sheet'), card = at('nav') || at('top'), low = at('navbar') || at('dock');
   if (sideways()) return { top: 26, bottom: 26, left: Math.max(sheet ? sheet.offsetWidth : 0, card ? card.width : 0) + 28, right: 90 };
   return { top: (card ? card.bottom : 0) + 26, bottom: (sheet ? sheet.offsetHeight + 8 : low ? innerHeight - low.top : 0) + 24, left: 34, right: 78 };
 }

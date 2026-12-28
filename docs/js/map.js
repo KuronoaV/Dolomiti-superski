@@ -26,7 +26,7 @@ const LABELS = ['lift-name', 'piste-no', 'huts', 'food', 'food-far', 'toilets', 
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
-  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, onPick, onMode, onMoveByUser, onReady }) {
+  constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, onPick, onMode, onMoveByUser, onReady, onLost = () => {}, onGap = () => {} }) {
     Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
       container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
@@ -38,7 +38,15 @@ export class SkiMap {
     addImages(map);
     map.on('styleimagemissing', () => addImages(map));
     map.on('load', () => { this.ready = true; this.#refresh(); onReady && onReady(); });
-    map.on('error', (e) => { if (e.error?.message !== COARSER) console.warn(e.error?.message || e); });
+    map.on('error', (e) => { if (e.error?.message === COARSER) return; console.warn(e.error?.message || e); if (e.sourceId) onGap(e.sourceId === 'photo' || e.sourceId === 'sat' ? 'sat' : e.sourceId); });
+    // Phones take the graphics memory away from apps in the background. In 3D the map comes back damaged: start flat again.
+    let gone = null;
+    map.on('webglcontextlost', () => { clearTimeout(gone); const wait = () => { gone = setTimeout(() => (document.hidden ? wait() : onLost(true)), 4000); }; wait(); });
+    map.on('webglcontextrestored', () => {
+      clearTimeout(gone); onLost(false);
+      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(); this.dirty = true; this.#refresh(); };
+      setTimeout(again, 250);
+    });
     // Tilting starts the terrain; back near flat it is switched off again to save battery and memory.
     map.on('pitchstart', () => { if (!this.is3d && !this.flattening) this.#terrain(true); });
     map.on('pitch', () => { const up = map.getPitch() > 8; if (up !== this.is3d && !this.flattening) { this.is3d = up; onMode(up); } });

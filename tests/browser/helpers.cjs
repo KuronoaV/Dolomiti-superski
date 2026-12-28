@@ -14,15 +14,17 @@ const CONTROL = `{
   Object.defineProperty(navigator, 'geolocation', { value: geo });
 }`;
 
-/** opts: { width, height, locale, at: '2026-12-28T09:00Z', here: {lon,lat}, worker: true to allow offline use, prefs: { key: value } } */
+/** opts: { width, height, locale, at: '2026-12-28T09:00Z', here: {lon,lat}, worker: true to allow offline use, prefs: { key: value }, extra: answers requests before the server does, init: script } */
 exports.launch = async (opts = {}) => {
-  const kind = process.env.BROWSER || 'chromium', srv = await serve();
+  const kind = process.env.BROWSER || 'chromium', srv = await serve(0, opts.extra || null);
   const browser = await pw[kind].launch(kind === 'chromium' ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } : {});
   const context = await browser.newContext({ viewport: { width: opts.width || 393, height: opts.height || 852 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: opts.locale || 'en-GB', timezoneId: 'Europe/Rome', serviceWorkers: opts.worker ? 'allow' : 'block', userAgent: pw.devices['iPhone 15'].userAgent });
   await context.addInitScript(CONTROL);
   if (opts.at) await context.addInitScript(`window.__clock(${Date.parse(opts.at)})`);
   if (opts.here) await context.addInitScript(`window.__here = ${JSON.stringify(opts.here)}`);
   if (opts.prefs) await context.addInitScript(`for (const [k, v] of Object.entries(${JSON.stringify(opts.prefs)})) if (localStorage.getItem('ski.' + k) === null) localStorage.setItem('ski.' + k, JSON.stringify(v));`);
+  if (opts.init) await context.addInitScript(opts.init);
+  await context.route(/tourism\.opendatahub\.com/, (r) => (opts.status ? r.fulfill({ json: opts.status, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); // tests never depend on, or load, the outside source
   const page = await context.newPage(), errors = [], requests = [];
   page.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack || '').split('\n').slice(1, 4).join('\n')}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text().slice(0, 300)); });
@@ -37,6 +39,24 @@ exports.launch = async (opts = {}) => {
     async pick(id, text) { await page.click(id); await page.fill('#q', text); await page.waitForTimeout(120); await page.click('#results li:first-child button'); },
     state: (fn, arg) => page.evaluate(`(async () => { const { S } = await import(new URL('js/core.js', document.baseURI).href); return (${fn})(S, ${JSON.stringify(arg ?? null)}); })()`),
     fixes: (list) => page.evaluate((fs) => fs.map((f) => { if (f.time) window.__clock(f.time); window.__fix(f); const n = document.getElementById('navText'); return { text: n ? n.textContent : null, far: document.getElementById('navFar')?.textContent || '', said: window.__said.splice(0) }; }), list),
+    /** Feeds positions one by one and gives the app time to answer; returns what changed on the screen or was said. */
+    async run(list, n = 100) {
+      const out = [];
+      for (let i = 0; i < list.length; i += n) out.push(...await page.evaluate(async (fs) => {
+        const res = [], at = (id) => (document.getElementById(id)?.textContent || '').replace(/\s+/g, ' ').trim();
+        for (const f of fs) {
+          window.__clock(f.time); window.__fix?.(f);
+          for (let k = 0; k < 3; k++) await new Promise((r) => setTimeout(r, 0));
+          res.push({ time: f.time, card: at('navCard'), text: at('navText'), warn: at('navWarn'), said: window.__said.splice(0) });
+        }
+        return res;
+      }, list.slice(i, i + n)));
+      return out;
+    },
+    /** Where the day ends, as if chosen in the menu. */
+    home: (name) => app.state('async (S, n) => { const c = await import(new URL("js/core.js", document.baseURI).href); c.setHome(c.homePlaces().find((x) => x.n === n).i); dispatchEvent(new Event("resize")); }', name),
+    async plan(from, to, before) { await page.click('#tabRoute'); if (from) await app.pick('#from', from); if (to) await app.pick('#to', to); if (before) await before(); await page.click('#find'); await page.waitForSelector('#startNav'); },
+    async start() { await page.click('#startNav'); await page.waitForSelector('#navCard'); },
     close: async () => { await browser.close(); srv.close(); },
   };
   return app;

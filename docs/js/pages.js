@@ -9,7 +9,7 @@ import { h, svg, dist, mb } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room } from './sheet.js';
-import { startGps } from './gps.js';
+import { startGps, stopGps } from './gps.js';
 import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
@@ -84,6 +84,7 @@ PAGES.place = ({ i, back }) => {
     if (p.freeride) body.push(box('late', 'warn', t('freerideNote'))); else body.push(goTiles(i, avoidTile('pistes', p.id)));
     if (p.dOfficial && p.dOsm && p.dOfficial !== p.dOsm) body.push(box('caution', 'warn', t('diffConflict', { a: t(`d${p.dOsm}`), b: t(`d${p.dOfficial}`), c: t(`d${p.d}`) })));
     if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
+    if (p.otherRef) body.push(quiet(t('otherRef', { n: p.otherRef })));
     body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), `${t('changed', { t: niceStamp(r.changed) })}. ${t('statusFrom')}`) : box('', 'info', t('repUnknown'), t('openInfo')),
       facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
   } else {
@@ -109,16 +110,16 @@ function whenPicker() {
       h('option', { value: 'now', selected: !!w.now }, t('now')), h('option', { value: now.date, selected: !w.now && w.date === now.date }, t('today')), h('option', { value: tm, selected: !w.now && w.date === tm }, t('tomorrow'))),
     h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false }; redraw(); } } })));
 }
-/** Why there is no route, in words: { title, text } */
-export function failText(f) {
+/** Why there is no route, in words: { title, text }. now: for this moment, not for a chosen time. */
+export function failText(f, now = false) {
   const l = f.at !== null && f.at !== undefined ? liftName(liftOf(f.at)) : '', n = (f.lifts || []).slice(0, 4).map((i) => liftName(liftOf(i))).join(', ');
-  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t('nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t('needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
+  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t(now ? 'nrHoursNow' : 'nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t('needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
     tour: `${t('nrTour')} ${f.detail === 'closed' && l ? t('nrTourAt', { l, t: hm(f.time) }) : l ? t('nrTourLift', { l }) : ''}`.trim() }[f.reason] || t('nrNone');
   return { title: f.reason === 'needGps' || f.reason === 'near' ? '' : t('noRoute'), text };
 }
 const failBox = (f) => { const x = failText(f); return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
 let busy = false;
-async function find(kind, page, job) {
+export async function find(kind, page, job) {
   if (busy) return;
   busy = true; S.fail = null; redraw(page);
   // Give the screen a moment to show that something is happening.
@@ -130,10 +131,10 @@ async function find(kind, page, job) {
 }
 export function showRoute() {
   const r = S.route; if (!r) return;
-  S.follow = false; S.map?.setPicked(null); S.map?.setCurrent(null); S.map?.setRoute(r); open('route'); app.routeShown();
+  S.follow = false; S.startFail = null; S.map?.setPicked(null); S.map?.setCurrent(null); S.map?.setRoute(r); open('route'); app.routeShown();
   S.map?.fit(r.legs.flatMap((l) => l.line || []), room());
 }
-PAGES.directions = () => ({
+PAGES.directions = () => (S.to ||= homeItem(), {
   title: t('directions'), body: [
     cells(row({ sign: plainSign('start'), title: itemName(S.from), sub: t('from'), attrs: { id: 'from' }, onclick: () => choosePlace(t('from'), 'directions', true, (i) => { S.from = i; S.fail = null; }) }),
       row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: () => choosePlace(t('to'), 'directions', false, (i) => { S.to = i; S.fail = null; }) }),
@@ -156,8 +157,11 @@ PAGES.route = () => {
   const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
   return {
     title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, close: () => { close(); }, body: [
+      S.startFail && box('late', 'warn', S.startFail.head, S.startFail.text, { id: 'startFail' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       passBox(r.pass),
+      r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
+      r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
       worst ? h('div', { class: 'box' }, pisteSign(worst, '', 's'), h('div', {}, h('b', {}, t('hardest', { c: t(`d${worst}`) })), r.unknown && h('span', {}, t('hardestUnknown')))) : null,
       a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : box('good', 'home', t('homeAfterOk', { h: homeName(), t: a.latest ? hm(a.latest) : '16:00' }))) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
       !homeItem() && cells(row({ sign: plainSign('home'), title: t('setHome'), sub: t('homeHint'), onclick: () => open('homepick', { back: 'route' }) })),
@@ -229,22 +233,35 @@ PAGES.lifts = () => {
 
 // ---------------------------------------------------------------- emergency
 function nearText() {
-  if (!S.pos) return '';
+  if (!S.pos || !S.net) return '';
   const { edges, stations } = locate(S.net, S.pos.lon, S.pos.lat, { reach: 400, liftReach: 600 }), e = edges.find((x) => pisteName(pisteOf(x.e.piste))), out = [];
   if (e) { const p = pisteOf(e.e.piste); out.push(`${t('pisteOf', { c: t(`d${p.d}`) })} ${pisteName(p)} (${dist(e.d)})`); }
   if (stations[0]) out.push(`${t(stations[0].l.type)} ${liftName(stations[0].l)} (${dist(stations[0].d)})`);
   return out.join(', ');
 }
-PAGES.sos = () => {
-  const near = nearText(), med = S.pos ? search(S.index, '', { near: [S.pos.lon, S.pos.lat], kinds: ['clinic', 'aed', 'rescue', 'firstaid'], limit: 4 }) : [], xy = S.pos && `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
-  return { title: t('sosTitle'), body: [
-    h('a', { class: 'btn sosbtn', id: 'call112', href: 'tel:112' }, svg('phone', 34), t('sosCall')), h('a', { class: 'btn', href: 'tel:118' }, svg('phone', 26), t('sosCall2')), quiet(t('sosNote')),
-    S.pos ? h('div', { class: `box ${stale() ? 'late' : ''}` }, h('div', {}, h('b', {}, t('sosWhere')), h('span', { class: 'coords', id: 'coords' }, xy), h('span', { class: 'small' }, [t('accuracy', { m: `${Math.round(S.pos.accuracy)} m` }), S.pos.ele ? t('elevation', { m: `${Math.round(S.pos.ele)} m` }) : '', stale() ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : ''].filter(Boolean).join(', ')), near && h('span', {}, `${t('sosNear')}: ${near}`)), h('button', { class: 'round', style: 'background:var(--quiet)', 'aria-label': t('copy'), onclick: (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(xy).then(() => b.replaceChildren(svg('check', 26))); } }, svg('copy', 26)))
-      : [box('', 'locate', t('sosWhere'), t('sosNoPos')), btn('main', S.gps === 'wait' ? t('waitGps') : t('locate'), () => { startGps(true); redraw(); }, 'locate', { id: 'sosGps' })],
-    head(t('sosSay')), h('ol', { class: 'rows p' }, [t('sosSay1'), t('sosSay2'), t('sosSay3')].map((x) => h('li', {}, x))),
-    box('caution', 'warn', '', t('sosMark')), quiet(t('firstAidNote')),
-    med.length ? [head(t('nearestMed')), cells(med.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: dist(i.dist), onclick: () => showItem(i, { back: () => open('sos') }) })))] : null, quiet(t('gpsPrivate'))] };
-};
+const where = () => `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
+/** The parts of the emergency page that change with every step. The buttons to call never move or change. */
+function sosPlace() {
+  const near = nearText();
+  return S.pos ? h('div', { class: `box ${stale() ? 'late' : ''}` }, h('div', {}, h('b', {}, t('sosWhere')), h('span', { class: 'coords', id: 'coords' }, where()), h('span', { class: 'small' }, [t('accuracy', { m: `${Math.round(S.pos.accuracy)} m` }), S.pos.ele ? t('elevation', { m: `${Math.round(S.pos.ele)} m` }) : '', stale() ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : ''].filter(Boolean).join(', ')), near && h('span', {}, `${t('sosNear')}: ${near}`)), h('button', { class: 'round', style: 'background:var(--quiet)', 'aria-label': t('copy'), onclick: (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(where()).then(() => b.replaceChildren(svg('check', 26))); } }, svg('copy', 26)))
+    : [box('', 'locate', t('sosWhere'), t('sosNoPos')), btn('main', S.gps === 'wait' ? t('waitGps') : t('locate'), () => { startGps(true); redraw(); }, 'locate', { id: 'sosGps' })];
+}
+function sosMed() {
+  const med = S.pos && S.index ? search(S.index, '', { near: [S.pos.lon, S.pos.lat], kinds: ['clinic', 'aed', 'rescue', 'firstaid'], limit: 4 }) : [];
+  return med.length ? [head(t('nearestMed')), cells(med.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: dist(i.dist), onclick: () => showItem(i, { back: () => open('sos') }) })))] : [];
+}
+let sosAt = 0;
+export function sosMoved() {
+  const at = document.getElementById('sosPlace'), med = document.getElementById('sosMed');
+  if (!at || (S.pos && document.getElementById('coords') && Date.now() - sosAt < 4000)) return;
+  sosAt = Date.now(); at.replaceChildren(...[sosPlace()].flat()); med.replaceChildren(...sosMed());
+}
+PAGES.sos = () => ({ title: t('sosTitle'), body: [
+  h('a', { class: 'btn sosbtn', id: 'call112', href: 'tel:112' }, svg('phone', 34), t('sosCall')), h('a', { class: 'btn', href: 'tel:118' }, svg('phone', 26), t('sosCall2')), quiet(t('sosNote')),
+  h('div', { id: 'sosPlace', class: 'part' }, sosPlace()),
+  head(t('sosSay')), h('ol', { class: 'rows p' }, [t('sosSay1'), t('sosSay2'), t('sosSay3')].map((x) => h('li', {}, x))),
+  box('caution', 'warn', '', t('sosMark')), quiet(t('firstAidNote')), h('div', { id: 'sosMed', class: 'part' }, sosMed()), quiet(t('gpsPrivate'))],
+});
 
 // ---------------------------------------------------------------- menu, offline, key, sources
 const progress = (o, id) => { const p = Math.floor(o.have / Math.max(o.total, 1) * 100); return h('div', { class: 'box', id }, h('div', {}, h('b', {}, t('offlineBusy', { p })), h('div', { class: 'progress', style: 'margin:7px 0 4px' }, h('i', { style: `width:${p}%` })), h('span', { class: 'small' }, t('offlineKeep')))); };
@@ -271,7 +288,7 @@ PAGES.menu = () => ({
     !standalone && [head(t('install')), installPrompt ? btn('', t('installNow'), () => { installPrompt.prompt(); installPrompt = null; }, 'save') : h('div', { class: 'cells pad' }, h('ol', { class: 'rows' }, (ios ? t('installIos') : t('installAndroid')).map((x) => h('li', {}, x))))],
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
-    cells(toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
+    cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
     box('caution', 'warn', '', t('closing')), box('', 'info', '', t('avalanche')), link('https://bollettini.aineva.it/', t('avalancheLink'))],
 });
 PAGES.areas = () => {

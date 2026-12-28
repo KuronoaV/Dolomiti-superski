@@ -1,0 +1,44 @@
+// What must always work: the emergency page, warnings that nothing covers, and buttons that forgive a glove.
+const test = require('node:test'), assert = require('node:assert/strict'), { launch } = require('./helpers.cjs');
+const T = { timeout: 90000 }, ARABBA = { lon: 11.8738, lat: 46.4983 }, prefs = { intro: 1 };
+async function with_(opts, job) { const app = await launch({ at: '2026-12-28T09:00:00Z', prefs, ...opts }); try { await job(app, app.page); assert.deepEqual(app.errors.filter((e) => !opts.expect || !opts.expect.test(e)), []); } finally { await app.close(); } }
+/** Share of an element's area on which something else lies. */
+const covered = (sel) => { let n = 0, bad = 0; for (const el of document.querySelectorAll(sel)) { const r = el.getBoundingClientRect(); for (let y = r.top + 5; y < r.bottom - 4; y += 6) for (let x = r.left + 16; x < r.right - 15; x += 12) { n++; const e = document.elementFromPoint(x, y); if (y > innerHeight || !e || !el.contains(e)) bad++; } } return n ? bad / n : 1; };
+
+test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
+  test('the emergency page opens when the map data never arrives', T, () => with_({ expect: /ski\.json/ }, async (app, p) => {
+    await app.context.route('**/data/ski.json*', (r) => r.abort()); await p.goto(app.srv.url); await p.waitForSelector('.note.late'); await p.click('#tabSos');
+    assert.equal(await p.getAttribute('#call112', 'href'), 'tel:112'); assert.ok(await p.isVisible('#call112')); await p.evaluate((h) => { window.__here = h; }, ARABBA); await p.click('#sosGps'); await p.waitForSelector('#coords'); assert.match(await p.textContent('#coords'), /46\.49830, 11\.87380/);
+  }));
+  test('a page asked for while loading opens as soon as it can', T, () => with_({}, async (app, p) => {
+    await app.context.route('**/data/ski.json*', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}); });
+    await p.goto(app.srv.url); await p.click('#tabSos'); assert.ok(await p.isVisible('#call112')); await p.click('#btnClose'); await p.click('#tabLifts'); await p.waitForSelector('#liftList li', { timeout: 15000 });
+  }));
+  test('calling for help survives every new position', T, () => with_({ here: ARABBA }, async (app, p) => {
+    await app.open(); await p.click('#btnGps'); await p.click('#tabSos'); await p.waitForSelector('#coords'); await p.evaluate(() => { window.__call = document.getElementById('call112'); window.__call.focus(); });
+    const t0 = await p.evaluate(() => Date.now()); await app.run([1, 2, 3].map((i) => ({ time: t0 + i * 5000, lon: ARABBA.lon + i * 1e-3, lat: ARABBA.lat, accuracy: 6 })));
+    assert.ok(await p.evaluate(() => window.__call.isConnected && document.activeElement === window.__call)); assert.match(await p.textContent('#coords'), /11\.87680/);
+  }));
+
+  for (const [w, h, size] of [[320, 568, 0], [375, 553, 34], [320, 568, 34], [852, 393, 0], [852, 393, 34], [393, 852, 34]]) test(`the last-pass warning is readable at ${w} x ${h}${size ? ' with the largest text' : ''}`, T, () => with_({ at: '2026-12-28T12:40:00Z', here: ARABBA, width: w, height: h, locale: 'it-IT' }, async (app, p) => {
+    await app.open(); if (size) await p.addStyleTag({ content: `:root { font-size: ${size}px !important; }` });
+    await app.home('Selva'); await p.click('#btnGps'); await p.waitForFunction(() => /15:30/.test(document.getElementById('notes').textContent)); await p.waitForTimeout(400); assert.ok(await p.evaluate(covered, '#notes > *') < 0.01, 'covered on the map');
+    // one tap on the warning finds the way home
+    await p.click('#notes > *'); await p.waitForSelector('#startNav'); assert.match(await p.textContent('#sheetTitle'), /Selva/); await p.click('#startNav'); await p.waitForSelector('#navWarn > *'); await p.waitForTimeout(400);
+    assert.ok(await p.evaluate(covered, '#navWarn > *') < 0.02, 'covered while navigating'); assert.ok(await p.evaluate(() => [...document.querySelectorAll('#navCard .what')].every((e) => e.scrollHeight <= e.clientHeight + 2)), 'instruction cut off');
+    const sos = p.locator('[aria-label*="mergenz"]:visible'); assert.ok(await sos.count()); await sos.first().click(); assert.ok(await p.isVisible('#call112'));
+  }));
+
+  test('looking at a later step does not move the guide; without a position the step is chosen by hand', T, () => with_({ here: ARABBA }, async (app, p) => {
+    await app.open(); await app.plan(null, 'Selva'); await app.start(); await p.waitForTimeout(300); const before = await p.textContent('#navText'); await p.click('#navList'); await p.click('#sheet .item >> nth=5'); assert.equal(await p.$('#sheet'), null);
+    assert.equal(await app.state('(S) => S.nav.step'), 0); assert.equal(await p.textContent('#navText'), before); assert.equal(await app.state('(S) => S.follow'), false);
+    await app.state('async (S) => { const g = await import(new URL("js/gps.js", document.baseURI).href); g.stopGps(); }'); await p.click('#navList'); assert.match(await p.textContent('#sheet'), /I am here/); await p.click('#sheet .item >> nth=5'); assert.equal(await app.state('(S) => S.nav.step'), 5);
+  }));
+  test('the position button never switches the position off', T, () => with_({ here: ARABBA }, async (app, p) => {
+    await app.open(); for (let i = 0; i < 4; i++) { await p.click('#btnGps'); await p.waitForTimeout(250); } assert.deepEqual(await app.state('(S) => [S.gps, S.follow]'), ['on', true]);
+    await p.click('#btnMenu'); await p.click('#gpsUse'); assert.deepEqual(await app.state('(S) => [S.gps, S.pos]'), ['off', null]); assert.equal(await p.getAttribute('#gpsUse', 'aria-checked'), 'false');
+  }));
+  test('no 3D graphics: the buttons say why', T, () => with_({ here: ARABBA, init: '{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; }' }, async (app, p) => {
+    await p.goto(app.srv.url); await p.waitForSelector('#notes .caution'); await p.click('#btn3d'); assert.match(await p.textContent('#toast'), /cannot draw the map/); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok'));
+  }));
+});

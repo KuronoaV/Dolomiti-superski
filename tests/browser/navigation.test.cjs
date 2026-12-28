@@ -8,7 +8,7 @@ async function feed(app, fixes, n = 60) { const out = []; for (let i = 0; i < fi
 test('a whole journey: every step is shown and spoken in time, until the arrival', { timeout: 100000 }, async () => {
   const { drive } = await import('../drive.js'), app = await launch({ at: T0, locale: 'it-IT' }), p = app.page;
   try {
-    await app.open(); const steps = await plan(app, 'Ciampinoi', 'Corvara'), fixes = drive(steps, { seed: 4, start: Date.parse(T0) + 60000, rate: 0.5 }), seen = await feed(app, fixes), said = seen.flatMap((x) => x.said);
+    await app.open(); const steps = await plan(app, 'Ciampinoi', 'Corvara'), fixes = drive(steps, { seed: 4, start: Date.parse(T0) + 60000, rate: 0.5, end: await app.state('(S) => S.routeTo.p') }), seen = await feed(app, fixes), said = seen.flatMap((x) => x.said);
     assert.equal(await app.state('(S) => S.nav.view.arrived'), true); assert.match(await text(p, '#navText'), /Sei arrivato/); assert.match(said.at(-1), /^Sei arrivato: Corvara/);
     for (const s of steps.filter((x) => x.k === 'lift' && x.len > 300)) { const name = await app.state('(S, len) => S.route.steps.map((s) => s.k === "lift" && s.len === len ? S.net.lifts[s.lift].name : null).find(Boolean)', s.len); assert.ok(said.some((x) => x.includes(name)), name); }
     assert.ok(said.length < steps.length * 4, `${said.length} announcements for ${steps.length} steps`); await p.click('#navDone'); assert.ok(await p.isVisible('#tabRoute')); assert.deepEqual(app.errors, []);

@@ -28,7 +28,7 @@ export function buildNet(raw) {
   const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
   const pistes = raw.pistes.map((p, id) => ({
     id, name: p.n, ref: p.ref, d: Math.max(p.d, p.do || 0), dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
-    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, edges: [],
+    names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, otherRef: p.r2 || '', edges: [],
   }));
   const edges = raw.edges.map(([g, a, b, len, up, down, fl, shape], id) => {
     const p = pistes[g];

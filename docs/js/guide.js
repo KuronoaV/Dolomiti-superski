@@ -154,7 +154,7 @@ export class Tracker {
   }
 }
 
-/** Is the person sitting on a lift that is not on the route? trail: [{ p, time }], oldest first. Gives { lift, node } to plan on from. */
+/** Is the person sitting on a lift that is not on the route? trail: [{ p, time }], oldest first. Gives { lift, node, left: minutes } to plan on from. */
 export function ridingLift(net, trail) {
   if (trail.length < 2) return null;
   const a = trail[0], b = trail[trail.length - 1], secs = (b.time - a.time) / 1000, m = metres(...a.p, ...b.p);
@@ -169,10 +169,11 @@ export function ridingLift(net, trail) {
     if (up < 0) continue; // going down below a cable is skiing, not riding
     if (!best || y.d < best.d) {
       const stops = [...l.mid, l.b], at = (k) => project(l.line, net.nodes[k].lon, net.nodes[k].lat).t;
-      best = { d: y.d, lift: l, node: stops.find((k) => at(k) > y.t + 0.01) ?? l.b };
+      const node = stops.find((k) => at(k) > y.t + 0.01) ?? l.b;
+      best = { d: y.d, lift: l, node, left: Math.max(0, at(node) - y.t) * l.min };
     }
   }
-  return best && { lift: best.lift, node: best.node };
+  return best && { lift: best.lift, node: best.node, left: best.left };
 }
 
 /**

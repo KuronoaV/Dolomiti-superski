@@ -6,9 +6,14 @@ const LAZY = /^data\/(terrain\/\d|basemap\/|photo\/\d)/; // large files: stored 
 const SCOPE = new URL('./', self.location).href;
 const keyOf = (path) => `${SCOPE}${path}?v=${FILES[path][0]}`;
 
+const digest = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf)).slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const store = (cache, key, buf, r) => cache.put(key, new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
+
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
-  const queue = Object.keys(FILES).filter((p) => !LAZY.test(p));
+  // A downloaded map stays whole: an update replaces the large files that changed before it takes over, or it does not take over.
+  const had = new Set((await cache.keys()).map((r) => decodeURIComponent(r.url.slice(SCOPE.length).split('?')[0])));
+  const queue = Object.keys(FILES).filter((p) => !LAZY.test(p) || had.has(p));
   const run = async () => {
     for (let p; (p = queue.shift());) {
       const key = keyOf(p);
@@ -16,9 +21,8 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
       const r = await fetch(key, { cache: 'reload' });
       if (!r.ok) throw new Error(`${p}: ${r.status}`);
       const buf = await r.arrayBuffer();
-      const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf)).slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
-      if (h !== FILES[p][0]) throw new Error(`${p}: checksum`); // a half-finished deployment must not be mixed in
-      await cache.put(key, new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
+      if (await digest(buf) !== FILES[p][0]) throw new Error(`${p}: checksum`); // a half-finished deployment must not be mixed in
+      await store(cache, key, buf, r);
     }
   };
   await Promise.all([run(), run(), run(), run()]);
@@ -43,7 +47,8 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE), key = keyOf(path), hit = await cache.match(key);
     if (hit) return hit;
     const r = await fetch(key);
-    if (r.ok && r.status === 200 && !url.search) e.waitUntil(cache.put(key, r.clone()).catch(() => {}));
+    // Kept only if it is exactly the listed file: the server may already have the next version.
+    if (r.ok && r.status === 200 && !url.search) { const copy = r.clone(); e.waitUntil(copy.arrayBuffer().then(async (buf) => { if (await digest(buf) === FILES[path][0]) await store(cache, key, buf, copy); }).catch(() => {})); }
     return r;
   })());
 });

@@ -8,6 +8,19 @@ async function digest(buf) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
   return [...h.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+/** The part that serves the app without signal. A failed start (one lost file is enough) is begun again; never wait for it without end. */
+function worker() {
+  const sw = navigator.serviceWorker;
+  return new Promise((ok, no) => {
+    const timer = setTimeout(() => no(new Error('slow')), 90000), end = (f, x) => { clearTimeout(timer); f(x); };
+    sw.ready.then((r) => end(ok, r));
+    sw.register('sw.js').then((r) => {
+      if (r.active) { end(ok, r); return; }
+      const watch = (w) => w?.addEventListener('statechange', () => { if (w.state === 'activated') end(ok, r); if (w.state === 'redundant' && !r.active) end(no, new Error('start')); });
+      watch(r.installing || r.waiting); r.addEventListener('updatefound', () => watch(r.installing));
+    }, (e) => end(no, e));
+  });
+}
 /** state: unknown | unsupported | partial | loading | ready */
 const part = () => ({ total: 0, have: 0, missing: [], state: 'unknown', error: null });
 
@@ -39,9 +52,9 @@ export class Offline {
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not essential */ }
     try { await navigator.storage?.persist?.(); } catch { /* not essential */ }
     try {
-      await navigator.serviceWorker.ready;
+      await worker();
       const cache = await caches.open(CACHE), queue = [...p.missing];
-      const worker = async () => {
+      const run = async () => {
         for (let path; (path = queue.shift());) {
           const [hash, bytes] = this.files[path], key = keyOf(path, hash);
           for (let attempt = 0; ; attempt++) {
@@ -57,7 +70,7 @@ export class Offline {
           p.have += bytes; this.onChange();
         }
       };
-      await Promise.all([worker(), worker(), worker(), worker()]);
+      await Promise.all([run(), run(), run(), run()]);
     } catch (e) { p.error = e.name === 'QuotaExceededError' ? 'full' : 'failed'; }
     lock?.release?.();
     p.state = 'partial';

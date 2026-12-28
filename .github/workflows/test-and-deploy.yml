@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: { engine: [chromium, webkit], part: [screens, offline, navigation] }
+      matrix: { engine: [chromium, webkit], part: [screens, offline, navigation, guidance, safety, update] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
