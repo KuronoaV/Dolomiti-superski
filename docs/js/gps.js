@@ -69,10 +69,14 @@ export function restartGps() {
   navigator.geolocation.clearWatch(S.watch); S.watch = null; startGps();
 }
 
-let lock = null;
+let lock = null, wish = false;
 export async function keepAwake(on) {
+  wish = on;
   try {
-    if (on && !lock) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } else if (!on) { await lock?.release(); lock = null; }
+    if (!on) { const l = lock; lock = null; await l?.release(); } else if (!lock) {
+      const l = await navigator.wakeLock?.request('screen');
+      if (!wish || lock) await l?.release(); else if (l) { lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); } // the answer can come after somebody has thought better of it
+    }
   } catch { lock = null; }
   return !!lock && !(standalone && /iPhone OS (1[0-7]_|18_[0-3][_ ])/.test(navigator.userAgent)); // installed apps before iOS 18.4 get a lock that does nothing (WebKit bug 254545)
 }

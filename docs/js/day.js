@@ -2,8 +2,8 @@
 import { S, $, saved, today, rome, hm, plainSign } from './core.js';
 import { locate } from './router.js';
 import { cabinDown } from './guide.js';
-import { t } from './i18n.js';
-import { h, svg, dist } from './ui.js';
+import { t, getLang } from './i18n.js';
+import { h, svg, dist, fill } from './ui.js';
 import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen } from './sheet.js';
 import { startGps, stopGps, keepAwake } from './gps.js';
 import { Tally, Trace, kmh } from './tally.js';
@@ -12,7 +12,7 @@ import { pocket } from './nav.js';
 let sure = 0, down = null, tally = null, date = null, wrote = 0, drew = 0;
 const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
 if (saved.get('day') && saved.get('day').date !== today()) saved.set('day', null); // only today's
-function now() { if (!tally || date !== today()) { if (tally) trace.clear(); date = today(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
+function now() { if (!tally || date !== today()) { if (tally) { trace.clear(); drawTrace(true); } date = today(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
 /** The piste under the skis, with its height there. */
 function piste(p) {
   const x = locate(S.net, ...p, { reach: 45, liftReach: 0 }).edges[0]; if (!x) return null;
@@ -34,29 +34,31 @@ export function drawTrace(force = false) { if (!S.map || (!force && (Date.now() 
 export function track() {
   if (S.track) return; mine = S.gps === 'off'; startGps(true); if (S.gps === 'off') return;
   S.track = { since: Date.now() }; trace.cut();
-  keepAwake(true).then((on) => { if (S.track) toast(t(on ? 'trackOn' : 'screenOffPlain'), 8000); }); day.changed();
+  day.changed(); keepAwake(true).then((on) => { if (S.track) toast(t(!on ? 'screenOffPlain' : $('trkPocket')?.offsetWidth ? 'trackOn' : 'trackOnSmall'), 8000); });
 }
 /** still: somebody else needs the position (friends). */
 export function untrack(still = false) {
   if (!S.track) return; S.track = null; trace.cut(); drawTrace(true); keep(); keepAwake(!!S.nav || !!$('pocket'));
   if (mine && !still && !S.nav) stopGps(); day.changed();
 }
-/** The figures on the map while it runs. */
-export function tracker(stop) {
-  const x = now(), old = !S.pos || Date.now() - S.posAt > 20000, v = old ? null : x.now ?? S.pos.speed, speed = Number.isFinite(v) && v >= 0 ? String(kmh(v)) : '–', parts = !S.pos ? [t('waitGps')] : [x.top ? `max ${kmh(x.top)}` : '', way(x)].filter(Boolean), sub = parts.join(', ');
-  return [[speed, sub].join(), () => h('div', { class: 'glass trk' },
-    h('button', { id: 'trkOpen', 'aria-label': `${t('day')}: ${speed} km/h, ${sub}`, onclick: () => open('day') }, h('b', {}, speed, h('span', {}, ' km/h')), h('small', {}, parts.map((p) => h('span', {}, p)))),
-    h('button', { class: 'round', id: 'trkPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 24)), h('button', { class: 'round stop', id: 'trkStop', 'aria-label': t('trackStop'), onclick: stop }, svg('stop', 24)))];
+/** The speed to show as now: none when the last position is old. */
+const speedNow = (x) => { const v = S.gps !== 'on' || !S.pos || Date.now() - S.posAt > 20000 ? null : x.now ?? S.pos.speed; return Number.isFinite(v) && v >= 0 ? kmh(v) : null; };
+/** The figures on the map while it runs. Only the text changes: the buttons stay, so that no tap is lost when a position comes in under the finger. */
+export function tracker(el, stop) {
+  const x = now(), speed = String(speedNow(x) ?? '–'), parts = !S.pos ? [t('findGps')] : [x.top ? `max ${kmh(x.top)}` : '', way(x)].filter(Boolean), sub = parts.join(', ');
+  fill(el, `${getLang()} track`, () => [h('div', { class: 'glass trk' }, h('button', { id: 'trkOpen', onclick: () => open('day') }),
+    h('button', { class: 'round', id: 'trkPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 24)), h('button', { class: 'round stop', id: 'trkStop', 'aria-label': t('trackStop'), onclick: stop }, svg('stop', 24)))]);
+  $('trkOpen').setAttribute('aria-label', `${t('day')}: ${speed} km/h, ${sub}`); fill($('trkOpen'), [speed, sub].join(), () => [h('b', {}, speed, h('span', {}, ' km/h')), h('small', {}, parts.map((p) => h('span', {}, p)))]);
 }
 export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} km/h` : ''; };
 const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
 
 PAGES.day = (arg = {}) => {
-  const x = now(), any = x.top || x.dist || x.lifts, live = S.gps === 'on' && x.now !== null;
+  const x = now(), any = !!(x.top || x.dist || x.lifts), v = speedNow(x);
   return { title: t('day'), sub: t('dayS'), back: arg.menu ? () => open('menu') : null, body: [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
-    facts([[t('nowT'), live ? `${kmh(x.now)} km/h` : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
+    facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),

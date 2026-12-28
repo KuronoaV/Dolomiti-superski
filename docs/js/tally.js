@@ -32,7 +32,7 @@ export class Tally {
       if (falls && f.time - this.road > 60000 && v !== null && v > 2 && v <= LIMIT && v > this.top) { this.wait = this.wait.filter((w) => w.v >= v); if (this.wait[this.wait.length - 1]?.v !== v) this.wait.push({ v, time: f.time }); }
       if (!this.at || f.time - this.at.time > 60000) { this.at = f; this.high = on.ele; }
       const m = metres(...this.at.p, ...f.p), secs = (f.time - this.at.time) / 1000;
-      if (m >= Math.max(15, f.acc)) { if (m / secs <= LIMIT) { this.dist += m; if (m / secs > 0.8) this.ski += secs; } this.at = f; }
+      if (m >= Math.max(15, f.acc * 2)) { if (m / secs <= LIMIT && m / secs > 0.8) { this.dist += m; this.ski += secs; } this.at = f; } // a weak position wanders that far by itself while one stands in the queue
       if (on.ele > this.high + 5) this.high = on.ele; else if (this.high - on.ele >= 5) { if (this.high - on.ele < 150) this.down += this.high - on.ele; this.high = on.ele; }
     }
     this.#settle(f.time);
@@ -59,7 +59,7 @@ export class Trace {
     if (acc > 40) return false;
     if (this.last && time > this.last.time) {
       const m = metres(...this.last.p, ...p), secs = (time - this.last.time) / 1000;
-      if (m < Math.max(8, acc)) { if (secs > 20) this.last = { ...this.last, time: time - 5000 }; return false; } // standing: no scribble
+      if (m < Math.max(8, acc * 2)) { if (secs > 20) this.last = { ...this.last, time: time - 5000 }; return false; } // standing: no scribble
       if (m / secs > 45) { // a jump: believed only when the next position agrees with it
         if (!this.odd || metres(...this.odd.p, ...p) / Math.max(1, (time - this.odd.time) / 1000) > 45) { this.odd = { p, time }; return false; }
         this.cut();

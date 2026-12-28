@@ -1,5 +1,5 @@
 // How it looks, measured on real pixels: signs without borders and with their glyph in the middle, and words that can be read on the glass.
-const test = require('node:test'), assert = require('node:assert/strict'), { launch, throughGlass } = require('./helpers.cjs');
+const test = require('node:test'), assert = require('node:assert/strict'), { launch, relay, throughGlass } = require('./helpers.cjs');
 const run = (name, opts, fn) => test(name, { timeout: 120000 }, async () => { const app = await launch(opts); try { await fn(app, app.page); assert.deepEqual(app.errors, []); } finally { await app.close(); } });
 
 /** Contrast of every visible word with what is really behind it: a picture without the words, then the faintest twentieth of each line. */
@@ -56,12 +56,15 @@ if (GLASS) run('the glass is frosted: a fine pattern behind it cannot be made ou
 });
 
 const LOOKS = [['on glass, map, Italian', 'it-IT', {}], ['on glass, satellite, English', 'en-GB', { photo: true }], ['with less transparency, map, English', 'en-GB', { solid: true }], ['with less transparency, satellite, Italian', 'it-IT', { solid: true, photo: true }]];
-for (const [name, locale, prefs] of LOOKS.filter(([, , o]) => (GLASS ? !(o.solid && o.photo) : o.solid))) run(`every word can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, prefs: { intro: 1, ...prefs } }, async (app, p) => {
-  const faint = [], look = async (page) => { await p.waitForTimeout(500); await app.calm(); let all = await measure(p); assert.ok(all.length > 5, page);
+for (const [name, locale, prefs] of LOOKS.filter(([, , o]) => (GLASS ? !(o.solid && o.photo) : o.solid))) run(`every word can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, relay: relay(), prefs: { intro: 1, ...prefs } }, async (app, p) => {
+  const faint = [], look = async (page) => { await p.waitForTimeout(500); await app.calm(); let all = await measure(p); assert.ok(all.length > (page === 'rename' ? 2 : 5), page);
     if (all.some((w) => w.ratio < w.need)) { await p.waitForTimeout(2000); await app.calm(); all = await measure(p); } // a slow computer may still be drawing the page: what is really faint is faint again
     for (const w of all) if (w.ratio < w.need) faint.push(`${page}: "${w.s}" ${w.ratio.toFixed(2)}`); };
   await app.open(); await look('map'); await app.home('Selva'); await p.click('#btnGps'); await p.waitForSelector('#notes .note'); await p.waitForTimeout(1500); await look('late warning');
   await p.click('#btnTrack'); await p.waitForSelector('#trkStop'); await look('tracker'); await p.click('#trkStop'); await look('my day'); await p.click('#btnClose');
+  await p.click('#btnFriends'); await look('friends'); await p.fill('#myName', 'Anna'); await p.click('#newGroup'); await p.waitForSelector('#manage'); await look('group');
+  await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('ski.group')); g.crew = { ['a'.repeat(64)]: { n: 'Bruno', t: Math.floor(Date.now() / 1000) } }; localStorage.setItem('ski.group', JSON.stringify(g)); });
+  await p.click('#manage'); await look('manage'); await p.click('#editTitle'); await look('rename'); await p.click('#btnBack'); await p.click('[data-member=Bruno]'); await look('sure'); await p.click('#btnBack'); await p.click('#btnBack'); await p.click('#shareOn'); await p.click('#btnClose');
   for (const [tab, page] of [['#tabRoute', 'directions'], ['#tabSr', 'Sellaronda'], ['#tabEat', 'eat'], ['#tabLifts', 'lifts'], ['#tabSos', 'SOS'], ['#btnMenu', 'menu']]) { await p.click(tab); await look(page); if (page === 'eat') { await p.click('#eatList button'); await look('place to eat'); } await p.click('#btnClose'); }
   await app.plan('Selva', 'Corvara', async () => { await p.locator('#day').selectOption({ index: await p.locator('#day option').count() - 1 }); await p.fill('#time', '10:00'); }); await look('route'); assert.deepEqual(faint, []);
 });

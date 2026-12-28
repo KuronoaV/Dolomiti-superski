@@ -97,7 +97,7 @@ exports.throughGlass = async (page) => {
 exports.relay = () => {
   const lines = new Set(), log = []; let secp;
   const r = {
-    stores: new Map(), log, down: false, out: new Set(),
+    stores: new Map(), log, down: false, out: new Set(), now: 0,
     cut(host) { for (const l of [...lines]) if (!host || l.host === host) { l.ws.close(); lines.delete(l); } },
     async attach(context) {
       secp ||= await import('../../docs/vendor/secp256k1.js');
@@ -106,9 +106,10 @@ exports.relay = () => {
         if (!r.stores.has(host)) r.stores.set(host, new Map()); const store = r.stores.get(host), l = { ws, host, ask: null }; lines.add(l); ws.onClose(() => lines.delete(l));
         ws.onMessage(async (text) => {
           const m = JSON.parse(text);
-          if (m[0] === 'REQ') { l.ask = m[2]; for (const e of store.values()) if (hit(l.ask, e)) ws.send(JSON.stringify(['EVENT', m[1], e])); ws.send(JSON.stringify(['EOSE', m[1]])); return; }
+          if (m[0] === 'REQ') { l.ask = m.slice(2); const lying = [...store.values()].filter((e) => +e.tags.find((x) => x[0] === 'expiration')[1] > r.now).sort((x, y) => y.created_at - x.created_at); for (const e of new Set(l.ask.flatMap((q) => lying.filter((x) => fits(q, x)).slice(0, q.limit)))) ws.send(JSON.stringify(['EVENT', m[1], e])); ws.send(JSON.stringify(['EOSE', m[1]])); return; }
           if (m[0] !== 'EVENT') return;
           const e = m[1], id = require('node:crypto').createHash('sha256').update(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content])).digest('hex'), bytes = (h) => Uint8Array.from(Buffer.from(h, 'hex'));
+          if (r.no?.(e)) { ws.send(JSON.stringify(['OK', e.id, false, 'rate-limited: slow down'])); return; }
           const good = id === e.id && await secp.schnorr.verifyAsync(bytes(e.sig), bytes(id), bytes(e.pubkey)), key = e.pubkey + e.tags.find((x) => x[0] === 'd')[1], had = store.get(key);
           log.push({ host, good, e }); ws.send(JSON.stringify(['OK', e.id, good, good ? '' : 'invalid: signature']));
           if (!good || (had && had.created_at > e.created_at)) return; store.set(key, e);
@@ -117,6 +118,7 @@ exports.relay = () => {
       });
     },
   };
-  const hit = (f, e) => f.kinds.includes(e.kind) && f['#d'].includes(e.tags.find((x) => x[0] === 'd')[1]);
+  // NIP-01: a note is wanted if one of the questions fits; each question gets the newest ones up to its limit
+  const fits = (q, e) => q.kinds.includes(e.kind) && (!q.authors || q.authors.includes(e.pubkey)) && q['#d'].includes(e.tags.find((x) => x[0] === 'd')[1]), hit = (asks, e) => asks.some((q) => fits(q, e));
   return r;
 };

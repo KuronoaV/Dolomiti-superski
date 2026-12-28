@@ -76,3 +76,12 @@ test('the line of the way done: no scribble while standing, no straight line ove
   x.cut(); for (let s = 0; s < 20; s++) x.add(at(4300 + s * 12, 960 + s)); assert.equal(x.lines.length, 3, 'stopped and started again');
   for (let s = 0; s < 20000; s++) x.add(at(5000 + s * 12, 1000 + s)); assert.ok(x.lines.every((l) => l.length <= 6000)); x.clear(); assert.deepEqual(x.lines, []);
 });
+
+test('twenty minutes in the queue with a weak position are not skiing, and leave no scribble', () => {
+  const at = [11.76, 46.555];
+  for (const [acc, most] of [[10, 60], [20, 120], [30, 160]]) {
+    const rnd = dice(acc), t = new Tally(), l = new Trace(), bell = () => rnd() + rnd() + rnd() + rnd() - 2; let x = 0, y = 0, n = 0;
+    for (let i = 0; i < 1200; i++) { x = x * 0.984 + bell() * acc * 0.31 * 0.6; y = y * 0.984 + bell() * acc * 0.31 * 0.6; const f = { p: [at[0] + x / 76500, at[1] + y / 111200], time: 1.77e12 + i * 1000, acc, speed: null }; t.add(f, null, () => ({ ele: 1600 })); if (l.add(f)) n++; }
+    assert.ok(t.figures().dist < most, `accuracy ${acc}: ${Math.round(t.figures().dist)} m`); assert.ok(n < 14, `accuracy ${acc}: ${n} points`); assert.equal(t.figures().top, 0);
+  }
+});

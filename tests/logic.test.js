@@ -106,4 +106,6 @@ test('every script can be read by a browser, and every text it asks for exists',
     assert.equal(r.status, 0, `${f}: ${r.stderr.slice(0, 300)}`);
     for (const [, key] of code.matchAll(/(?<![\w.$])t\('([A-Za-z0-9]+)'/g)) assert.ok(new RegExp(`(?<![\\w])${key}: \\[`).test(words), `${f} asks for the text "${key}"`);
   }
+  // a key written twice: the second silently replaces the first
+  const keys = [...words.slice(0, words.indexOf('export const')).replace(/'(?:[^'\\\n]|\\.)*'/g, "''").matchAll(/(?<![\w$'])([A-Za-z][A-Za-z0-9]*): \[/g)].map((x) => x[1]); assert.ok(keys.length > 300, `${keys.length} keys`); assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
 });

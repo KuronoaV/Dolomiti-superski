@@ -26,7 +26,7 @@ versions "Add to Home screen"), then the same download.
 - 103 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
-- Friends on the map: a group with a code, no account. Everybody who shares sees the others with the time of their position, and gets directions to them.
+- Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
   Or one message with the place where one is now, for any messenger.
 - Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, distance, descent and lifts, worked out on the phone.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
@@ -84,10 +84,15 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Sharing with friends** needs something in the middle that passes notes on: two phones cannot find each other by themselves, and this app has no server.
   It uses four free open [Nostr](https://github.com/nostr-protocol/nips) relays at the same time (nos.lol, relay.primal.net, offchain.pub, relay.nostr.net); one that works is enough.
   Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
-  a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only; to leave somebody out, make a new group.
+  a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only.
   It is off until switched on, sends every 20 seconds at most, ends at 20:00 (or after three hours for those who start later) and can be stopped at any time, which replaces the last note by an empty one.
   Without a signal at that moment the empty note goes out as soon as there is one. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
   The phone keeps the code and the name until the skier leaves the group, never a position.
+- **The admin of a group** has powers although there is no server to enforce them. The code is a fingerprint (PBKDF2) of the admin's public key, so everybody with the code can check who the admin is, and nobody else can pass for one.
+  Nobody can be shut out of a group whose code they know, so removing somebody changes the code: each of the others gets the new one in a letter that only their phone can open (ECDH on secp256k1, AES-256-GCM), and moves by itself.
+  A phone hears all relays before it sends a position (a slow one for a few seconds). The name of the group and who is in it lie sealed in a second room with a fixed number, for 30 days; the word that the code has changed, with the letters, for 240 days, so that it still reaches whoever comes back months later. Positions never lie there.
+  Which phone is behind a throwaway sender is proven by a signature inside the sealed note, so nobody can pass for somebody else. A member with a changed app can still invent further members: a group is as trustworthy as those in it.
+  The admin's key and the names of the members are only on the admin's phone. Groups from before this was added go on without an admin.
 - **Top speed** counts only when it is held for about two seconds, agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
   The line that the tracker draws stays in memory and is gone when the app is closed; it can also be taken off by hand.
 - **Opening hours and reviews from Google Maps** may not be copied into another app, and Google's interface needs a key with a bill. Every place therefore has a button that opens its page there.

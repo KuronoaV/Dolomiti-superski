@@ -1,0 +1,87 @@
+// The administrator of a group: name, people, a new code, the end. Several phones, with the relays played by the test.
+const test = require('node:test'), assert = require('node:assert/strict'), { launch, relay } = require('./helpers.cjs');
+const AT = '2026-12-28T09:00Z', PREFS = { intro: 1, lang: 'en' }, HERE = { Anna: { lon: 11.75106, lat: 46.53199 }, Bruno: { lon: 11.84434, lat: 46.48815 }, Carla: { lon: 11.87, lat: 46.55 } };
+const text = (a, s) => a.page.$eval(s, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => ''), pals = (a) => a.page.$$eval('.pal strong', (l) => l.map((e) => e.textContent).sort().join());
+const kept = (a) => a.page.evaluate(() => JSON.parse(localStorage.getItem('ski.group'))), sees = (a, want) => a.until(() => pals(a), (x) => x === want), to = (a, id) => a.page.click(id);
+const open = async (hub, name, more = {}) => { const a = await launch({ at: AT, here: HERE[name], relay: hub, ...more, prefs: { ...PREFS, ...more.prefs } }); await a.open(); a.name = name; return a; };
+const found = async (a, title) => { await to(a, '#btnFriends'); await a.page.fill('#myName', a.name); if (title) await a.page.fill('#groupName', title); await to(a, '#newGroup'); await a.page.waitForSelector('#shareOk'); return (await text(a, '#groupCode')).trim(); };
+const join = async (a, code) => { await to(a, '#btnFriends'); await a.page.fill('#myName', a.name); await a.page.fill('#code', code); await to(a, '#join'); await a.page.waitForSelector('#shareOk'); };
+/** What the notes in a room say, read with the code: nobody else can. */
+const read = async (code, notes, day = '2026-12-28') => { const { openRoom, unseal, readCode } = await import('../../docs/js/relay.js'), room = await openRoom(readCode(code), 'x', day); return (await Promise.all(notes.map(({ e }) => (e.tags[0][1] === room.room ? unseal(room, e.pubkey, e.content) : null)))).filter(Boolean); };
+const alive = (...all) => { for (const a of all) assert.deepEqual(a.errors, [], a.name); }, end = (all) => Promise.all(all.map((x) => x.close().catch(() => {})));
+
+test('names: the administrator names the group, everybody changes their own name, and all the others see it', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno')])) && all, code = await found(a, 'Ski 2026'); assert.match(await text(a, '#sheetTitle'), /^Ski 2026/); assert.match(await text(a, '#sheet'), /You are Anna, admin/);
+    await join(b, code); assert.match(await b.until(() => text(b, '#sheetTitle'), (x) => /Ski/.test(x)), /^Ski 2026/); assert.match(await b.until(() => text(b, '#sheet .item:has(.friend)'), (x) => /admin/.test(x)), /Anna.*admin/); assert.equal(await b.page.$('#manage'), null, 'only the administrator manages');
+    // one's own name, on both phones
+    await to(b, '#editName'); assert.equal(await b.page.inputValue('#newName'), 'Bruno'); await b.page.fill('#newName', '   '); await to(b, '#saveName'); assert.match(await text(b, '#toast'), /name first/); await b.page.fill('#newName', ' Bruno  B. '); await to(b, '#saveName'); assert.match(await text(b, '#sheet'), /You are Bruno B\./); await sees(a, 'Bruno B.');
+    await to(a, '#editName'); await a.page.fill('#newName', 'Anna Maria'); await to(a, '#saveName'); assert.equal(await sees(b, 'Anna Maria'), 'Anna Maria');
+    // the name of the group
+    await to(a, '#manage'); assert.match(await a.until(() => text(a, '#sheet'), (x) => /Bruno B\./.test(x)), /Bruno B\..*Sharing now/); await to(a, '#editTitle'); await a.page.fill('#newName', 'Sellaronda <b>&'); await to(a, '#saveName'); await a.page.waitForSelector('#editTitle'); assert.match(await text(a, '#editTitle'), /Sellaronda <b>&/);
+    assert.match(await b.until(() => text(b, '#sheetTitle'), (x) => /Sella/.test(x)), /^Sellaronda <b>&/); assert.equal((await kept(b)).title, 'Sellaronda <b>&'); assert.equal((await kept(b)).adm, undefined, 'the key stays with the administrator');
+    // it is still there for somebody who comes when nobody shares any more
+    await to(a, '#btnClose'); await to(a, '#btnFriends'); await to(a, '#shareOn'); await to(b, '#shareOn'); const c = await open(hub, 'Carla'); all.push(c); await join(c, code); assert.match(await c.until(() => text(c, '#sheetTitle'), (x) => /Sella/.test(x)), /^Sellaronda <b>&/); assert.match(await c.until(() => text(c, '#sheet'), (x) => /not sharing now/.test(x)), /not sharing now: Anna Maria, Bruno B\./); assert.equal(await pals(c), '');
+    alive(a, b, c);
+  } finally { await end(all); }
+});
+
+test('taken out: the others get the new code by themselves, at once or when they come back; whoever was taken out sees nobody and is seen by nobody', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a, 'Ski'); await join(b, code); await join(c, code); await sees(a, 'Bruno,Carla'); await sees(b, 'Anna,Carla');
+    // Bruno closes the app for lunch; Carla is taken out
+    const bruno = await kept(b); await b.close(); await to(a, '#manage'); await a.page.waitForSelector('[data-member=Bruno]'); await to(a, '[data-member=Carla]'); const start = hub.log.length; assert.ok((await read(code, hub.log)).some((x) => x.p), 'the old room can be read here'); assert.match(await text(a, '#sheet'), /Remove Carla\?.*will not see the group any more/); await to(a, '#doIt'); await a.until(() => text(a, '#toast'), (x) => /out/.test(x));
+    const fresh = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== code)).trim(); assert.notEqual(fresh, code); assert.equal(await sees(a, ''), ''); const n = hub.log.length;
+    assert.match(await c.until(() => text(c, '#groupOut'), Boolean), /code of this group has changed.*not in it any more/); assert.equal(await pals(c), ''); assert.equal(await c.page.$('#invite'), null); assert.equal(await c.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); assert.ok(!JSON.stringify(await c.page.evaluate(() => ({ ...localStorage }))).includes(fresh.replace(/-/g, '')));
+    // trying again with the old code: still out, and no place goes out
+    const before = hub.log.length; await to(c, '#shareOn'); await c.page.waitForTimeout(1500); await c.page.evaluate(() => window.__fix({ lon: 11.88, lat: 46.551 })); await c.page.waitForSelector('#groupOut', { timeout: 15000 }); assert.deepEqual((await read(code, hub.log.slice(before))).filter((x) => x.p || x.n), [], 'nothing but empty notes'); assert.equal(await pals(a), '');
+    // Bruno comes back an hour later, still with the old code, and lands in the group
+    const again = await open(hub, 'Bruno', { at: '2026-12-28T10:00Z', prefs: { group: bruno } }); all.push(again); await again.until(() => kept(again), (g) => g.code === fresh.replace(/-/g, '')); assert.equal((await kept(again)).code, fresh.replace(/-/g, '')); await a.page.evaluate(() => window.__clock(Date.parse('2026-12-28T10:00:20Z'))); await a.page.evaluate(() => window.__fix({ lon: 11.7511, lat: 46.5321 })); assert.equal(await sees(again, 'Anna'), 'Anna'); assert.equal(await sees(a, 'Bruno'), 'Bruno'); assert.equal((await kept(again)).name, 'Bruno');
+    const old = await read(code, hub.log.slice(start)); assert.ok(old.length > 0); assert.deepEqual(old.filter((x) => x.off !== 1), [], 'after that no place and no name lies where the old code opens'); assert.ok((await read(fresh, hub.log.slice(n))).some((x) => x.n === 'Bruno' && x.p)); alive(a, c, again);
+    // Five weeks later, with a phone that has not been there since: the word is still there, although names have expired
+    const last = hub.log.length; hub.now = Date.parse('2027-02-02T09:00Z') / 1000; const late = await open(hub, 'Bruno', { at: '2027-02-02T09:00Z', prefs: { group: { ...bruno, until: Date.parse('2027-02-02T19:00Z') } } }); all.push(late); await late.until(() => kept(late), (g) => g.code === fresh.replace(/-/g, '')); assert.equal((await kept(late)).code, fresh.replace(/-/g, '')); assert.deepEqual((await read(code, hub.log.slice(last), '2027-02-02')).filter((x) => x.off !== 1), []);
+  } finally { await end(all); }
+});
+
+test('a new code and the end of the group, decided without signal: they hold here at once and reach the others as soon as there is some, also after a restart', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno')])) && all, code = await found(a); await join(b, code); await sees(a, 'Bruno'); await to(b, '#shareOn'); assert.equal(await sees(a, ''), '');
+    hub.down = true; hub.cut(); await to(a, '#manage'); assert.match(await a.until(() => text(a, '#sheet'), (x) => /Bruno/.test(x)), /Bruno.*Not sharing now/); await to(a, '#changeCode'); await to(a, '#doIt'); const fresh = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== code)).trim(); await to(a, '#manage'); await a.page.waitForSelector('#waitNet', { timeout: 15000 });
+    const store = await a.page.evaluate(() => Object.fromEntries(['group', 'post'].map((k) => [k, JSON.parse(localStorage.getItem(`ski.${k}`))]))); assert.ok(store.post.length >= 2); assert.ok(!/46\.5|11\.7|Anna|Bruno/.test(JSON.stringify(store.post)), 'only sealed notes wait'); await a.close();
+    hub.down = false; const later = await open(hub, 'Anna', { at: '2026-12-28T09:20Z', prefs: { group: store.group, post: store.post } }); all.push(later); await later.until(() => later.page.evaluate(() => localStorage.getItem('ski.post')), (x) => x === null); assert.equal(await later.page.evaluate(() => localStorage.getItem('ski.post')), null, 'every relay has them');
+    await to(b, '#shareOn'); await b.until(() => kept(b), (g) => g.code === fresh.replace(/-/g, '')); await b.page.waitForSelector('#shareOk'); assert.match(await text(b, '#groupCode'), new RegExp(fresh)); assert.equal(await sees(later, 'Bruno'), 'Bruno');
+    // the end, for everybody
+    await to(later, '#btnFriends'); await to(later, '#manage'); await to(later, '#endGroup'); assert.match(await text(later, '#sheet'), /cannot be undone/); await to(later, '#doIt'); await later.page.waitForSelector('#newGroup'); assert.equal(await kept(later), null); assert.match(await b.until(() => text(b, '#toast'), (x) => /closed/.test(x)), /admin has closed/); assert.equal(await kept(b), null); await b.page.waitForSelector('#newGroup'); assert.equal(await b.page.inputValue('#myName'), 'Bruno'); assert.equal(await pals(b), '');
+    // an old invitation leads nowhere
+    const c = await open(hub, 'Carla'); all.push(c); await to(c, '#btnFriends'); await c.page.fill('#myName', 'Carla'); await c.page.fill('#code', fresh); await to(c, '#join'); await c.until(() => kept(c), (g) => g === null); assert.equal(await kept(c), null); alive(b, later, c);
+  } finally { await end(all); }
+});
+
+test('groups from before there were administrators go on as they were; whoever leaves is not waited for', async () => {
+  const hub = relay(), all = [], OLD = 'ABCDABCDABC'; try {
+    const code = await (async () => { const { spell } = await import('../../docs/js/relay.js'); return spell(new Uint8Array(11).fill(OLD.length)); })(), g = (me, name) => ({ code, me: me.repeat(32), name, until: Date.parse('2026-12-28T19:00Z') });
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna', { prefs: { group: g('a', 'Anna') } }), open(hub, 'Bruno', { prefs: { group: g('b', 'Bruno') } })])) && all; assert.equal(await sees(a, 'Bruno'), 'Bruno'); assert.equal(await sees(b, 'Anna'), 'Anna'); await to(a, '#btnFriends'); assert.equal(await a.page.$('#manage'), null); assert.match(await a.until(async () => { await a.page.evaluate(async () => (await import(new URL('js/friends.js', document.baseURI).href)).show()); return text(a, '#sheet'); }, (x) => /no admin/.test(x), 25000), /no admin/); await to(a, '#editName'); await a.page.fill('#newName', 'Anni'); await to(a, '#saveName'); assert.equal(await sees(b, 'Anni'), 'Anni');
+    // Anna leaves: Bruno does not see the name any more, neither on the map nor in the list
+    await to(b, '#btnFriends'); await to(a, '#leaveGroup'); await to(a, '#leaveGroup'); assert.equal(await sees(b, ''), ''); await b.page.waitForTimeout(800); assert.ok(!/Ann/.test(await text(b, '#sheet')), await text(b, '#sheet')); alive(a, b);
+  } finally { await end(all); }
+});
+
+test('in a hurry and with a bad signal: two taps, the own code typed in, letters that come late, switched off in a tunnel', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno')])) && all, code = await found(a, 'Ski'); await join(b, code); await sees(a, 'Bruno');
+    // the switch, twice at once: it goes on, and is not left hanging
+    await to(b, '#shareOn'); await sees(a, ''); await b.page.waitForTimeout(500); await b.page.evaluate(() => { const x = document.querySelector('#shareOn'); x.click(); x.click(); }); await b.page.waitForSelector('#shareOk'); assert.equal(await sees(a, 'Bruno'), 'Bruno');
+    // the admin joins the own group once more: still the admin, and only once in the list of the others
+    const me = (await kept(a)).adm; await to(a, '#otherCode'); await a.page.fill('#code', code); await to(a, '#join'); await a.page.waitForSelector('#manage'); assert.equal((await kept(a)).adm, me); assert.equal(await sees(b, 'Anna'), 'Anna');
+    // the relays take the word that the code has changed, but refuse the letters at first: Bruno waits for his, without a place going out
+    const door = hub.log.find((x) => x.e.content.length > 550).e.tags[0][1], refused = []; hub.no = (e) => { const letter = e.content.length > 550 && e.tags[0][1] !== door && !refused.done; if (letter) refused.push(e); return letter; };
+    await to(a, '#manage'); await to(a, '#changeCode'); await to(a, '#doIt'); const fresh = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== code)).trim(); await a.until(async () => refused.length, (x) => x >= 4); assert.equal((await kept(b)).code, code.replace(/-/g, '')); await b.page.waitForSelector('#shareOk', { state: 'detached' }); assert.match(await text(b, '#sheet'), /Connecting/); refused.done = true;
+    await b.until(() => kept(b), (g) => g.code === fresh.replace(/-/g, ''), 25000); assert.equal((await kept(b)).code, fresh.replace(/-/g, '')); assert.equal(await sees(a, 'Bruno'), 'Bruno'); assert.equal(await b.page.$('#groupOut'), null); hub.no = null;
+    // and once more, so late that Bruno has been told already that he is out: the letter still finds him
+    refused.length = 0; refused.done = false; const two = hub.log.filter((x) => x.e.content.length > 550).at(-1).e.tags[0][1]; hub.no = (e) => { const letter = e.content.length > 550 && e.tags[0][1] !== two && !refused.done; if (letter) refused.push(e); return letter; };
+    await to(a, '#manage'); await to(a, '#changeCode'); await to(a, '#doIt'); const third = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== fresh)).trim(); await b.page.waitForSelector('#groupOut', { timeout: 30000 }); refused.done = true; await a.page.evaluate(() => dispatchEvent(new Event('online'))); await b.until(() => kept(b), (g) => g.code === third.replace(/-/g, ''), 25000); assert.equal((await kept(b)).code, third.replace(/-/g, '')); hub.no = null; await b.page.waitForSelector('#groupOut', { state: 'detached' }); await to(b, '#shareOn'); assert.equal(await sees(a, 'Bruno'), 'Bruno');
+    // switched off without signal, then the phone stops the app: the place is taken back at the next start
+    hub.down = true; hub.cut(); await to(b, '#shareOn'); await b.until(() => b.page.evaluate(() => localStorage.getItem('ski.post')), Boolean); const store = await b.page.evaluate(() => Object.fromEntries(['group', 'post'].map((k) => [k, JSON.parse(localStorage.getItem(`ski.${k}`))]))); assert.ok(!/46\.4|11\.8|Bruno/.test(JSON.stringify(store.post))); await b.close(); hub.down = false; await a.page.evaluate(() => dispatchEvent(new Event('online'))); assert.equal(await sees(a, 'Bruno'), 'Bruno', 'the last place still lies on the relays');
+    const later = await open(hub, 'Bruno', { at: '2026-12-28T09:05Z', prefs: { group: store.group, post: store.post } }); all.push(later); assert.equal(await sees(a, ''), ''); assert.equal(await later.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); alive(a, later);
+  } finally { await end(all); }
+});

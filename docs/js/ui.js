@@ -17,7 +17,7 @@ export function h(tag, attrs, ...kids) {
 const P = {
   search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>', edit: '<path d="M4.6 19.4l1-4.3L16.2 4.5a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.9 18.4z"/><path d="m14.2 6.6 3.2 3.2"/>', shield: '<path d="M12 3.4 4.9 6v5.2c0 4.4 2.9 7.8 7.1 9.4 4.2-1.6 7.1-5 7.1-9.4V6z"/><path d="m9 11.9 2.2 2.2 3.9-4.2"/>',
   play: '<path d="M8.2 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7z" fill="currentColor"/>', stop: '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="2.4" fill="currentColor"/>',
   prev: '<path d="m14.5 5-7 7 7 7"/>',
   next: '<path d="m9.5 5 7 7-7 7"/>',

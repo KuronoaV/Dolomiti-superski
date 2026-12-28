@@ -38,7 +38,7 @@ function side() {
 }
 /** Between the round buttons: start without a destination, then the figures of the tracker. */
 function mid() {
-  if (S.track) { const [key, make] = tracker(() => { untrack(sharing()); open('day'); }); fill($('mid'), [getLang(), key].join(), () => [make()]); return; }
+  if (S.track) { tracker($('mid'), () => { untrack(sharing()); open('day'); }); return; }
   fill($('mid'), [getLang(), !S.net || !!S.route].join(), () => (S.net && !S.route ? [h('button', { class: 'glass', id: 'btnTrack', onclick: startTrack }, svg('play', 24), h('span', {}, t('trackGo')))] : []));
 }
 function startTrack() { if (!S.map) sayNoMap(); track(); if (S.track && S.pos) centre(); render(); }
@@ -137,7 +137,7 @@ offline.changed = () => { redraw('menu'); if (offline.map.state === 'loading') s
 app.changed = () => render();
 app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
-setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : 'counting')), top ? `${t('topSpeed')} ${top}` : '', x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
+setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), top ? `${t('topSpeed')} ${top}` : '', x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => { offLifts(); recheck(); };
 app.langChanged = () => { S.map?.setLang(getLang(), regions()); render(); };
 app.passChanged = () => { applyPass(); render(); };
@@ -219,7 +219,7 @@ function tick() {
   beat++; shareBeat(); pocketBeat();
   if (S.pos && stale()) drawPosition();
   if (S.nav) { navBeat(); if (!S.nav) return; if (beat % 4 === 0 || stale()) showNav(); return; }
-  mid(); if (beat % 4 === 0) { checkHome(false); top(); }
+  mid(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }
   if (isOpen('lifts') && !status.current && status.state === 'ok') { status.data = null; status.state = 'offline'; redraw('lifts'); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.nav && !S.track) location.reload(); return; } if (S.nav || S.track || $('pocket')) keepAwake(true); restartGps(); awake(); tick(); });

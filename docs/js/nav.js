@@ -110,7 +110,8 @@ export function endNav() {
   // Ended before the destination, perhaps by a glove: the map offers to go on.
   if (S.nav.done) saved.set('dest', null); else S.resume = saved.get('dest');
   const reading = S.nav.done && !isOpen('navlist'); // it ends by itself after the arrival: leave an open page alone
-  hush(); unpocket(); $('toast')?.remove(); S.nav = null; S.route = null; S.homeAfter = null;
+  hush(); if (!S.track) unpocket(); $('toast')?.remove(); S.nav = null; S.route = null; S.homeAfter = null; // the tracker goes on, and keeps the display lit: then the dark screen stays too
+  if ($('pocket')) { $('pocketNote')?.replaceChildren(t('pocketPlain')); pocketText(); }
   S.map?.setRoute(null); S.map?.setCurrent(null); keepAwake(!!S.track); $('nav')?.remove(); $('navbar')?.remove(); delete document.documentElement.dataset.nav; S.map?.north();
   if (!reading) close(); setDock(); nav.ended();
 }
