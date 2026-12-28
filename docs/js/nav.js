@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
 import { open, close, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
-import { options, placeOf, afterHome, status, plan } from './plans.js';
+import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
 import { say, unlock, hush, hasVoice } from './voice.js';
 import { failText } from './pages.js';
@@ -114,6 +114,12 @@ function shutLift() {
   const now = rome(), l = liftOf(n.route.steps[i].lift), w = liftWindow(l, now.date), to = w.known ? (w.open ? w.to : 0) : UNKNOWN_HOURS[1];
   return now.min > to && now.date === n.route.date ? { l, to, i } : null;
 }
+/** A lift still ahead is reported closed now, or the skier has marked it: another way at once. */
+export function recheck() {
+  const n = S.nav; if (!n || n.done || n.on) return;
+  const shut = closedNow(today()).closed, x = n.route.steps.find((s, i) => i >= n.step && s.k === 'lift' && !(i === n.step && n.view.riding) && shut.has(s.lift));
+  if (x) { speak(`${liftName(liftOf(x.lift))}: ${t('repClosed')}.`, true); reroute('shut'); }
+}
 function voice(p) {
   const n = S.nav, steps = n.route.steps, shut = shutLift();
   if (p.kind === 'arrived') { speak(t('sayArrived', { n: itemName(n.to) })); navigator.vibrate?.([200, 100, 200]); return; }
@@ -166,7 +172,7 @@ export function navWarning() {
   }
   if (after && !after.ok && homeItem()) return { level: 'late', key: 'home', head: t('homeAfterNo', { h: homeName() }) };
   if (!p) return null;
-  if (p.time > DEADLINE) return { level: 'late', key: 'pass', head: t('passLate'), text: t('passLateText', { p: p.name, t: hm(p.time) }), say: t('sayLate') };
+  if ((n.lateNow = p.time > DEADLINE - (n.lateNow ? 5 : 0))) return { level: 'late', key: 'pass', head: t('passLate'), text: t('passLateText', { p: p.name, t: hm(p.time) }), say: t('sayLate') };
   if (p.time > CAUTION) return { level: 'caution', key: 'tight', head: t('passCaution', { p: p.name, t: hm(p.time) }) };
   return null;
 }
@@ -183,12 +189,14 @@ export async function reroute(byHand = false) {
     if (navigator.onLine && S.nav === n) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 1200))]);
     if (S.nav !== n) return;
     // On the wrong lift nobody can turn round: plan from the next station.
-    const ride = byHand ? null : ridingLift(S.net, n.tracker.trail), now = rome(), o = options(now.date, now.min + (ride ? Math.ceil(ride.left) : 0));
+    const ride = byHand === true ? null : ridingLift(S.net, n.tracker.trail), now = rome(), o = options(now.date, now.min + (ride ? Math.ceil(ride.left) : 0));
     const from = ride ? { type: 'gps', p: [S.net.nodes[ride.node].lon, S.net.nodes[ride.node].lat] } : placeOf({ type: 'gps' });
     if (!from) return;
     let r = null;
     if (n.route.tour) { // keep the lifts of the circuit that are still ahead
       const all = tourLifts(S.net, n.route.tour), sequence = n.route.steps.slice(n.step).filter((s) => s.k === 'lift').map((s) => all.find((x) => x.l.id === s.lift)).filter(Boolean);
+      const go = (x) => { const q = S.net.nodes[x.rev ? x.l.b : x.l.a], y = planRoute(S.net, S.adj, from, { type: 'poi', kind: 'station', p: [q.lon, q.lat] }, { ...o, quiet: true }); return y.ok ? y.arrive : y.reason === 'near' ? o.min : Infinity; };
+      while (sequence.length > 1 && go(sequence[1]) <= go(sequence[0])) sequence.shift();
       r = planSellaronda(S.net, S.adj, n.route.tour, from, n.to, { ...o, sequence });
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, n.to, o);
@@ -261,6 +269,7 @@ function finishByHand() { S.nav.done = { p: S.pos ? here() : S.nav.to.p, at: Dat
 /** Every few seconds: arrivals end by themselves, the map goes back to the skier. */
 export function beat() {
   const n = S.nav; if (n.done && Date.now() - n.done.at > 300000) { endNav(); return; }
+  if (navigator.onLine && !status.current && Date.now() - (n.asked || 0) > 300000) { n.asked = Date.now(); status.refresh(); }
   released();
 }
 /** A look ahead on the map, without telling the guide anything. */

@@ -11,7 +11,7 @@ import { open, close, redraw, toast, setDock, room, events, isOpen } from './she
 import { gps, startGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, ringHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from './pages.js';
-import { nav, moved as navMoved, show as showNav, camera, beat as navBeat } from './nav.js';
+import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat } from './nav.js';
 import './eat.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
@@ -114,10 +114,10 @@ gps.moved = (first) => {
 };
 nav.changed = () => side();
 nav.ended = () => { if (S.reload) { location.reload(); return; } checkHome(true); render(); };
-status.changed = () => { redraw('lifts', 'place'); offLifts(); };
+status.changed = () => { redraw('lifts', 'place'); offLifts(); recheck(); };
 offline.changed = () => { redraw('menu'); if (S.gaps && offline.map.state === 'ready') { S.gaps = false; top(); } };
 app.changed = () => render();
-app.shutChanged = () => offLifts();
+app.shutChanged = () => { offLifts(); recheck(); };
 app.langChanged = () => { S.map?.setLang(getLang(), regions()); render(); };
 app.passChanged = () => { applyPass(); render(); };
 app.routeShown = () => top();

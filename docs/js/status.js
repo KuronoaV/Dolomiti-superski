@@ -44,7 +44,7 @@ export class Status {
       const [lifts, slopes] = await Promise.all([get('lifts'), get('slopes')]);
       if (lifts.length < 200) throw new Error('incomplete');
       this.data = { ...parse([...lifts, ...slopes]), at: Date.now() };
-      this.state = this.data.stale ? 'stale' : 'ok';
+      this.state = this.data.stale ? 'stale' : 'ok'; if (!this.data.stale) this.last = this.data;
     } catch { this.data = null; this.state = 'offline'; }
     clearTimeout(timer);
     this.onChange();

@@ -89,26 +89,27 @@ export class Tracker {
     const v = this.view;
     if (!(pos.accuracy <= MAX_ACCURACY)) return (this.view = { ...v, weak: true });
     const p = [pos.lon, pos.lat], dt = this.last ? Math.max(0.2, (time - this.last.time) / 1000) : 1, moved = this.last ? metres(...this.last.p, ...p) : 0;
-    this.trail.push({ p, time }); while (this.trail.length > 1 && time - this.trail[0].time > 9000) this.trail.shift();
-    const back = this.trail[0].p, run = metres(...back, ...p), dir = run > 14 ? bearing(back, p) * Math.PI / 180 : null;
-    const noise = Math.min(30, pos.accuracy * 0.6);
+    this.trail.push({ p, time, acc: pos.accuracy }); while (this.trail.length > 1 && time - this.trail[0].time > 20000) this.trail.shift();
+    const back = (this.trail.find((q) => time - q.time <= 9000) || this.trail[0]).p, run = metres(...back, ...p), dir = run > 14 ? bearing(back, p) * Math.PI / 180 : null;
+    const noise = Math.min(40, pos.accuracy), settled = v.joined || metres(...p, ...(this.track[v.step].line?.[0] ?? p)) < 80;
     const best = Math.min(...this.hyp.map((h) => h.i ?? Infinity)), far = Math.max(...this.hyp.map((h) => h.i ?? -1));
     const reach = Math.max(6, Math.ceil(dt / 40)); // after a long gap look further ahead
     const cand = this.#candidates(p, Math.min(best, v.step) - 1, Math.max(far, v.step) + reach);
     const next = [];
     for (const c of cand) {
-      const t = this.track[c.i], s = Math.hypot(t.sigma, noise), emit = Math.min((c.d / s) ** 2 / 2, 14);
+      const t = this.track[c.i], s = Math.hypot(t.k === 'lift' && c.m < 45 ? 30 : t.sigma, noise), emit = Math.min((c.d / s) ** 2 / 2, 14);
       let way = 0;
       if (dir !== null && t.k !== 'reach') { const cos = Math.cos(dir - c.h); way = t.k === 'lift' ? (cos < 0.2 ? 1.6 : 0) : cos < -0.4 ? 0.8 : 0; }
       let from = Infinity;
       for (const h of this.hyp) {
         const along = t.start + c.m - (this.track[h.i].start + h.m);
         let k = h.cost;
+        // Nobody can be further along the route than he could have travelled since.
+        if (settled && along > 60 + (h.off ? (time - h.since) / 1000 : dt) * 28) k += 40;
         if (h.off || !v.joined) k += (h.off ? 1.2 : 0) + Math.max(0, along) / 4000 + Math.max(0, -along) / 500;
         else {
           k += Math.min(9, Math.abs(along - moved) / (14 + moved * 0.5 + noise));
           if (along < -25) k += 1.2;
-          if (along > 60 + dt * 28) k += 5;
         }
         if (k < from) from = k;
       }
@@ -118,7 +119,8 @@ export class Tracker {
     const here = Math.min(...this.hyp.map((h) => h.cost)), low = this.hyp.find((h) => h.cost === here);
     // A walk has no drawn way, and nobody leaves a lift halfway: be patient there.
     const on = this.track[low.i], wide = on.k === 'reach' ? 3 : on.k === 'lift' && low.m > 45 && low.m < on.len - 45 ? 2.4 : 1;
-    next.push({ i: low.i, m: low.m, off: true, cost: Math.min(...this.hyp.map((h) => h.cost + (h.off ? 0 : 2.5))) + ((OFF * wide) / Math.hypot(18 * wide, noise)) ** 2 / 2 * 0.62 });
+    const gone = this.hyp.find((h) => h.off && h.cost <= here + 2.5);
+    next.push({ i: low.i, m: low.m, off: true, since: gone ? gone.since : this.last ? this.last.time : time, cost: Math.min(...this.hyp.map((h) => h.cost + (h.off ? 0 : 2.5))) + ((OFF * wide) / Math.hypot(18 * wide, noise)) ** 2 / 2 * 0.62 });
     next.sort((a, b) => a.cost - b.cost);
     const min = next[0].cost;
     this.hyp = next.slice(0, KEEP).map((h) => ({ ...h, cost: h.cost - min }));
@@ -126,7 +128,7 @@ export class Tracker {
     const top = this.hyp[0], nearest = cand.length ? Math.min(...cand.map((c) => c.d)) : null;
     if (top.off) {
       this.offSince ??= time;
-      const off = v.off + 1, far = nearest === null || nearest > (wide > 1 ? 150 : 45 + pos.accuracy * 0.5);
+      const off = v.off + 1, far = nearest === null || nearest > (wide > 1 ? 150 : 45 + pos.accuracy);
       const lost = far && off >= LOST_FIXES && time - this.offSince >= LOST_SECONDS * 1000;
       return (this.view = { ...v, off, lost: v.lost || lost, weak: false, away: nearest, riding: false });
     }
@@ -157,15 +159,15 @@ export class Tracker {
 /** Is the person sitting on a lift that is not on the route? trail: [{ p, time }], oldest first. Gives { lift, node, left: minutes } to plan on from. */
 export function ridingLift(net, trail) {
   if (trail.length < 2) return null;
-  const a = trail[0], b = trail[trail.length - 1], secs = (b.time - a.time) / 1000, m = metres(...a.p, ...b.p);
+  const a = trail[0], b = trail[trail.length - 1], near = Math.max(22, (b.acc || 0) * 1.5), secs = (b.time - a.time) / 1000, m = metres(...a.p, ...b.p);
   if (secs < 5 || m < 18 || m / secs < 1.2 || m / secs > 12.5) return null;
   let best = null;
   for (const l of net.lifts) {
     const n = net.nodes[l.a]; if (metres(n.lon, n.lat, ...b.p) > l.len + 300) continue;
     const x = project(l.line, ...a.p), y = project(l.line, ...b.p), len = l.len || 1;
-    if (x.d > 22 || y.d > 22) continue;
+    if (x.d > near || y.d > near) continue;
     const up = (y.t - x.t) * len;
-    if (Math.abs(up) < m * 0.9 || (up < 0 && !l.two)) continue; // straight along the cable, not across it
+    if (Math.abs(up) < m * 0.8 || (up < 0 && !l.two)) continue; // straight along the cable, not across it
     if (up < 0) continue; // going down below a cable is skiing, not riding
     if (!best || y.d < best.d) {
       const stops = [...l.mid, l.b], at = (k) => project(l.line, net.nodes[k].lon, net.nodes[k].lat).t;
@@ -186,7 +188,7 @@ export function prompt(steps, view, said) {
   if (view.arrived) return once('arrived', { kind: 'arrived' });
   if (!view.joined || view.weak) return null;
   const i = view.step, s = steps[i], len = s.len, n = i + 1;
-  const go = !said.has(`go${i}`);
+  const go = !said.has(`go${i}`) && !said.has(`go${n}`);
   if (go) {
     said.add(`go${i}`);
     // Joined close to the end of a step: the next one matters more.
@@ -194,7 +196,7 @@ export function prompt(steps, view, said) {
   }
   if (n >= steps.length) return null;
   const lift = s.k === 'lift', near = lift ? 130 : 90, far = 320;
-  if (view.left <= near && (len > near * 1.4 || !said.has(`go${n}`))) { said.add(`soon${n}`); return once(`near${n}`, { kind: 'near', step: n, m: view.left }); }
+  if (view.left <= near && (!said.has(`go${n}`) || (len > near * 1.4 && view.left > 60))) { said.add(`soon${n}`); return once(`near${n}`, { kind: 'near', step: n, m: view.left }); }
   if (!lift && len > 700 && view.left <= far && view.left > near + 60) return once(`soon${n}`, { kind: 'soon', step: n, m: view.left });
   return null;
 }

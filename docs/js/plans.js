@@ -13,9 +13,10 @@ status.changed = () => {};
 /** Reported closures count for today only; what the skier marked as closed always counts. */
 export function closedNow(date) {
   const lifts = new Set(S.shut.lifts), pistes = new Set(S.shut.pistes);
-  if (date === today() && status.current) {
-    for (const l of S.net.lifts) { const r = status.of(l.official); if (r && !r.open) lifts.add(l.id); }
-    for (const p of S.net.pistes) { const r = status.of(p.official); if (r && !r.open) pistes.add(p.id); }
+  const last = status.last && rome(new Date(status.last.at)).date === date ? status.last.by : null;
+  if (date === today() && last) {
+    for (const l of S.net.lifts) { const r = last.get(l.official); if (r && !r.open) lifts.add(l.id); }
+    for (const p of S.net.pistes) { const r = last.get(p.official); if (r && !r.open) pistes.add(p.id); }
   }
   return { closed: lifts, closedPistes: pistes };
 }
