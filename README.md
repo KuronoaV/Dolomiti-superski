@@ -81,7 +81,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Routes:** several hundred journeys in and between all areas, at every difficulty, each step checked to start where the last one ends, to go
   downhill on pistes and in the allowed direction on lifts, inside the opening hours.
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
-  Without any fault (a wrong or late instruction, an unnecessary new route): 96 % with a GPS error of up to 12 m, 73 % with 18 to 25 m.
+  Without any fault (a wrong or late instruction, an unnecessary new route): 96 % with a GPS error of up to 12 m, 74 % with 18 to 25 m.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on a simulated iPhone with iOS 18.6), every word on it
   has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.

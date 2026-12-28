@@ -108,3 +108,21 @@ test('turns: left, right, straight on, and silence before a lift', () => {
   assert.equal(turnTo(south, step([[11.8, 46.55], [11.8003, 46.54]])).side, 'straight'); assert.equal(turnTo(south, step([[11.8, 46.55], [11.8, 46.56]], 'lift')), null);
   assert.equal(Math.round(headingAt(south.line, [0, 1112], 0)), 180);
 });
+
+test('nobody who skis beside or under a cable is taken for a passenger of the lift', () => {
+  let km = 0, wrong = 0;
+  for (const p of net.pistes) {
+    const left = new Set(p.edges.map((e) => (typeof e === 'object' ? e : net.edges[e])));
+    while (left.size) { // the pieces of a piste one after the other
+      let e = [...left].find((x) => ![...left].some((y) => y !== x && y.b === x.a)) || [...left][0]; const line = [];
+      while (e) { left.delete(e); line.push(...e.line); const at = e.b; e = [...left].find((x) => x.a === at); }
+      const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + metres(...line[i - 1], ...line[i]));
+      const at = (m) => { let i = cum.findIndex((c) => c >= m); if (i < 1) i = 1; const f = (m - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [0, 1].map((k) => line[i - 1][k] + (line[i][k] - line[i - 1][k]) * f); };
+      for (let m = 80; m < cum.at(-1); m += 40) { // 8 m/s, looked at every five seconds
+        const trail = Array.from({ length: Math.min(20, m / 8) + 1 }, (_, i, a) => ({ p: at(m - (Math.min(20, m / 8) - i) * 8), time: i * 1000, acc: 6 })), r = ridingLift(net, trail); km += 0.04;
+        if (r && metres(...at(m), net.nodes[r.node].lon, net.nodes[r.node].lat) > 60) wrong += 0.04;
+      }
+    }
+  }
+  assert.ok(km > 900 && wrong / km < 0.002, `${wrong.toFixed(2)} of ${Math.round(km)} km`);
+});
