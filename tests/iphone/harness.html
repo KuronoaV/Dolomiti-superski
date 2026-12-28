@@ -27,6 +27,7 @@ await step('3D graphics of this simulator', async () => {
   const t2 = performance.now(), p = g.createProgram(); for (const [k, s] of [[g.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 1.0; }'], [g.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; out vec4 c; void main() { c = vec4(1.0); }']]) { const h = g.createShader(k); g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); }
   g.linkProgram(p); const fine = g.getProgramParameter(p, g.LINK_STATUS); g.useProgram(p); g.drawArrays(g.POINTS, 0, 1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); await post('log', `first drawing ${fine ? 'fine' : 'failed'}, ${Math.round(performance.now() - t2)} ms`);
 });
+localStorage.clear(); // a run that follows a stopped one starts like the first
 frame.src = '/Dolomiti-superski/';
 const probe = new URLSearchParams(location.search).get('probe');
 if (probe) {

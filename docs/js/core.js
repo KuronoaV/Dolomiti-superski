@@ -75,6 +75,7 @@ export function itemSub(i) {
     if (by) return cap(t('beside', { n: itemName(by) }));
     if (i.area && i.area !== 'other') return areaName(i.area);
   }
+  if (i.kind === 'tickets') return areaShort(i.area); // the name says what it is
   const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.type === 'poi' && i.kind === 'hut' && !e ? 'lodging' : i.kind)];
   if (cap(bits[0]) === itemName(i)) bits.pop(); // a place without a name is called by its kind already
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));

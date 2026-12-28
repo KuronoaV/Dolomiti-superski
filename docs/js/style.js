@@ -1,75 +1,96 @@
 // How the map looks: colours, symbols, and which layer shows at which zoom. Behaviour is in map.js.
 import { metres } from './net.js';
 
-export const COLORS = { 1: '#0a58ca', 2: '#d90f26', 3: '#15171b', 0: '#667085', lift: '#6a1b9a', cw: '#ff7a00', ccw: '#00963f', route: '#ffd60a', now: '#19d3ff' };
+export const COLORS = { 1: '#0a58ca', 2: '#d90f26', 3: '#15171b', 0: '#667085', lift: '#6a1b9a', cw: '#ff7a00', ccw: '#00963f', route: '#ffd60a', now: '#19d3ff', done: '#c3ccd6' };
 export const BOUNDS = [11.36, 46.18, 12.54, 46.90];
 const AROUND = [10.6, 45.65, 13.3, 47.45]; // coarse surroundings for the far view
 const FONT = ['medium'];
 
 // ---------------------------------------------------------------- symbols, drawn here so that nothing has to be loaded
-const PX = 2;
-function draw(w, h, fn) {
-  const c = document.createElement('canvas'); c.width = w * PX; c.height = h * PX;
-  const g = c.getContext('2d'); g.scale(PX, PX); g.lineCap = g.lineJoin = 'round'; fn(g, w, h);
-  return g.getImageData(0, 0, w * PX, h * PX);
+// Flat signs without rims: a coloured shape, a white symbol exactly in its middle, and a soft shadow that sets it off from the map.
+const PX = 3;
+function canvas(w, h, px) {
+  const c = document.createElement('canvas'); c.width = w * px; c.height = h * px;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.scale(px, px); g.lineCap = g.lineJoin = 'round';
+  return g;
 }
+function draw(w, h, fn, px = PX) { const g = canvas(w, h, px); fn(g, px); return g.getImageData(0, 0, w * px, h * px); }
 const path = (g, ...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
+/** Takes a shape out of what is drawn: the colour of the sign shows through. */
+const cut = (g, fn) => { g.save(); g.globalCompositeOperation = 'destination-out'; fn(); g.restore(); };
+const shadow = (g, px) => { g.shadowColor = 'rgb(10 29 54 / .38)'; g.shadowBlur = 2.6 * px; g.shadowOffsetY = 0.9 * px; };
 
-const arrow = (color) => draw(16, 16, (g) => { path(g, [3.5, 2.5], [13.5, 8], [3.5, 13.5], [6, 8]); g.closePath(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = color; g.fill(); });
-const chevron = (color, w = 2.4) => draw(12, 14, (g) => { path(g, [3.4, 2.6], [8.6, 7], [3.4, 11.4]); g.lineWidth = w; g.strokeStyle = color; g.stroke(); });
+/** The middle of what a symbol really covers, measured on its own pixels: right for every shape and for the letters of every phone. */
+const middles = new Map();
+function middle(glyph) {
+  if (!middles.has(glyph)) {
+    const n = 32, k = 4, g = canvas(n, n, k); g.translate(4, 4); inked(g); glyph(g);
+    const d = g.getImageData(0, 0, n * k, n * k).data, box = [1e9, 1e9, -1, -1];
+    for (let y = 0; y < n * k; y++) for (let x = 0; x < n * k; x++) if (d[(y * n * k + x) * 4 + 3] > 127) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1); }
+    middles.set(glyph, [(box[0] + box[2]) / 2 / k - 4, (box[1] + box[3]) / 2 / k - 4]);
+  }
+  return middles.get(glyph);
+}
+const inked = (g, color = '#fff') => { g.fillStyle = g.strokeStyle = color; g.lineWidth = 1.8; };
+/** A symbol with its middle at x, y. On a layer of its own, because some have parts taken out. */
+function place(g, glyph, x, y, color, scale, px) {
+  const [mx, my] = middle(glyph), l = canvas(28, 28, px); l.translate(x, y); l.scale(scale, scale); l.translate(-mx, -my); inked(l, color); glyph(l);
+  g.drawImage(l.canvas, 0, 0, 28, 28);
+}
+const sign = (bg, glyph, { ink = '#fff', square = false, scale = 1 } = {}) => (px) => draw(28, 28, (g) => {
+  g.save(); shadow(g, px); g.beginPath(); if (square) g.roundRect(3, 3, 22, 22, 7); else g.arc(14, 14, 11, 0, 7); g.fillStyle = bg; g.fill(); g.restore();
+  place(g, glyph, 14, 14, ink, scale, px);
+}, px);
+
+/** Shows which way: white inside a piste, in the colour of its own line elsewhere. */
+const arrow = (color) => draw(14, 14, (g) => { path(g, [3.4, 2.9], [11.2, 7], [3.4, 11.1], [5.2, 7]); g.closePath(); g.lineWidth = 1.4; inked(g, color); g.lineWidth = 1.4; g.stroke(); g.fill(); });
 
 /** A stretchable label background: grows with the text inside. */
-function pill(fill, stroke) {
-  const w = 26, h = 20, r = 8, lw = 1.6;
-  const data = draw(w, h, (g) => { g.beginPath(); g.roundRect(lw / 2 + 0.4, lw / 2 + 0.4, w - lw - 0.8, h - lw - 0.8, r); g.fillStyle = fill; g.fill(); g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); });
-  return [data, { pixelRatio: PX, stretchX: [[(r + 2) * PX, (w - r - 2) * PX]], stretchY: [[(r + 1) * PX, (h - r - 1) * PX]], content: [6 * PX, 3 * PX, (w - 6) * PX, (h - 3) * PX] }];
+function pill(fill) {
+  const w = 30, h = 26, m = 3, r = 7;
+  return [draw(w, h, (g, px) => { shadow(g, px); g.beginPath(); g.roundRect(m, m, w - 2 * m, h - 2 * m, r); g.fillStyle = fill; g.fill(); }),
+    { pixelRatio: PX, stretchX: [[(m + r) * PX, (w - m - r) * PX]], stretchY: [[(m + r) * PX, (h - m - r) * PX]], content: [(m + 4) * PX, (m + 2) * PX, (w - m - 4) * PX, (h - m - 2) * PX] }];
 }
 
 // Lift types: small pictures used inside the lift labels and at the bottom stations. Drawn in a 16 x 16 box.
 const LIFT = {
-  gondola: (g) => { path(g, [2, 2.4], [14, 1.2]); g.stroke(); path(g, [8, 2], [8, 5]); g.stroke(); g.beginPath(); g.roundRect(3.4, 5, 9.2, 9, 2.6); g.fill(); g.save(); g.globalCompositeOperation = 'destination-out'; g.fillRect(5, 7, 2.6, 2.8); g.fillRect(8.4, 7, 2.6, 2.8); g.restore(); },
-  cable_car: (g) => { path(g, [1, 2.2], [15, 1]); g.stroke(); path(g, [8, 1.8], [5, 5], [11, 5], [8, 1.8]); g.stroke(); g.beginPath(); g.roundRect(1.8, 5.4, 12.4, 8.4, 1.8); g.fill(); g.save(); g.globalCompositeOperation = 'destination-out'; for (const x of [3.4, 6.8, 10.2]) g.fillRect(x, 7.2, 2.4, 2.8); g.restore(); },
+  gondola: (g) => { path(g, [2, 2.4], [14, 1.2]); g.stroke(); path(g, [8, 2], [8, 5]); g.stroke(); g.beginPath(); g.roundRect(3.4, 5, 9.2, 9, 2.6); g.fill(); cut(g, () => { g.fillRect(5, 7, 2.6, 2.8); g.fillRect(8.4, 7, 2.6, 2.8); }); },
+  cable_car: (g) => { path(g, [1, 2.2], [15, 1]); g.stroke(); path(g, [8, 1.8], [5, 5], [11, 5], [8, 1.8]); g.stroke(); g.beginPath(); g.roundRect(1.8, 5.4, 12.4, 8.4, 1.8); g.fill(); cut(g, () => { for (const x of [3.4, 6.8, 10.2]) g.fillRect(x, 7.2, 2.4, 2.8); }); },
   chair_lift: (g) => { path(g, [2, 2.4], [14, 1.2]); g.stroke(); path(g, [8, 2], [8, 6.4], [4, 6.4], [4, 11], [12, 11]); g.stroke(); path(g, [12, 11], [12, 14]); g.stroke(); path(g, [4.4, 10.8], [11.8, 10.8]); g.lineWidth = 2.6; g.stroke(); },
   platter: (g) => { path(g, [2, 2.4], [14, 1.2]); g.stroke(); path(g, [9.5, 1.8], [6.4, 11.6]); g.stroke(); g.beginPath(); g.ellipse(6, 12.6, 4, 1.7, 0, 0, 7); g.fill(); },
   carpet: (g) => { path(g, [1.6, 12.6], [14.4, 6]); g.lineWidth = 3; g.stroke(); g.lineWidth = 1.6; g.beginPath(); g.arc(6.4, 4.4, 1.7, 0, 7); g.fill(); path(g, [6.4, 6.4], [7, 9]); g.stroke(); },
-  funicular: (g) => { path(g, [1.4, 14.4], [14.6, 7.6]); g.stroke(); g.save(); g.translate(8, 7); g.rotate(-0.47); g.beginPath(); g.roundRect(-6, -4.4, 12, 7.6, 1.8); g.fill(); g.globalCompositeOperation = 'destination-out'; for (const x of [-4.4, -1.2, 2]) g.fillRect(x, -2.8, 2.4, 2.8); g.restore(); },
+  funicular: (g) => { path(g, [1.4, 14.4], [14.6, 7.6]); g.stroke(); g.save(); g.translate(8, 7); g.rotate(-0.47); g.beginPath(); g.roundRect(-6, -4.4, 12, 7.6, 1.8); g.fill(); cut(g, () => { for (const x of [-4.4, -1.2, 2]) g.fillRect(x, -2.8, 2.4, 2.8); }); g.restore(); },
 };
 const LIFT_KIND = { gondola: 'gondola', cable_car: 'cable_car', chair_lift: 'chair_lift', mixed_lift: 'gondola', platter: 'platter', drag_lift: 'platter', 't-bar': 'platter', 'j-bar': 'platter', rope_tow: 'platter', magic_carpet: 'carpet', funicular: 'funicular' };
 export const liftKind = (type) => LIFT_KIND[type] || 'chair_lift';
-const liftGlyph = (k, color) => draw(16, 16, (g) => { g.fillStyle = g.strokeStyle = color; g.lineWidth = 1.6; LIFT[k](g); });
+/** Beside the number and name of a lift: as high as the letters, so that both stand on one line. */
+const liftGlyph = (k, color) => draw(15, 15, (g, px) => { const l = canvas(28, 28, px), [x, y] = middle(LIFT[k]); l.translate(7.5 - x * 0.92, 6.7 - y * 0.92); l.scale(0.92, 0.92); inked(l, color); l.lineWidth = 1.7; LIFT[k](l); g.drawImage(l.canvas, 0, 0, 28, 28); });
+const liftSign = (k) => sign(COLORS.lift, LIFT[k], { square: true, scale: 0.92 });
 
-/** Round badge with a white rim. */
-function badge(bg, glyph, ring = '#fff') {
-  return draw(28, 28, (g) => {
-    g.save(); g.shadowColor = 'rgba(15,30,55,.35)'; g.shadowBlur = 3; g.shadowOffsetY = 1.5; g.beginPath(); g.arc(14, 13.6, 11.6, 0, 7); g.fillStyle = ring; g.fill(); g.restore();
-    g.beginPath(); g.arc(14, 13.6, 10, 0, 7); g.fillStyle = bg; g.fill();
-    g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.translate(0, -0.4); glyph(g, bg);
-  });
-}
-const word = (s, size) => (g) => { g.font = `800 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 14, 14.4); };
-const FOOD = '#8a4300', CARE = '#04773b', PLAIN = '#334b66';
+const word = (s, size) => (g) => { g.font = `800 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 12, 12); };
+const FOOD = '#9a4a00', CARE = '#04773b', PLAIN = '#3b5270';
 const fork = (g) => { path(g, [10.6, 8], [10.6, 20.4]); g.stroke(); g.beginPath(); g.moveTo(8.2, 8); g.lineTo(8.2, 11); g.quadraticCurveTo(10.6, 14.4, 13, 11); g.lineTo(13, 8); g.stroke(); g.beginPath(); g.moveTo(17.6, 20.4); g.lineTo(17.6, 8); g.quadraticCurveTo(14.8, 11, 15.6, 14.4); g.lineTo(17.6, 14.4); g.stroke(); };
-const house = (g, bg) => { path(g, [7, 14], [14, 8], [21, 14]); g.lineWidth = 2; g.stroke(); g.fillRect(9.2, 13.4, 9.6, 6.6); g.fillStyle = bg; g.fillRect(12.6, 16, 2.8, 4); };
 const ICONS = {
-  hut: () => badge(FOOD, house),
-  food: () => badge(FOOD, fork),
-  star: () => badge(FOOD, fork, '#ffc400'),
-  bar: () => badge(FOOD, (g) => { path(g, [8.6, 9], [19.4, 9], [14, 14.8]); g.closePath(); g.stroke(); path(g, [14, 14.8], [14, 19.6]); g.stroke(); path(g, [11, 19.8], [17, 19.8]); g.stroke(); }),
-  bivouac: () => badge(PLAIN, (g) => { path(g, [7.6, 19], [14, 8.4], [20.4, 19]); g.closePath(); g.stroke(); }),
-  toilets: () => badge(PLAIN, word('WC', 9.5)),
-  medical: () => badge(CARE, (g) => { g.fillRect(11.8, 8, 4.4, 12); g.fillRect(8, 11.8, 12, 4.4); }),
-  rescue: () => badge('#c40d22', word('SOS', 8)),
-  pharmacy: () => badge(CARE, (g, bg) => { g.translate(14, 14); g.rotate(-0.78); g.beginPath(); g.roundRect(-6.8, -3.1, 13.6, 6.2, 3.1); g.fill(); g.fillStyle = bg; g.beginPath(); g.roundRect(0.8, -1.7, 4.6, 3.4, 1.7); g.fill(); }),
-  aed: () => badge(CARE, (g, bg) => { g.beginPath(); g.moveTo(14, 20.6); g.bezierCurveTo(4, 13.2, 8.4, 6.4, 14, 10.8); g.bezierCurveTo(19.6, 6.4, 24, 13.2, 14, 20.6); g.fill(); g.fillStyle = bg; path(g, [14.8, 10.8], [11.6, 14.8], [13.8, 14.8], [12.9, 18], [16.4, 13.6], [14.2, 13.6]); g.closePath(); g.fill(); }),
-  peak: () => draw(12, 11, (g) => { path(g, [6, 1.6], [10.8, 9.6], [1.2, 9.6]); g.closePath(); g.fillStyle = '#54483a'; g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke(); g.fill(); }),
+  hut: sign(FOOD, (g) => { path(g, [7, 14], [14, 8], [21, 14]); g.lineWidth = 2; g.stroke(); g.fillRect(9.2, 13.4, 9.6, 6.6); cut(g, () => g.fillRect(12.6, 16, 2.8, 4)); }),
+  food: sign(FOOD, fork),
+  star: sign('#ffc62e', fork, { ink: '#3f2300' }),
+  bar: sign(FOOD, (g) => { path(g, [8.6, 9], [19.4, 9], [14, 14.8]); g.closePath(); g.stroke(); path(g, [14, 14.8], [14, 19.6]); g.stroke(); path(g, [11, 19.8], [17, 19.8]); g.stroke(); }),
+  bivouac: sign(PLAIN, (g) => { path(g, [7.6, 19], [14, 8.4], [20.4, 19]); g.closePath(); g.stroke(); }, { scale: 0.9 }),
+  toilets: sign(PLAIN, word('WC', 9.5)),
+  medical: sign(CARE, (g) => { g.fillRect(11.8, 8, 4.4, 12); g.fillRect(8, 11.8, 12, 4.4); }),
+  rescue: sign('#c40d22', word('SOS', 8)),
+  tickets: sign('#005eb8', (g) => { g.translate(14, 14); g.rotate(-0.35); g.beginPath(); g.roundRect(-7, -4.4, 14, 8.8, 1.8); g.fill(); cut(g, () => { for (const y of [-4.4, 4.4]) { g.beginPath(); g.arc(2.4, y, 1.5, 0, 7); g.fill(); } g.fillRect(1.9, -1.9, 1, 1.5); g.fillRect(1.9, 0.5, 1, 1.5); }); }),
+  pharmacy: sign(CARE, (g) => { g.translate(14, 14); g.rotate(-0.78); g.beginPath(); g.roundRect(-6.8, -3.1, 13.6, 6.2, 3.1); g.fill(); cut(g, () => { g.beginPath(); g.roundRect(0.8, -1.7, 4.6, 3.4, 1.7); g.fill(); }); }),
+  aed: sign(CARE, (g) => { g.beginPath(); g.moveTo(14, 20.6); g.bezierCurveTo(4, 13.2, 8.4, 6.4, 14, 10.8); g.bezierCurveTo(19.6, 6.4, 24, 13.2, 14, 20.6); g.fill(); cut(g, () => { path(g, [14.8, 10.8], [11.6, 14.8], [13.8, 14.8], [12.9, 18], [16.4, 13.6], [14.2, 13.6]); g.closePath(); g.fill(); }); }),
+  peak: (px) => draw(12, 11, (g) => { path(g, [6, 1.6], [10.8, 9.6], [1.2, 9.6]); g.closePath(); g.fillStyle = '#54483a'; g.fill(); }, px),
 };
-export const POI_ICON = { hut: 'hut', bivouac: 'bivouac', food: 'food', bar: 'bar', toilets: 'toilets', clinic: 'medical', doctor: 'medical', firstaid: 'medical', pharmacy: 'pharmacy', rescue: 'rescue', aed: 'aed', peak: 'peak' };
+export const POI_ICON = { hut: 'hut', bivouac: 'bivouac', food: 'food', bar: 'bar', toilets: 'toilets', clinic: 'medical', doctor: 'medical', firstaid: 'medical', pharmacy: 'pharmacy', rescue: 'rescue', aed: 'aed', tickets: 'tickets', peak: 'peak' };
 
 /** The same pictures for lists, as data URLs. Names: the icons above, `lift-<type>`. */
 const urls = new Map();
 export function iconUrl(name) {
   if (!urls.has(name)) {
-    const d = name.startsWith('lift-') ? badge(COLORS.lift, (g) => { g.translate(6.4, 5.8); g.scale(0.95, 0.95); LIFT[liftKind(name.slice(5))](g); }) : ICONS[name]();
+    const d = (name.startsWith('lift-') ? liftSign(liftKind(name.slice(5))) : ICONS[name])(6); // sharp at every size used on a page
     const c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0);
     urls.set(name, c.toDataURL());
   }
@@ -78,15 +99,14 @@ export function iconUrl(name) {
 
 export function addImages(map) {
   const add = (n, d, o = { pixelRatio: PX }) => { if (!map.hasImage(n)) map.addImage(n, d, o); };
-  for (const d of [0, 1, 2, 3]) { add(`arrow-${d}`, arrow(COLORS[d])); add(`pill-${d}`, ...pill(COLORS[d], '#fff')); }
-  add('pill-lift', ...pill('#fff', COLORS.lift)); add('pill-off', ...pill('#fff', '#8b95a1'));
-  add('arrow-cw', arrow('#b34d00')); add('arrow-ccw', arrow('#006b2c'));
-  add('chev', chevron('#fff')); add('chev-lift', chevron(COLORS.lift, 2.2)); add('chev-off', chevron('#7b8794', 2.2));
-  add('turn', draw(26, 26, (g) => { g.beginPath(); g.arc(13, 13, 10, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#14202e'; g.stroke(); }));
-  add('both', draw(20, 14, (g) => { g.lineWidth = 2.2; g.strokeStyle = COLORS.lift; path(g, [6.6, 2.6], [1.6, 7], [6.6, 11.4]); g.stroke(); path(g, [13.4, 2.6], [18.4, 7], [13.4, 11.4]); g.stroke(); }));
-  add('shut', draw(20, 20, (g) => { g.beginPath(); g.arc(10, 10, 8.4, 0, 7); g.fillStyle = '#c40d22'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fillRect(5.4, 8.6, 9.2, 2.8); }));
-  for (const k of Object.keys(LIFT)) { add(`g-${k}`, liftGlyph(k, COLORS.lift)); add(`s-${k}`, badge(COLORS.lift, (g) => { g.translate(6.4, 5.8); g.scale(0.95, 0.95); LIFT[k](g); })); }
-  for (const n of Object.keys(ICONS)) add(n, ICONS[n]());
+  for (const d of [0, 1, 2, 3]) { add(`arrow-${d}`, arrow(COLORS[d])); add(`pill-${d}`, ...pill(COLORS[d])); }
+  add('pill-lift', ...pill(COLORS.lift)); add('pill-off', ...pill('#7b8794'));
+  add('arrow-cw', arrow('#b34d00')); add('arrow-ccw', arrow('#006b2c')); add('arrow-in', arrow('#fff')); add('arrow-lift', arrow(COLORS.lift)); add('arrow-off', arrow('#7b8794'));
+  add('both', draw(24, 14, (g) => { for (const [x, d] of [[10, -1], [14, 1]]) { path(g, [x, 3.4], [x + 7 * d, 7], [x, 10.6]); g.closePath(); inked(g, COLORS.lift); g.lineWidth = 1.4; g.stroke(); g.fill(); } }));
+  add('turn', draw(26, 26, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(13, 13, 8.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore(); }));
+  add('shut', draw(24, 24, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(12, 12, 9, 0, 7); g.fillStyle = '#c40d22'; g.fill(); g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(7, 10.5, 10, 3, 1); g.fill(); }));
+  for (const k of Object.keys(LIFT)) { add(`g-${k}`, liftGlyph(k, '#fff')); add(`s-${k}`, liftSign(k)(PX)); }
+  for (const n of Object.keys(ICONS)) add(n, ICONS[n](PX));
 }
 
 // ---------------------------------------------------------------- features
@@ -140,7 +160,7 @@ export function placeFeatures(pois, lang, towns = new Map()) {
   return fc(pois.map((o, id) => {
     const r = o.k === 'town' || o.k === 'hamlet' ? towns.get(id) ?? (o.k === 'hamlet' ? 4 : o.r === 1 ? 1 : o.d < 2500 ? 2 : 3) : o.r || 3;
     const high = o.k === 'peak' || (o.k === 'pass' && o.road);
-    return point(o.p, { t: 'poi', id, k: o.k, icon: o.star ? 'star' : POI_ICON[o.k] || '', label: nameOf(o, lang) + (high && o.z ? `\n${o.z} m` : ''), r, z: o.z || 0, road: o.road || 0, far: (o.d ?? 0) > 250 ? 1 : 0, s: (o.star ? 0 : 1000) + Math.min(o.d ?? 0, 999) });
+    return point(o.p, { t: 'poi', id, k: o.k, icon: o.star ? 'star' : POI_ICON[o.k] || '', label: nameOf(o, lang) + (high && o.z ? `\n${o.z} m` : ''), r, z: o.z || 0, road: o.road || 0, at: o.o?.at || 0, far: (o.d ?? 0) > 250 ? 1 : 0, s: (o.star ? 0 : 1000) + Math.min(o.d ?? 0, 999) });
   }));
 }
 
@@ -208,22 +228,21 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       { id: 'loop', type: 'line', source: 'loops', layout: ROUND, paint: { 'line-color': ['match', ['get', 'dir'], 'cw', COLORS.cw, COLORS.ccw], 'line-width': zoomed(8, 2, 10, 3.4, 12, 6.4, 14, 7.5, 16, 10, 18, 13), 'line-offset': LOOP_SIDE } },
       { id: 'field', type: 'fill', source: 'fields', minzoom: 11.4, filter: ['!', ['get', 'free']], paint: { 'fill-color': byD, 'fill-opacity': 0.13 } },
 
-      { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#7b8794', '#14202e'], 'line-width': zoomed(8, 6, 11, 9, 13, 15, 16, 25, 18, 33) } },
-      { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#c3ccd6', COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } },
+      { id: 'piste-case', type: 'line', source: 'pistes', minzoom: 10.6, filter: ['==', ['get', 'kind'], 'piste'], layout: ROUND, paint: { 'line-color': '#fff', 'line-width': CASE_W, 'line-opacity': zoomed(10.6, 0, 11.2, 0.96) } },
+      { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#8a95a2', '#8f6400'], 'line-width': zoomed(8, 5.4, 11, 8, 13, 13.8, 16, 23, 18, 30.4) } },
+      { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], COLORS.done, COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } },
       { id: 'current', type: 'line', source: 'current', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 5, 11, 7, 13, 12.6, 16, 22, 18, 29) } },
       { id: 'picked', type: 'line', source: 'picked', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 6, 11, 8, 13, 13.5, 16, 23, 18, 30), 'line-opacity': 0.85 } },
       { id: 'conn', type: 'line', source: 'pistes', minzoom: 12.2, filter: ['match', ['get', 'kind'], ['conn', 'foot'], true, false], paint: { 'line-color': ['case', ['get', 'out'], '#a3acb7', ['>', ['get', 'd'], 0], byD, COLORS[0]], 'line-width': zoomed(12.2, 1.4, 16, 4.4), 'line-dasharray': [1.6, 1.1] } },
       { id: 'free', type: 'line', source: 'pistes', minzoom: 12.6, filter: ['==', ['get', 'kind'], 'free'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#9a5a1c', 'line-width': 1.8, 'line-dasharray': [0.4, 2.2] } },
-      { id: 'piste-case', type: 'line', source: 'pistes', minzoom: 10.6, filter: ['==', ['get', 'kind'], 'piste'], layout: ROUND, paint: { 'line-color': '#fff', 'line-width': CASE_W, 'line-opacity': zoomed(10.6, 0, 11.2, 0.96) } },
       { id: 'piste', type: 'line', source: 'pistes', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['any', ['==', ['get', 's'], 0], ['>=', ['zoom'], 11]]], layout: ROUND, paint: { 'line-color': pisteColor, 'line-width': PISTE_W } },
-      { id: 'piste-way', type: 'symbol', source: 'pistes', minzoom: 12.5, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'both']]], layout: { 'symbol-placement': 'line', 'symbol-spacing': zoomed(12.5, 46, 16, 90), 'icon-image': 'chev', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(12.5, 0.42, 13, 0.5, 14, 0.68, 15, 0.86, 16, 1.05, 18, 1.6) } },
+      { id: 'piste-way', type: 'symbol', source: 'pistes', minzoom: 12.5, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'both']]], layout: { 'symbol-placement': 'line', 'symbol-spacing': zoomed(12.5, 46, 16, 90), 'icon-image': 'arrow-in', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(12.5, 0.34, 13, 0.42, 14, 0.58, 15, 0.78, 16, 0.98, 18, 1.6) } },
       { id: 'conn-way', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['all', ['==', ['get', 'kind'], 'conn'], ['!', ['get', 'both']]], layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': ['concat', 'arrow-', ['to-string', ['get', 'd']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(13, 0.62, 16, 1) } },
 
       { id: 'lift-case', type: 'line', source: 'lifts', minzoom: 11, filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 13]], paint: { 'line-color': '#fff', 'line-opacity': 0.9, 'line-width': zoomed(11, 2.4, 13, 4.8, 16, 7.4) } },
       { id: 'lift', type: 'line', source: 'lifts', filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 13]], paint: { 'line-color': liftColor, 'line-width': zoomed(8, 0.7, 10, 1.1, 12, 1.9, 13, 2.5, 16, 4.2) } },
-      { id: 'lift-tick', type: 'line', source: 'lifts', minzoom: 12.8, filter: ['!', ['get', 'minor']], paint: { 'line-color': liftColor, 'line-width': zoomed(12.8, 6.5, 16, 12), 'line-dasharray': [0.22, 2.8] } },
-      { id: 'lift-way', type: 'symbol', source: 'lifts', minzoom: 13.2, filter: ['!', ['get', 'minor']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['case', dull, 'chev-off', ['get', 'two'], 'both', 'chev-lift'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(13.2, 0.85, 16, 1.25) } },
-      { id: 'station', type: 'circle', source: 'stations', minzoom: 12, filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 14]], paint: { 'circle-radius': zoomed(12, 2.2, 14, 3.6, 17, 6), 'circle-color': '#fff', 'circle-stroke-color': liftColor, 'circle-stroke-width': zoomed(12, 1.3, 16, 2.4) } },
+      { id: 'lift-way', type: 'symbol', source: 'lifts', minzoom: 13.2, filter: ['!', ['get', 'minor']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['case', dull, 'arrow-off', ['get', 'two'], 'both', 'arrow-lift'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(13.2, 0.8, 16, 1.2) } },
+      { id: 'station', type: 'circle', source: 'stations', minzoom: 12, filter: ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 14]], paint: { 'circle-radius': zoomed(12, 2.4, 14, 4, 17, 6.6), 'circle-color': liftColor } },
 
       { id: 'veil', type: 'fill', source: 'veil', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } },
       { id: 'veil-line', type: 'line', source: 'veilLine', layout: ROUND, paint: { 'line-color': '#1d6fe0', 'line-width': zoomed(8, 1.6, 13, 2.6), 'line-dasharray': [2.4, 1.8] } },
@@ -240,11 +259,13 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       badgeLayer('food', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 0], NO_STAR], 13.2, 14.2),
       badgeLayer('huts', ['all', kinds('hut'), NO_STAR], 12.3, 13.4),
       badgeLayer('stars', ['all', ['==', ['get', 'icon'], 'star']], 12.8, 14.2, { 'icon-allow-overlap': true }), // places with an award always show
-      badgeLayer('toilets', ['toilets', 'bivouac'], 13.6, 15.4, { 'icon-allow-overlap': ['step', ['zoom'], false, 14, true], 'icon-offset': ['step', ['zoom'], ['literal', [0, 0]], 14, ['literal', [20, -16]], 15.6, ['literal', [0, 0]]] }),
+      badgeLayer('toilets', ['toilets', 'bivouac'], 13.6, 15.4, { 'icon-overlap': ['step', ['zoom'], 'never', 14, 'cooperative'], 'icon-offset': ['step', ['zoom'], ['literal', [0, 0]], 14, ['literal', [20, -16]], 15.6, ['literal', [0, 0]]] }),
+      // beside the sign of the lift station, on the other side than the toilets
+      badgeLayer('tickets', ['tickets'], 13.2, 15.2, { 'icon-overlap': ['step', ['zoom'], 'never', 14, 'cooperative'], 'icon-offset': ['step', ['zoom'], ['literal', [0, 0]], 13.8, ['literal', [-21, -16]], 16.4, ['case', ['==', ['get', 'at'], 1], ['literal', [-21, -16]], ['literal', [0, 0]]]] }),
       // only the number where the name of the lift has no room: a label at the same point hides it
-      { id: 'lift-no', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], ['!=', ['get', 'nr'], ''], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 1, 1], 'text-field': ['format', ['image', ['get', 'g']], {}, ['concat', ' ', ['get', 'nr']], {}], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 2, 'text-variable-anchor': ['center', 'left', 'right', 'bottom', 'top'], 'text-radial-offset': 0.9 }, paint: { 'text-color': ['case', ['get', 'off'], '#5b6672', '#4d1273'] } },
-      { id: 'lift-name', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 1, 1], 'text-field': ['format', ['image', ['get', 'g']], {}, ['concat', ' ', ['case', ['==', ['get', 'nr'], ''], '', ['concat', ['get', 'nr'], ' ']], ['get', 'name']], {}], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 3 }, paint: { 'text-color': ['case', ['get', 'off'], '#5b6672', '#4d1273'] } },
-      { id: 'piste-no', type: 'symbol', source: 'numbers', minzoom: 12, filter: rank(0, 13, 1, 14, 2, 15, 3), layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['concat', 'pill-', ['to-string', ['get', 'd']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [0, 1, 0, 1], 'text-field': ['get', 'nr'], 'text-font': FONT, 'text-size': zoomed(12, 10.5, 14, 12.5, 17, 15), 'text-padding': 4 }, paint: { 'text-color': '#fff' } },
+      { id: 'lift-no', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], ['!=', ['get', 'nr'], ''], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [0, 1, 3, 0], 'text-field': ['format', ['image', ['get', 'g']], { 'vertical-align': 'center' }, ['concat', ' ', ['get', 'nr']], { 'vertical-align': 'center' }], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 2, 'text-variable-anchor': ['center', 'left', 'right', 'bottom', 'top'], 'text-radial-offset': 0.9 }, paint: { 'text-color': '#fff' } },
+      { id: 'lift-name', type: 'symbol', source: 'liftNames', minzoom: 12, filter: ['all', ['!', ['get', 'out']], rank(0, 13, 1, 14, 2, 15, 3)], layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['case', ['get', 'off'], 'pill-off', 'pill-lift'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [0, 1, 3, 0], 'text-field': ['format', ['image', ['get', 'g']], { 'vertical-align': 'center' }, ['concat', ' ', ['case', ['==', ['get', 'nr'], ''], '', ['concat', ['get', 'nr'], ' ']], ['get', 'name']], { 'vertical-align': 'center' }], 'text-font': FONT, 'text-size': zoomed(12, 11, 15, 12.5, 17, 14.5), 'text-max-width': 9, 'text-line-height': 1.1, 'text-padding': 3 }, paint: { 'text-color': '#fff' } },
+      { id: 'piste-no', type: 'symbol', source: 'numbers', minzoom: 12, filter: rank(0, 13, 1, 14, 2, 15, 3), layout: { 'symbol-sort-key': ['+', ['*', ['get', 'r'], 1e4], ['get', 'k']], 'icon-image': ['concat', 'pill-', ['to-string', ['get', 'd']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 1, 0, 1], 'text-field': ['get', 'nr'], 'text-font': FONT, 'text-size': zoomed(12, 10.5, 14, 12.5, 17, 15), 'text-padding': 4 }, paint: { 'text-color': '#fff' } },
       { id: 'station-type', type: 'symbol', source: 'stations', minzoom: 13.8, filter: ['all', ['==', ['get', 'low'], 1], ['any', ['!', ['get', 'minor']], ['>=', ['zoom'], 14]]], layout: { 'icon-image': ['get', 's'], 'icon-size': zoomed(13.8, 0.72, 16, 1.05), 'icon-allow-overlap': true, 'icon-ignore-placement': false }, paint: { 'icon-opacity': ['case', dull, 0.45, 1] } },
       { id: 'lift-shut', type: 'symbol', source: 'liftNames', minzoom: 11.5, filter: ['all', ['get', 'off'], ['<=', ['get', 'r'], 2]], layout: { 'icon-image': 'shut', 'icon-allow-overlap': true, 'icon-offset': [0, -20], 'icon-size': zoomed(11.5, 0.7, 15, 1) } },
       text('passes-main', 'places', { minzoom: 10, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 1]], size: zoomed(10, 11.5, 15, 15), color: '#6b3200', layout: { 'text-max-width': 8, 'text-line-height': 1.05, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9 } }),
@@ -262,7 +283,7 @@ const DARK = 'rgba(8,18,32,.86)';
 const ON_PHOTO = {
   peaks: { 'text-color': '#ffffff', 'text-halo-color': DARK }, passes: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'passes-main': { 'text-color': '#ffe9c7', 'text-halo-color': DARK },
   hamlets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, towns: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'region-name': { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,40,90,.9)' },
-  huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
+  huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, tickets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
   'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
 };
 let plain = null;

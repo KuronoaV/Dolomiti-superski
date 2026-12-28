@@ -14,6 +14,7 @@ import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks } from './eat.js';
+import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './offices.js';
 import { Offline } from './offline.js';
 
 /** set by app.js */
@@ -23,7 +24,7 @@ offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
 
 // ---------------------------------------------------------------- search and choosing a place
-const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
+const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chPass', ['tickets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
 let query = '', chip = -1;
 export function openSearch(arg) { query = ''; chip = -1; open('search', arg); }
 PAGES.search = (arg) => {
@@ -76,7 +77,7 @@ PAGES.place = ({ i, back }) => {
     if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
     body.push(goTiles(i, avoidTile('lifts', l.id)),
       box(st.k === 'closed' ? 'late' : st.k === 'open' ? 'good' : '', st.k === 'closed' ? 'warn' : st.k === 'open' ? 'check' : 'info', st.label, st.r ? h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(st.r.changed) }))}. ${t('statusFrom')}`) : t('openInfo')),
-      passLine(l), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
+      passLine(l), cells(officeOf(l)), facts([[t('hours'), hoursText(l)], [t('rideTime'), `${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
     if (l.estimated || l.hours.length) body.push(quiet([l.hours.length ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '', l.estimated ? `${t('rideTime')}: ${t('estimated')}.` : ''].join(' ')));
   } else if (i.type === 'piste') {
     const p = pisteOf(i.id), r = status.of(p.official), es = p.edges.map((e) => S.net.edges[e]); names = Object.values(p.names);
@@ -89,13 +90,14 @@ PAGES.place = ({ i, back }) => {
     body.push(r ? box(r.open ? 'good' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : 'repClosedP'), h('span', { class: 'small' }, `${cap(t('changed', { t: niceStamp(r.changed) }))}. ${t('statusFrom')}`)) : box('', 'info', t('repUnknown'), t('openInfo')),
       facts([[t('length'), dist(p.len)], [t('vertical'), `${Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele)))} m`]]), official());
   } else {
-    const o = S.pois[i.id], food = eatOf(o); names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
+    const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const where = [o.z ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet'].includes(o.k) ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
-    body.push(goTiles(i, tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
-    if (food) body.push(eatDetails(o));
+    if (sells) { sub = officeSub(o); names = []; }
+    body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : tile(t('homeTown'), () => { setHome(i); app.changed(); redraw(); }, homeItem() === i ? 'check' : 'home')));
+    if (food) body.push(eatDetails(o)); else if (sells) body.push(officeDetails(o));
     if (where) body.push(quiet(cap(where), '.', ['hut', 'food', 'bar', 'pharmacy', 'doctor', 'clinic'].includes(o.k) ? ` ${t('openUnknown')}` : '', o.k === 'toilets' ? ` ${o.c ? t('wcCustomers') : t('wcUnknown')}.` : ''));
     if (['clinic', 'doctor', 'rescue', 'firstaid', 'aed'].includes(o.k)) body.push(box('caution', 'warn', t('firstAidNote')));
-    if (food) body.push(eatLinks(o));
+    if (food) body.push(eatLinks(o)); else if (sells) body.push(officeLinks(o));
   }
   const title = itemName(i), other = [...new Set(names)].filter((n) => n && !fold(title).includes(fold(n)));
   return { title, sub: [sub, other.join(', ')].filter(Boolean).join(' · '), part: true, back, body };
@@ -206,7 +208,7 @@ PAGES.pass = (arg = {}) => {
   const pick = (id) => { S.pass = id; saved.set('pass', id); S.fail = null; app.passChanged(); if (back) back(); else close(); };
   const line = (id, name, sub) => row({ sign: plainSign('ticket'), title: name, sub, more: false, right: now === id ? svg('check', 26) : null, attrs: { 'data-pass': id || 'dss', 'aria-current': now === id ? 'true' : null }, onclick: () => pick(id) });
   const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => { const x = pisteOf(i); return s + (x.freeride || x.foot ? 0 : x.len); }, 0) / 1000)} km`);
-  return { title: t('passT'), sub: S.passes ? S.passes.season : '', back, body: [cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
+  return { title: t('passT'), sub: S.passes ? S.passes.season : '', back, body: [cells(officesRow({ ...S.sheet })), head(t('passMine')), cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
 };
 
 // ---------------------------------------------------------------- lifts
@@ -290,7 +292,7 @@ const install = () => [head(t('install')), installPrompt ? btn('', t('installNow
 PAGES.menu = () => ({
   title: t('menu'), body: [
     inSafari && install(), head(t('offline')), offlineBox(), !standalone && !inSafari && install(),
-    cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
+    cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), officesRow({ name: 'menu' }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
     cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about') })),
     box('caution', 'warn', '', t('closing')), box('', 'info', '', t('avalanche')), link('https://bollettini.aineva.it/', t('avalancheLink'))],
@@ -304,7 +306,7 @@ PAGES.areas = () => {
 PAGES.legend = () => {
   const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('img', { src: iconUrl(n), width: 38, height: 38, alt: '' }), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
   return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
-    h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
+    h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
 };
 PAGES.about = () => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), li = (...x) => h('li', { class: 'pad' }, x);

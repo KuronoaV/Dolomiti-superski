@@ -8,8 +8,9 @@ const saint = (s) => s.replace(/\b(sankt|sanct|santa|santo|sant|san|st)\b(?= .)/
 const SMALL = /^(di|de|del|della|dei|delle|dal|da|d|la|il|le|lo|i|al|alla|in|im|am|the|of|val|valle|alpe|alp|monte|mont|passo|pass|rifugio|rif|hutte|hut|baita|malga|utia|ristorante|restaurant|bar|hotel|albergo|gasthof)$/;
 /** Typing only one of these means: the nearest ones. */
 const KINDS = [[/^(wc|toilets?|toilettes?|bagn[oi]|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt)$/, ['doctor', 'clinic']],
-  [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|huts?|hutten?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']]];
-const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3 };
+  [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|huts?|hutten?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']],
+  [/^((ufficio|uffici|cassa|casse|biglietteria) )?(ski ?pass(es)?|skipasse|biglietteri[ae]|biglietti|cass[ae]|tickets?|ticket (office|desk|shop|machine)s?|ski ?pass (office|desk|machine)s?|kassen?|skipassburo)$/, ['tickets']]];
+const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3, tickets: 4 };
 
 export function buildIndex(net, pois) {
   const items = [];
@@ -61,10 +62,12 @@ const bare = (q) => q.split(' ').map((w) => w.replace(/^(.{3,})(hutte|huette|alm
 /** The result has like: true when nothing fits exactly and these are only similar names. */
 export function search(items, text, opts = {}) {
   const exact = find(items, text, opts, false), q = fold(text), short = bare(q);
-  if (exact.length || !q) return exact;
+  // a ski pass office that happens to have the word in its name does not hide the mountain that was meant
+  const office = exact.length > 0 && !opts.kinds && !/ski ?pass|bigliett|cassa|ticket/.test(q) && exact.every((i) => i.kind === 'tickets');
+  if ((exact.length && !office) || !q) return exact;
   if (short && short !== q) { const r = find(items, short, { ...opts, kinds: opts.kinds || ['hut', 'food', 'bar'] }, false); if (r.length) return r; }
-  const similar = find(items, text, opts, true); similar.like = similar.length > 0;
-  return similar;
+  const similar = find(items, text, opts, true).filter((i) => !exact.some((x) => x.kind === i.kind && x.id === i.id)), all = [...similar, ...exact]; all.like = similar.length > 0;
+  return all;
 }
 function find(items, text, { near = null, kinds = null, limit = 30 }, loose) {
   let q = fold(text);

@@ -1,7 +1,7 @@
 // The map's behaviour: tiles from the phone, 2D/3D, taps, position, navigation camera. Its look is in style.js.
 import * as ml from '../vendor/maplibre-gl.js';
 import { baseTile, terrainTile, photoTile, loadBuffer } from './store.js';
-import { BOUNDS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point } from './style.js';
+import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point } from './style.js';
 
 const COARSER = 'only coarser tiles here';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.js', import.meta.url).href);
@@ -22,7 +22,7 @@ ml.addProtocol('pack', async ({ url }) => {
 });
 
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
-const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
+const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
@@ -30,7 +30,7 @@ export class SkiMap {
     Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
       container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
-      bounds: start || [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 96, bottom: 120, left: 26, right: 70 } },
+      bounds: start || [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 96, bottom: 120, left: 26, right: 92 } },
       minZoom: 7.4, maxZoom: 18, maxPitch: 72, maxBounds: [[10.7, 45.75], [13.2, 47.35]], attributionControl: false, pixelRatio: light ? 1 : Math.min(window.devicePixelRatio || 1, 2),
       touchPitch: true, cooperativeGestures: false, dragRotate: true, fadeDuration: 150, maxTileCacheZoomLevels: light ? 1 : 3, localIdeographFontFamily: false, renderWorldCopies: false,
     });
@@ -98,7 +98,7 @@ export class SkiMap {
     const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]];
     const f = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) });
     if (!f.length) return null;
-    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
+    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
     const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : 100) + LABELS.indexOf(x.layer.id);
     f.sort((a, b) => order(a) - order(b));
     return { type: f[0].properties.t, id: f[0].properties.id };
@@ -107,9 +107,16 @@ export class SkiMap {
   /** done: number of steps already behind */
   setRoute(route, done = 0) {
     this.#set('route', fc(route ? route.steps.map((s, i) => [s, i]).filter(([s]) => s.line && s.line.length > 1).map(([s, i]) => line(s.line, { done: i < done })).reverse() : []));
-    if (!route) this.setCurrent(null);
+    this.way = route ? route.steps.map((s, i) => [s, i < done]).filter(([s]) => s.k === 'lift') : [];
+    if (!route) this.setCurrent(null); else this.#edges();
+  }
+  /** Lifts have a white edge. On the route the edge takes the colour of the line below it, so that the way stays one band. */
+  #edges(now = this.now) {
+    this.now = now; const to = new Map((this.way || []).map(([s, done]) => [s.lift, done ? COLORS.done : COLORS.route])); if (now?.k === 'lift') to.set(now.lift, COLORS.now);
+    this.map.setPaintProperty('lift-case', 'line-color', to.size ? ['match', ['get', 'id'], ...[...to].flat(), '#fff'] : '#fff');
   }
   setCurrent(step, next) {
+    this.#edges(step || null);
     this.#set('current', fc(step && step.line && step.line.length > 1 ? [line(step.line)] : []));
     this.#set('turn', fc(next && next.line && next.line.length ? [point(next.line[0], { icon: next.icon })] : []));
   }

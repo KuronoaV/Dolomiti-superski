@@ -6,9 +6,9 @@ const svg = fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8');
 const jobs = [
   ['icon-180.png', 180], ['icon-192.png', 192], ['icon-512.png', 512],
   // Android may cut the icon to a circle, so this one keeps everything important inside the safe zone.
-  ['icon-maskable.png', 512, '-170 -150 1364 1364'],
+  ['icon-maskable.png', 512, '-88 -60 1200 1200'],
   // Browser tab: a closer crop stays readable at 32 pixels.
-  ['favicon-32.png', 32, '30 60 880 880'],
+  ['favicon-32.png', 32, '62 110 900 900'],
 ];
 (async () => {
   const browser = await chromium.launch();

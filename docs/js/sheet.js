@@ -52,7 +52,8 @@ function drag(head, el, { grow, shrink }) {
 export function setDock() {
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;
-  const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(); return b && b.height ? b.top + e.scrollHeight : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
+  // A passing message moves no button.
+  const low = sideways(), at = (id) => { const e = $(id), b = e?.getBoundingClientRect(), msg = $('toast'); return b && b.height ? b.top + e.scrollHeight - (msg && e.contains(msg) ? msg.offsetHeight + 8 : 0) : 0; }, set = (k, on) => root.toggleAttribute(`data-${k}`, on);
   // Half a sheet ends below a warning, but always keeps two fifths of the height; while it slides in, it counts where it will stand.
   if (S.sheet) { el.style.maxHeight = ''; const most = low ? Infinity : Math.max(innerHeight * 0.4, innerHeight - 16 - (at('nav') || at('top'))); if (el.offsetHeight > most) el.style.maxHeight = `${Math.round(most)}px`; }
   const upper = S.sheet ? innerHeight - 8 - el.offsetHeight : el.getBoundingClientRect().top;
@@ -68,7 +69,7 @@ export function room() {
   const at = (id) => { const e = $(id), r = e && e.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
   const sheet = $('sheet'), card = at('nav') || at('top'), low = at('navbar') || at('dock');
   if (sideways()) return { top: 26, bottom: 26, left: Math.max(sheet ? sheet.offsetWidth : 0, card ? card.width : 0) + 28, right: 90 };
-  return { top: (card ? card.bottom : 0) + 26, bottom: (sheet ? sheet.offsetHeight + 8 : low ? innerHeight - low.top : 0) + 24, left: 34, right: 78 };
+  return { top: (card ? card.bottom : 0) + 26, bottom: (sheet ? sheet.offsetHeight + 8 : low ? innerHeight - low.top : 0) + 24, left: 34, right: 92 };
 }
 addEventListener('resize', () => setDock());
 
@@ -97,5 +98,5 @@ export function toast(msg, ms = 5000) {
   // Below the guidance card or the search bar and the warnings, and moving with them: never on top of what has to be read.
   (sideways() || tall ? $('ui') : $('nav') || $('top')).append(el);
   if (sideways()) Object.assign(el.style, { left: `${room().left - 8}px`, right: '90px', top: '10px' }); else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.remove(); setDock(); }, ms); setDock();
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }
