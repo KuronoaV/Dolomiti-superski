@@ -15,7 +15,7 @@ ml.addProtocol('pack', async ({ url }) => {
   }
   if (kind === 'font') {
     const file = `${p[0]}/${p[1]}`;
-    if (!/^(regular|medium)\/(0-255|256-511|8192-8447)\.pbf$/.test(file)) return { data: new ArrayBuffer(0) };
+    if (!/^medium\/(0-255|256-511|8192-8447)\.pbf$/.test(file)) return { data: new ArrayBuffer(0) };
     return { data: await loadBuffer(`fonts/${file}`) };
   }
   throw new Error('unknown resource');

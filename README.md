@@ -108,4 +108,6 @@ Tests: `npm test` (data, routes, guidance, privacy), `node --test tests/browser/
 uses Safari's engine) and `node tests/iphone/run.mjs` (Safari in the iPhone simulator, on a Mac). The first two run on GitHub for every change,
 the last one when its own files change or on request.
 
+**Publishing:** GitHub Pages serves the folder `docs/` of the branch `main` (Settings, Pages, "Deploy from a branch", `main`, `/docs`).
+
 The code is free to use; the data keeps the licences above.

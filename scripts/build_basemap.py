@@ -2,7 +2,8 @@
 
 usage: build_basemap.py EXTRACT.pmtiles SKI.json OUTDIR [SURROUNDINGS.pmtiles]
 The optional second extract (zoom 7 to 9, area WIDE in region.py) fills the far view up to the edges of the screen.
-Output: overview.gz (zoom 7 to 11) and one file per zoom 10 tile with zoom 12 to 14, so the first map appears after one small file.
+Output: far-z-x-y.gz, one file per tile of zoom 7 to 9; mid-x-y.gz, one per zoom 10 tile with zoom 10 and 11; x-y.gz, the same squares with
+zoom 12 to 14. The first map appears after two or three small files.
 Each file is gzip over: uint32 length of a JSON index, the index {"z/x/y": [offset, size]}, then vector tiles.
 Zoom 13 and 14 exist only near pistes and lifts, elsewhere the app keeps showing zoom 12.
 """
@@ -103,7 +104,7 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(4) as ex:
         for (z, x, y), b in ex.map(trim, jobs, chunksize=40):
             stats[z] += len(b)
-            packs["overview" if z <= 11 else f"{x >> (z - 10)}-{y >> (z - 10)}"][f"{z}/{x}/{y}"] = b
+            packs[f"far-{z}-{x}-{y}" if z <= 9 else f"{'mid-' if z <= 11 else ''}{x >> (z - 10)}-{y >> (z - 10)}"][f"{z}/{x}/{y}"] = b
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
     sizes = {k: write(f"{OUT}/{k}.gz", v) for k, v in sorted(packs.items())}

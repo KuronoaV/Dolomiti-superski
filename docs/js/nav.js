@@ -252,7 +252,7 @@ function bar() {
 export function show(force) {
   const n = S.nav; if (!n) return;
   let top = $('nav'), low = $('navbar');
-  if (!top) { top = h('div', { id: 'nav' }, h('div', { class: 'glass night card', id: 'navCard' }), h('div', { id: 'navWarn' })); low = h('div', { id: 'navbar' }, h('div', { class: 'glass bar', id: 'navBar' }), h('div', { class: 'credit' }, h('span', {}, t('signsShort')), h('button', { onclick: () => open('about') }, '© OpenStreetMap'))); $('ui').prepend(top, low); force = true; }
+  if (!top) { top = h('div', { id: 'nav' }, h('div', { class: 'glass night card', id: 'navCard' }), h('div', { id: 'navWarn' })); low = h('div', { id: 'navbar' }, h('div', { class: 'glass', id: 'navBar' }), h('div', { class: 'credit' }, h('span', {}, t('signsShort')), h('button', { onclick: () => open('about') }, '© OpenStreetMap'))); $('ui').prepend(top, low); force = true; }
   const v = n.view, w = navWarning(), on = sure(), arrive = Math.round(n.route.arrive + navDelta());
   // Redraw only what changed, so that a tap is never lost under the finger.
   const key = [n.step, dist(v.left), v.joined, v.lost, v.weak, !!n.done, v.riding, v.m < 45, !!n.finding, n.no && n.why, on, live(), n.on && dist(n.on.left), shutLift()?.i, S.gps, v.away !== null && v.away > 60 ? dist(v.away) : '', force ? Math.random() : ''].join();

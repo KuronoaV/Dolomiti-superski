@@ -1,5 +1,5 @@
 // The position of the phone: asked for on a tap, kept in memory, never stored and never sent.
-import { S, stale } from './core.js';
+import { S, stale, standalone } from './core.js';
 import { t } from './i18n.js';
 import { toast } from './sheet.js';
 
@@ -67,5 +67,5 @@ export async function keepAwake(on) {
   try {
     if (on && !lock) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } else if (!on) { await lock?.release(); lock = null; }
   } catch { lock = null; }
-  return !!lock;
+  return !!lock && !(standalone && /iPhone OS (1[0-7]_|18_[0-3][_ ])/.test(navigator.userAgent)); // installed apps before iOS 18.4 get a lock that does nothing (WebKit bug 254545)
 }

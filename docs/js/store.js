@@ -25,10 +25,17 @@ function pack(name) {
   }
   return packs.get(name);
 }
-/** A map tile, or null where only coarser tiles exist (far from the pistes). */
+/** The squares of zoom 10 that have closer tiles: west, east, north, south. */
+const SQUARES = [544, 547, 360, 363];
+/**
+ * A map tile, or null where only coarser tiles exist (far from the pistes). Small files make the first map fast:
+ * one for every tile of the far zooms, one per square for zoom 10 and 11, one per square for everything closer.
+ */
 export async function baseTile(z, x, y) {
   [z, x, y] = [+z, +x, +y];
-  const b = await pack(z <= 11 ? 'overview' : `${x >> (z - 10)}-${y >> (z - 10)}`), e = b.index[`${z}/${x}/${y}`];
+  const X = x >> Math.max(z - 10, 0), Y = y >> Math.max(z - 10, 0);
+  if (z > 9 && (X < SQUARES[0] || X > SQUARES[1] || Y < SQUARES[2] || Y > SQUARES[3])) return null;
+  const b = await pack(z <= 9 ? `far-${z}-${x}-${y}` : `${z <= 11 ? 'mid-' : ''}${X}-${Y}`), e = b.index[`${z}/${x}/${y}`];
   return e ? b.buf.slice(b.at + e[0], b.at + e[0] + e[1]) : z > 9 ? null : new ArrayBuffer(0);
 }
 

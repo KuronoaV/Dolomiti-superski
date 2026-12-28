@@ -113,11 +113,13 @@ export function skiFeatures(net, { covered = null, usable = null, off = null } =
   for (const p of net.pistes) {
     if (!p.edges.length) continue;
     const out = !!usable && !usable.has(p.id), longest = p.edges.reduce((a, b) => (net.edges[b].len > net.edges[a].len ? b : a));
+    // a run without a number (most of Val Gardena) has its name on the sign instead
+    const nr = p.ref || (p.len >= 500 && p.name && p.name.length < 17 ? p.name : ''), later = p.ref || p.len >= 1500 ? 0 : 1;
     for (const i of p.edges) {
       const e = net.edges[i], kind = e.freeride ? 'free' : e.foot ? 'foot' : p.connection ? 'conn' : 'piste';
-      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: p.name || '', nr: p.ref || '', s: p.len < 250 ? 1 : 0, out }));
-      if (!p.ref || kind !== 'piste' || out) continue;
-      for (const [at, d] of spots(e.line)) numbers.push(point(at, { t: 'piste', id: p.id, d: p.d, nr: p.ref, r: i === longest && !d ? (p.len < 250 ? 1 : 0) : !d && e.len > 450 ? 1 : d % 900 === 0 && d ? 2 : 3, k: Math.round(1e4 - Math.min(p.len, 9999)) }));
+      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: p.name || '', nr, s: p.len < 250 ? 1 : 0, out }));
+      if (!nr || kind !== 'piste' || out) continue;
+      for (const [at, d] of spots(e.line)) numbers.push(point(at, { t: 'piste', id: p.id, d: p.d, nr, r: later + (i === longest && !d ? (p.len < 250 ? 1 : 0) : !d && e.len > 450 ? 1 : d % 900 === 0 && d ? 2 : 3), k: Math.round(1e4 - Math.min(p.len, 9999)) + (p.ref ? 0 : 9999) }));
     }
   }
   for (const a of net.areas) fields.push(area([a.ring], { d: a.d, free: a.freeride }));
@@ -230,11 +232,10 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
 
       { ...text('peaks', 'places', { minzoom: 10, filter: ['all', kinds('peak'), rank(0, 10, 1, 11, 2, 12, 3, 14, 4)], size: zoomed(10, 11, 15, 13), color: '#4a3f33', halo: 1.5, layout: { 'icon-image': 'peak', 'icon-anchor': 'bottom', 'text-anchor': 'top', 'text-offset': [0, 0.15], 'text-max-width': 8, 'text-line-height': 1.05, 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-padding': 4 } }) },
       text('conn-name', 'pistes', { minzoom: 14.6, filter: ['all', ['match', ['get', 'kind'], ['conn', 'free'], true, false], ['!=', ['get', 'name'], '']], size: zoomed(14.6, 11.5, 17, 14), color: ['case', ['==', ['get', 'kind'], 'free'], '#7a4310', byD], layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 320, 'text-max-angle': 38 } }),
-      text('piste-name-far', 'pistes', { minzoom: 12.4, maxzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], ''], ['==', ['get', 'nr'], '']], size: 11, color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 400, 'text-max-angle': 20 } }),
-      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], '']], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 20 } }),
+      text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], ''], ['!=', ['get', 'name'], ['get', 'nr']]], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 20 } }),
       badgeLayer('care-more', ['aed', 'pharmacy', 'doctor'], 14, 15.2),
       badgeLayer('food-far', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 1], NO_STAR], 14.4, 15.2),
-      text('hamlets', 'places', { minzoom: 13, filter: ['all', kinds('hamlet'), ['>', ['get', 'r'], 1]], size: 12.5, color: '#3b4654' }),
+      text('hamlets', 'places', { minzoom: 13, filter: ['all', kinds('hamlet'), ['>', ['get', 'r'], 1]], size: 12.5, color: '#3b4654', layout: { 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1 } }),
       text('passes', 'places', { minzoom: 13, filter: ['all', kinds('pass'), ['==', ['get', 'road'], 0]], size: 11.5, color: '#54483a' }),
       badgeLayer('food', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 0], NO_STAR], 13.2, 14.2),
       badgeLayer('huts', ['all', kinds('hut'), NO_STAR], 12.3, 13.4),
@@ -262,7 +263,7 @@ const ON_PHOTO = {
   peaks: { 'text-color': '#ffffff', 'text-halo-color': DARK }, passes: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'passes-main': { 'text-color': '#ffe9c7', 'text-halo-color': DARK },
   hamlets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, towns: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'region-name': { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,40,90,.9)' },
   huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
-  'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'piste-name-far': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
+  'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
 };
 let plain = null;
 /** Switches between the drawn map and the photo. */

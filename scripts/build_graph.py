@@ -41,8 +41,13 @@ for e in raw["elements"]:
 REMOVED = {1597387738, 172645946, 1061407840,
            49246982, 325826330, 325826331, 49248801, 474485949, 921667478, 921667479,  # Palma (Zoldo): lift and runs are not on the operator's list (skicivetta.com, read 2026-12-28)
            48468607}  # Plose "Trainingspiste - CAI": neither on the operator's map for 2026/27 nor in its list of slopes
-# red on the operator's map of November 2026 (altabadia.org): run 5 from Piz Arlara down to the junction with 4½; blue below it
-RED = {919755858, 919755859}
+# corrections from the operators' maps (altabadia.org November 2026, carezza.it 2025/26)
+TAGS = {919755858: {"piste:difficulty": "intermediate"}, 919755859: {"piste:difficulty": "intermediate"},  # run 5 is red from Piz Arlara down to 4½
+        48800393: {"ref": "9A"}, 923054907: {"ref": "9A"}, 1249133105: {"ref": "9A"},  # Pralongià - Saraghes - Armentarola, not 9B
+        211193217: {"name": "Verbindung Masarè Hütte"},  # 44A is the red run below it
+        394926966: {"ref": "405"}, 1011504751: {"ref": "31bis"}}  # Nani Land; "31bsi"
+for i, tags in TAGS.items():
+    if i in WAY: WAY[i]["tags"].update(tags)
 WAY = {i: w for i, w in WAY.items() if i not in REMOVED and len(w["nodes"]) > 1 and all(inside(NODE[n]) for n in w["nodes"])}
 ELE = {}
 
@@ -71,7 +76,7 @@ def dead(t):
 
 
 SPELLING = {"Pfannspitz_1": "Pfannspitz 1", "Plran de": "Plan de", "Panoranica": "Panoramica", "Hanhspieleck": "Hahnspieleck", "Piz Secteur": "Piz Seteur",
-            "Giradelli": "Girardelli"}  # typing mistakes in the map; the official records spell them right
+            "Giradelli": "Girardelli", "Faloriai": "Faloria"}  # typing mistakes in the map; the official records spell them right
 
 
 def truthy_name(t):
@@ -310,7 +315,7 @@ for w in WAY.values():
         pt = "connection"
     if pt not in ("downhill", "connection") or dead(t) or t.get("railway") in ("funicular", "rail", "narrow_gauge", "light_rail"):
         continue
-    d = "intermediate" if w["id"] in RED else t.get("piste:difficulty")
+    d = t.get("piste:difficulty")
     if w["nodes"][0] == w["nodes"][-1] and t.get("area") == "yes":
         AREAS.append(dict(way=w["id"], nodes=w["nodes"], d=DIFF.get(d, 0), name=truthy_name(t), free=d in ("freeride", "extreme")))
         continue
@@ -318,7 +323,7 @@ for w in WAY.values():
     foot = pt == "connection" and t.get("highway") in ("footway", "pedestrian", "steps", "residential", "service", "unclassified", "corridor", "elevator")
     PW.append(dict(way=w["id"], nodes=list(w["nodes"]), t=t, kind=pt, foot=foot, d=DIFF.get(d, 0), free=free,
                    name=truthy_name(t) if not (t.get("highway") and not t.get("piste:difficulty")) else t.get("piste:name", ""),
-                   ref=(t.get("piste:ref") or (t.get("ref") if not t.get("highway") else "") or "").strip().replace("31bsi", "31bis"),
+                   ref=(t.get("piste:ref") or (t.get("ref") if not t.get("highway") else "") or "").strip(),
                    ow=t.get("piste:oneway") or t.get("oneway")))
 
 # ---------------------------------------------------------------- snapping of small gaps

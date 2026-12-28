@@ -21,17 +21,17 @@ export function unlock() {
   tried = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u);
   return true;
 }
-let since = 0; // when a message last began or ended
+let since = 0, free = 0; // when a message last began or ended; when the next one may start
 export function say(text, urgent = false) {
   if (!synth || !text) return;
   // iPhone: after a call or Siri the end of a message is sometimes never reported, and then every later one waits for ever. Nothing here takes 20 seconds to say.
   const busy = synth.speaking || synth.pending, clear = busy && (urgent || Date.now() - since > 20000);
-  if (clear) synth.cancel();
+  if (clear) { synth.cancel(); free = Date.now() + 300; } // up to iOS 26 a message right after cancel() is dropped (WebKit bug 191745)
   if (synth.paused) synth.resume(); // an iPhone may leave the voice on pause after the app was in the background
   voice = choose() || voice;
   const u = new SpeechSynthesisUtterance(text), go = () => { since = Date.now(); synth.speak(u); };
   u.lang = voice ? voice.lang : getLang() === 'it' ? 'it-IT' : 'en-GB'; if (voice) u.voice = voice;
   u.rate = 1; u.onstart = u.onend = u.onerror = () => { since = Date.now(); };
-  if (clear) setTimeout(go, 300); else if (busy) synth.speak(u); else go(); // up to iOS 26 a message right after cancel() is dropped (WebKit bug 191745)
+  const wait = free - Date.now(); if (wait > 0) setTimeout(go, wait); else if (busy) synth.speak(u); else go();
 }
 export const hush = () => synth?.cancel();

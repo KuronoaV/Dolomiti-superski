@@ -30,11 +30,11 @@ function side() {
       h('button', { id: 'btn3d', class: three ? 'on' : '', 'aria-label': t(three ? 'view2d' : 'view3d'), 'aria-pressed': String(three), onclick: () => (S.map ? S.map.toggle3d() : sayNoMap()) }, h('b', {}, '3D'))),
     h('div', { class: 'glass stack zoom' }, h('button', { id: 'zoomIn', 'aria-label': t('zoomIn'), onclick: () => S.map?.zoomBy(1) }, svg('plus', 28)), h('button', { id: 'zoomOut', 'aria-label': t('zoomOut'), onclick: () => S.map?.zoomBy(-1) }, svg('minus', 28))),
     h('button', { class: `glass fab${S.follow ? ' on' : ''}${S.gps === 'wait' ? ' wait' : ''}`, id: 'btnGps', 'aria-label': t(S.nav ? 'recentre' : 'locate'), 'aria-pressed': String(S.gps !== 'off'), onclick: tapLocate }, svg(S.gps === 'on' ? 'located' : 'locate', 30))]);
-  fill($('left'), getLang(), () => h('button', { class: 'fab sos', id: 'tabSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'));
+  fill($('left'), getLang(), () => h('button', { class: 'glass sos fab', id: 'tabSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'));
 }
 function dock() {
   const tab = (id, icon, label, page) => h('button', { id, onclick: () => { S.fail = null; open(page); } }, svg(icon, 27), h('span', {}, t(label)));
-  fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass bar tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')),
+  fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')),
     h('div', { class: 'credit' }, h('span', {}, t('signsShort')), h('button', { onclick: () => open('about') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'))]);
   requestAnimationFrame(setDock);
 }
@@ -54,7 +54,7 @@ function homeNote() {
 /** From the warning straight to the way home. */
 function goHome() { S.to = homeItem(); S.from = { type: 'gps' }; S.when = null; S.route = null; S.fail = null; open('directions'); find('route', 'directions', { from: S.from, to: S.to }); }
 function top() {
-  fill($('bar'), [getLang(), S.pass, !!S.passes].join(), () => h('div', { class: 'glass bar searchbar' },
+  fill($('bar'), [getLang(), S.pass, !!S.passes].join(), () => h('div', { class: 'glass searchbar' },
     h('button', { id: 'btnSearch', onclick: () => openSearch() }, svg('search', 26), h('span', {}, h('b', {}, t('search')), h('small', { id: 'btnPass' }, passName()))),
     h('button', { class: 'round sos', id: 'barSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'btnMenu', 'aria-label': t('menu'), onclick: () => open('menu') }, svg('menu', 28))));
   const list = [];
@@ -75,7 +75,7 @@ function top() {
   const key = $('notes').dataset.key; fill($('notes'), [getLang(), ...list.map((x) => x[0])].join('|'), () => list.map((x) => x[1]()));
   if ($('notes').dataset.key !== key) requestAnimationFrame(setDock);
 }
-function render() { document.title = t('app'); document.documentElement.lang = getLang(); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); top(); side(); dock(); if (S.nav) showNav(); }
+function render() { document.title = t('app'); document.documentElement.lang = getLang(); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); document.documentElement.toggleAttribute('data-photo', !!S.photo); top(); side(); dock(); if (S.nav) showNav(); }
 
 /** A phone may stop the page while it draws the map (graphics memory). After one such start the map is drawn lighter, after two it stays off for a week or until asked for: search, directions and SOS must always open. */
 const tries = () => { const x = saved.get('mapTry'); return x && today() < x.until ? x : null; };
@@ -84,7 +84,7 @@ const count = (n) => saved.set('mapTry', n ? { n, until: tries()?.until || new D
 async function togglePhoto() {
   if (!S.map) { sayNoMap(); return; }
   if (!S.photo && !navigator.onLine && offline.photo.state !== 'ready') { toast(t('photoFail'), 7000); return; }
-  S.photo = !S.photo; saved.set('photo', S.photo || null); S.map.setPhoto(S.photo); side(); dock();
+  S.photo = !S.photo; saved.set('photo', S.photo || null); S.map.setPhoto(S.photo); render();
   if (S.photo) toast(t('photoNote'), 6000);
 }
 const sayNoMap = () => toast(t({ nowebgl: 'noWebgl', off: 'mapOff', fail: 'loadFail' }[S.mapState] || 'loading'), 6000);
