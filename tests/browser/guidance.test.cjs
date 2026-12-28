@@ -22,7 +22,7 @@ test('late at the lift: "turn back" stays, and a closed lift is never the instru
   const here = await app.state(base, 'Dantercëpies I'); await p.evaluate((h) => { window.__here = { lon: h[0], lat: h[1] }; }, here);
   await app.plan('Dantercëpies I', 'Corvara'); await app.start();
   const a = await app.run(still(here, at('14:21:00'), 60)), b = await app.run(still(here, at('14:41:00'), 60)), c = await app.run(still(here, at('15:40:00'), 60));
-  for (const x of [a.at(-1), b.at(-1)]) { assert.match(x.warn, /may not cross the last pass by 15:30.*Turn back now/); assert.doesNotMatch(x.warn, /Go straight there/); }
+  for (const x of [a.at(-1), b.at(-1)]) { assert.match(x.warn, /might not cross the last pass by 15:30.*Turn back now/); assert.doesNotMatch(x.warn, /Go straight there/); }
   assert.match(c.at(-1).warn, /closed at 16:30\. Ask staff/); assert.match(c.at(-1).card, /closed since 16:30/); assert.doesNotMatch(c.at(-1).card, /Take the/);
   assert.ok(!all(c).some((x) => /Take the|straight there/.test(x)), all(c).join(' | '));
 }));

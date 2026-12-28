@@ -148,7 +148,7 @@ PAGES.directions = () => (S.to ||= homeItem(), {
 function passBox(p, label = 'lastPass') {
   if (!p) return null;
   const v = { p: p.name, t: hm(p.time) };
-  if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t('passLateText', v), { id: 'passLate' });
+  if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t(S.route && S.route.depart > rome().min + 20 ? 'passLatePlan' : 'passLateText', v), { id: 'passLate' });
   if (p.time > CAUTION) return box('caution', 'warn', t('passCaution', v));
   return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
 }
@@ -205,7 +205,7 @@ PAGES.pass = (arg = {}) => {
   const back = arg.back ? () => open(arg.back.name, arg.back.arg) : null, now = S.pass, list = S.passes ? S.passes.passes : [];
   const pick = (id) => { S.pass = id; saved.set('pass', id); S.fail = null; app.passChanged(); if (back) back(); else close(); };
   const line = (id, name, sub) => row({ sign: plainSign('ticket'), title: name, sub, more: false, right: now === id ? svg('check', 26) : null, attrs: { 'data-pass': id || 'dss', 'aria-current': now === id ? 'true' : null }, onclick: () => pick(id) });
-  const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => s + pisteOf(i).len, 0) / 1000)} km`);
+  const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => { const x = pisteOf(i); return s + (x.freeride || x.foot ? 0 : x.len); }, 0) / 1000)} km`);
   return { title: t('passT'), sub: S.passes ? S.passes.season : '', back, body: [cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], box('', 'info', '', t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
 };
 
@@ -238,7 +238,7 @@ function nearText() {
   if (!S.pos || !S.net) return '';
   const { edges, stations } = locate(S.net, S.pos.lon, S.pos.lat, { reach: 400, liftReach: 600 }), e = edges.find((x) => pisteName(pisteOf(x.e.piste))), out = [];
   if (e) { const p = pisteOf(e.e.piste); out.push(`${t('pisteOf', { c: t(`d${p.d}`) })} ${pisteName(p)} (${dist(e.d)})`); }
-  if (stations[0]) { const k = t(stations[0].l.type), n = liftName(stations[0].l); out.push(`${n === cap(k) ? k : `${k} ${n}`} (${dist(stations[0].d)})`); }
+  const st = stations.find((x) => x.l.name || x.l.ref); if (st) out.push(`${t(st.l.type)} ${liftName(st.l)} (${dist(st.d)})`); // a nameless lift helps nobody who has to find the place
   return out.join(', ');
 }
 const where = () => `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
@@ -274,6 +274,7 @@ function offlineBox() {
   else if (m.state === 'loading') out.push(progress(m, 'offlineBusy'));
   else {
     if (m.error) out.push(box('late', 'warn', t(m.error === 'full' ? 'offlineFull' : 'offlineFail')));
+    if (inSafari) out.push(quiet(t('iosFirst')));
     out.push(btn(inSafari ? '' : 'main', `${t('offlineGet')} (${mb(Math.max(m.total - m.have, 1e6))})`, () => offline.download('map'), 'save', { id: 'download' }));
   }
   if (p.state === 'ready') out.push(box('good', 'photo', t('offlinePhotoHave')));

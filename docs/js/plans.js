@@ -20,7 +20,7 @@ export function closedNow(date) {
   return { closed: lifts, closedPistes: pistes };
 }
 export const options = (date, min) => ({ max: S.max, date, min, pass: covered(), ...closedNow(date) });
-export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat] } : null) : i);
+export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.pos.lon, S.pos.lat], z: S.pos.ele ?? undefined } : null) : i);
 export const ringHome = () => { const i = homeItem(); return i && RING.includes(i.area) ? i : null; };
 
 /** Reaching a place is only half the day: check the way home from there as well. */
@@ -51,7 +51,7 @@ export function checkHome(force) {
   if (home && S.pos && !stale() && !S.nav && inSeason(S.net, now.date)) {
     const here = [S.pos.lon, S.pos.lat];
     if (metres(...here, ...home.p) > 1200) {
-      const r = wayHome(S.net, S.adj, { type: 'gps', p: here }, home, options(now.date, now.min));
+      const r = wayHome(S.net, S.adj, { type: 'gps', p: here, z: S.pos.ele ?? undefined }, home, options(now.date, now.min));
       if (r.ok || r.reason !== 'far') S.homeInfo = r;
     }
   }

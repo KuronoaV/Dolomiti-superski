@@ -7,7 +7,11 @@ export function hardestOf(s) {
   const p = pisteOf(s.piste);
   return !p.d ? 0 : Math.max(s.d, s.legs.reduce((m, l) => Math.max(m, l.e && !l.e.unknown ? l.e.limit : 0), 0));
 }
+/** "Pista blu dell’Orso", not "Pista blu Pista dell’Orso". */
+const short = (name) => name.replace(/^pista (?:rossa |blu |nera )?/i, '');
 const liftWord = (l) => l.name || (l.ref ? t('liftNo', { n: l.ref }) : '');
+
+const walkWords = (s) => (s.start ? (s.len > 700 ? 'walkFar' : 'walkTo') : s.len > 700 ? 'walkEndFar' : 'walkEnd');
 
 /** { sign, title, sub } for lists and cards. */
 export function stepText(s, size = '') {
@@ -16,7 +20,7 @@ export function stepText(s, size = '') {
     return { name: `${cap(t(l.type))} ${liftName(l) === cap(t(l.type)) ? '' : liftName(l)}`.trim(), sign: liftSign(l.type, size), title: t(s.rev && !l.across ? 'rideDown' : 'takeUp', { k: liftNoun(l.type), n: l.name || l.ref ? liftName(l) : '' }).trim(), sub: `${Math.round(s.t1 - s.t0)} ${t('min')}${s.rev && l.ask ? `, ${t('askDown')}` : ''}` };
   }
   if (s.k === 'piste') {
-    const p = pisteOf(s.piste), nm = pisteName(p), len = `${dist(s.len)}${s.down > 5 ? `, ↓ ${Math.round(s.down)} m` : ''}`;
+    const p = pisteOf(s.piste), nm = short(pisteName(p)), len = `${dist(s.len)}${s.down > 5 ? `, ↓ ${Math.round(s.down)} m` : ''}`;
     if (s.foot) return { sign: plainSign('walk', size), title: nm ? t('onFoot', { n: nm }) : cap(t('footpath')), sub: `${dist(s.len)}, ${t('footpathHint')}` };
     const d = hardestOf(s), flat = s.connection || s.down < s.len * 0.03;
     return { sign: pisteSign(d, p.ref, size), title: cap((s.connection && !nm ? t('skiConn', { n: '' }) : t(d ? 'skiOn' : 'skiOn0', { c: t(`d${d}`), n: nm })).trim()), sub: [len, !nm && !s.connection && t('noName'), flat && t('connectionHint')].filter(Boolean).join(', ') };
@@ -25,7 +29,7 @@ export function stepText(s, size = '') {
   // Slopes mapped as open areas have no line of their own.
   if (s.k === 'walk' && s.legs[0].why === 'slope area') return { sign: plainSign('piste', size), title: t('crossSlope', { m }), sub: '' };
   if (s.k === 'walk') return { sign: plainSign('walk', size), title: t('walkGap', { m }), sub: '' };
-  return { sign: plainSign('walk', size), title: t(s.start ? (s.len > 700 ? 'walkFar' : 'walkTo') : s.len > 700 ? 'walkEndFar' : 'walkEnd', { m }), sub: t('walkStraight') };
+  return { sign: plainSign('walk', size), title: t(walkWords(s), { m }), sub: t('walkStraight') };
 }
 
 /** Distances the way one says them. */
@@ -34,16 +38,17 @@ export function spokenDistance(m) {
   const n = m > 250 ? Math.round(m / 50) * 50 : Math.max(20, Math.round(m / 10) * 10);
   return t('metres', { n });
 }
-const numbers = (s) => s.replace(/\(([^)]*)\)/g, ', $1').replace(/\s+/g, ' ');
+const numbers = (s) => s.replace(/\(([^)]*)\)/g, ', $1').replace(/ \/ /g, ', ').replace(/\s+/g, ' ');
 
 export function spokenStep(s, turn = null) {
   let x;
   if (s.k === 'lift') { const l = liftOf(s.lift); x = t(s.rev && !l.across ? 'sayDown' : 'sayTake', { k: liftNoun(l.type), n: liftWord(l) }); } else if (s.k === 'piste') {
-    const p = pisteOf(s.piste), nm = p.name || p.ref || '', d = hardestOf(s), m = spokenDistance(s.len), conn = s.connection && !nm;
+    const p = pisteOf(s.piste), nm = short(p.name || p.ref || ''), d = hardestOf(s), m = spokenDistance(s.len), conn = s.connection && !nm;
     if (s.foot) x = t('sayWalk', { m });
     else if (turn) x = t(conn ? 'sayTurnConn' : 'sayTurn', { t: turnWord(turn), c: d ? t(`d${d}`) : '', n: nm });
     else x = t(conn ? 'sayConn' : 'saySki', { c: d ? t(`d${d}`) : '', n: nm, m });
-  } else x = t(s.k === 'walk' && s.legs[0].why === 'slope area' ? 'sayCross' : 'sayWalk', { m: spokenDistance(s.len) });
+  } else if (s.k === 'walk') x = s.legs[0].why === 'slope area' ? t('sayCross', { m: spokenDistance(s.len) }) : `${t('walkGap', { m: spokenDistance(s.len) })}.`;
+  else x = `${t(walkWords(s), { m: spokenDistance(s.len) })}.`;
   return numbers(x).replace(/ ([.,])/g, '$1');
 }
 export const turnWord = (x) => t(x.side === 'straight' ? 'straight' : x.side === 'back' ? 'uturn' : x.slight ? x.side : `turn${x.side}`);

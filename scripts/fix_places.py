@@ -13,7 +13,7 @@ fix = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "p
 pois, eat = json.load(open(f"{DATA}/pois.json")), json.load(open(f"{DATA}/eat.json"))
 recs = {id(o): eat["places"][o["e"]] for o in pois if "e" in o}
 key = lambda n, lon, lat: (n, round(lon, 5), round(lat, 5))
-at, missing = {key(o["n"], *o["p"]): o for o in pois if o["k"] in ("hut", "food", "bar")}, []
+at, missing = {key(o["n"], *o["p"]): o for o in pois}, []
 
 
 def find(where):
@@ -33,6 +33,20 @@ for c in fix["change"]:
     for k, v in c["eat"].items():
         if v is None: r.pop(k, None)
         else: r[k] = v
+for keep, drop in fix["twice"]:  # one house, two entries: what the better one lacks comes from the other
+    a, b = find(keep), find(drop)
+    if a is None or b is None: continue
+    if id(b) in recs:
+        r = recs.setdefault(id(a), {"t": recs[id(b)]["t"]})
+        for k, v in recs[id(b)].items():
+            if k != "t" and not (k == "c" and "it" in r): r.setdefault(k, v)
+    if "nm" in b and "nm" not in a: a["nm"] = b["nm"]
+    gone.add(id(b))
+for where, name in fix["spelling"]:
+    o = find(where)
+    if o is None: continue
+    if o["k"] == "hamlet": o["nm"] = {"alt": o["nm"]["it"]}  # still found under the other name
+    o["n"] = name
 known = {o["n"] for o in pois}
 for a in fix["add"]:
     if a["poi"]["n"] in known: continue

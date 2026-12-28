@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
-import { planRoute, planSellaronda } from '../docs/js/plan.js';
+import { planRoute, planSellaronda, startSets } from '../docs/js/plan.js';
 import { checkRoute, liftWindow } from '../docs/js/router.js';
 import { crossings, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
 
@@ -218,4 +218,11 @@ test('from a position beside a piste, the first instruction starts there', () =>
     const first = r.legs.find((l) => l.line); assert.ok(r.legs[0].k === 'reach' || metres(...first.line[0], ...m) < 130, `edge ${e.id}: starts ${metres(...first.line[0], ...m).toFixed()} m away`);
   }
   assert.ok(n > 10, String(n));
+});
+
+test('the first walk never leads down a rock face: from a high hut the app says that it is too far', () => {
+  const huts = index.filter((i) => i.type === 'poi' && ['hut', 'food', 'bar'].includes(i.kind) && i.z > 1700 && i.near > 250); assert.ok(huts.length > 200, `${huts.length}`);
+  for (const i of huts) for (const from of [i, { type: 'gps', p: i.p, z: i.z }]) for (const x of startSets(net, from).sets.flat()) if (x.kind === 'node' && x.d > 250) assert.ok(Math.abs(net.nodes[x.n].ele - i.z) <= 200, `${i.name}: ${Math.round(x.d)} m on foot from ${i.z} m to ${net.nodes[x.n].ele} m`);
+  const hut = index.find((i) => /Pisciad/.test(i.name) && i.kind === 'hut'); assert.equal(planRoute(net, adj, hut, index.find((i) => i.kind === 'town' && /Colfosco/.test(i.name)), { date: DAY, min: 600 }).reason, 'far');
+  assert.ok(startSets(net, { type: 'gps', p: hut.p }).sets.flat().length); // a phone that gives no height
 });

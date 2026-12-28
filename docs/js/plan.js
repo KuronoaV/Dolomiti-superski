@@ -22,16 +22,20 @@ function finish(net, legs, extra, max) {
   return { ok: true, legs, steps, pass: passCheck(legs), ski, down, ride, walk, lifts: lifts.size, noHours, unknown, ...extra };
 }
 
+/** On foot to a station farther off only where it stands at a similar height: from a high hut the nearest one may be at the foot of the cliffs. */
+const walkable = (net, from) => (x) => !(x.kind === 'node' && x.d > 250 && Number.isFinite(from.z) && Math.abs(net.nodes[x.n].ele - from.z) > 200);
+
 export function startSets(net, from) {
+  const ok = walkable(net, from);
   if (from.type === 'gps') {
     const strict = startsFrom(net, ...from.p);
     const wide = startsFrom(net, ...from.p, { wide: true });
-    return { sets: [strict.starts, wide.starts], distance: strict.distance };
+    return { sets: [strict.starts.filter(ok), wide.starts.filter(ok)], distance: strict.distance };
   }
   if (from.type === 'lift') return { sets: [[{ kind: 'node', n: net.lifts[from.id].a }]], distance: 0 };
   if (from.type === 'piste') return { sets: [endsFor(net, from)], distance: 0 };
   const s = startsFrom(net, ...from.p), w = startsFrom(net, ...from.p, { wide: true });
-  return { sets: from.kind === 'town' || from.kind === 'hamlet' ? [w.starts] : [s.starts, w.starts], distance: s.distance };
+  return { sets: from.kind === 'town' || from.kind === 'hamlet' ? [w.starts] : [s.starts.filter(ok), w.starts.filter(ok)], distance: s.distance };
 }
 
 /** Lifts on a route that the ski pass does not cover. */
@@ -51,7 +55,7 @@ export function planRoute(net, adj, from, to, opts) {
   let r = attempt({});
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
-    const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
+    const s = from.type === 'lift' || from.type === 'piste' ? sets : [startsFrom(net, ...from.p, { wide: true, around: true }).starts.filter(walkable(net, from))], e = to.type === 'poi' ? endsFor(net, to, true) : ends;
     const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
     if (other) r = attempt({}); else way = [sets, ends];
   }

@@ -55,7 +55,7 @@ run('Sellaronda: both directions, finish of the day, last pass and 15:30', { at:
     if (dir === 'ccw') await p.click('#tabSr'); await p.click(`#dir [data-value=${dir}]`); await p.fill('#time', '09:00'); await p.click('#find'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet'), /Last pass: Passo/);
     assert.ok(await app.state('(S) => S.route.lifts') >= n - 1); assert.equal(await app.state('(S) => S.route.tour'), dir); await p.click('#btnClose'); await p.click('#dropRoute');
   }
-  await p.click('#tabSr'); await p.fill('#time', '11:45'); await p.click('#find'); await p.waitForSelector('#startNav, #noRoute'); assert.match(await text(p, '#sheet'), /may not cross the last pass by 15:30|not possible at this time/);
+  await p.click('#tabSr'); await p.fill('#time', '11:45'); await p.click('#find'); await p.waitForSelector('#startNav, #noRoute'); assert.match(await text(p, '#sheet'), /might not cross the last pass by 15:30|not possible at this time/);
   assert.match(await text(p, '#sheet'), /signs and closures|signs, closures|before you would get there/i);
 });
 

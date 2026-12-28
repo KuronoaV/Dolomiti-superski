@@ -119,7 +119,7 @@ function voice(p) {
   if (p.kind === 'arrived') { speak(t('sayArrived', { n: itemName(n.to) })); navigator.vibrate?.([200, 100, 200]); return; }
   if (shut && shut.i === p.step) { speak(t('liftShut', { l: shut.l.name || liftName(shut.l), t: hm(shut.to) })); return; }
   const s = steps[p.step], turn = p.kind === 'go' ? null : turnTo(steps[p.step - 1], s);
-  if (p.kind === 'go') { speak(spokenStep(s)); return; }
+  if (p.kind === 'go') { if (p.step > 0 || navWarning()?.key !== 'pass') speak(spokenStep(s)); return; } // too late for the last pass: the first words are the warning, not "take the lift"
   const prev = steps[p.step - 1];
   if (p.kind === 'near') navigator.vibrate?.(120);
   speak(prev.k === 'lift' ? t('sayOff', { x: lower(spokenStep(s, turn)) }) : t('sayIn', { m: spokenDistance(p.m), x: lower(spokenStep(s, turn)) }));

@@ -66,9 +66,13 @@ def dead(t):
         or (t.get("access") in ("no", "private") and not (t.get("highway") and t.get("piste:type"))) or t.get("piste:access") == "no" or t.get("seasonal") == "summer" or t.get("seasonal:winter") == "no"
 
 
+SPELLING = {"Pfannspitz_1": "Pfannspitz 1", "Plran de Gralba": "Plan de Gralba", "Panoranica": "Panoramica", "Hanhspieleck Sexten": "Hahnspieleck Sexten"}  # typing mistakes in the map
+
+
 def truthy_name(t):
     n = t.get("piste:name") or (t.get("name") if not t.get("highway") or t.get("piste:name") is None else None)
-    return (n or "").strip()
+    n = (n or "").strip()
+    return SPELLING.get(n, n)
 
 
 def names(t):

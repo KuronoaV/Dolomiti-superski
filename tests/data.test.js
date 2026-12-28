@@ -55,7 +55,7 @@ test('runs that valley sites and the official list grade harder than the map', (
 
 test('lifts and runs carry their own official record', () => {
   const l = (n) => net.lifts.find((x) => x.name === n), at = (x) => liftWindow(x, '2026-12-28').to;
-  assert.equal(l('Rotwand - Croda Rossa').official, '7_551'); assert.equal(l('Croda Rossa').official, '7_552'); assert.equal(at(l('Croda Rossa')), 16 * 60 + 15);
+  assert.equal(l('Rotwand / Croda Rossa').official, '7_551'); assert.equal(l('Croda Rossa').official, '7_552'); assert.equal(at(l('Croda Rossa')), 16 * 60 + 15);
   assert.equal(at(l('Col Drusciè - Ra Valles')), 15 * 60 + 30, 'the earlier of two published closing times');
   const linked = net.pistes.filter((p) => p.official && !p.freeride);
   assert.ok(linked.length > 750 && new Set(linked.map((p) => p.official)).size > 700, String(linked.length));
@@ -102,4 +102,10 @@ test('search: accents, languages, numbers, kinds', () => {
   for (const q of ['corvara', 'comici', '34', 'wc', '']) assert.ok(!search(index, q).like, q);
   const me = [11.874, 46.55]; for (const [q, k] of [['wc', 'toilets'], ['bagno', 'toilets'], ['rifugio', 'hut'], ['farmacia', 'pharmacy']]) { const r = search(index, q, { near: me }); assert.ok(r.length && r.every((i) => i.kind === k) && r[0].dist <= r[r.length - 1].dist, q); }
   const near = search(index, '', { near: [11.874, 46.55], kinds: ['toilets'] }); assert.ok(near.length && near[0].dist <= near[near.length - 1].dist);
+});
+
+test('the kind of lift is not said twice, and two languages do not look like a ride from one place to another', () => {
+  for (const l of net.lifts) { assert.ok(!/^(seggiovia|cabinovia|funivia|funicolare|standseilbahn|skilift|manovia|tappeto|telemix) \S/i.test(l.name), l.name); assert.ok(!(l.names.it && l.name.endsWith(` - ${l.names.it}`)), l.name); }
+  for (const p of net.pistes) assert.ok(!(p.names.it && p.name.endsWith(` - ${p.names.it}`)), p.name);
+  assert.ok(net.lifts.some((l) => l.name === 'Pescul - Fertazza')); assert.ok(net.lifts.some((l) => l.name === 'Raschötz / Rasciesa')); // from one place to another stays
 });
