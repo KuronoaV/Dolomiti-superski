@@ -21,6 +21,15 @@ run('search, a hut, directions with a difficulty limit, step list', { here: SELV
   const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
   assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));
   await p.click('#btnClose'); assert.ok(await p.isVisible('#backroute')); await p.click('#backroute'); assert.ok(await p.isVisible('#startNav'));
+  // From now on the limit is known: a place leads straight to the way there, and the form is one step back.
+  await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'dantercepies'); await p.waitForTimeout(150); await p.click('#results button'); await p.click('#goHere'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet h2'), /Danterc/);
+  await p.click('#btnBack'); assert.equal(await p.getAttribute('#maxDiff [data-value="2"]', 'aria-pressed'), 'true'); assert.match(await text(p, '#to'), /Danterc/);
+});
+
+run('a phone that cannot read back its own drawings still opens every page and draws the map', { here: SELVA, locale: 'it-IT', init: `{ const read = CanvasRenderingContext2D.prototype.getImageData; window.__poor = true; CanvasRenderingContext2D.prototype.getImageData = function (...a) { if (window.__poor) throw new DOMException('The object is in an invalid state.', 'InvalidStateError'); return read.apply(this, a); }; }` }, async (app, p) => {
+  await app.open(); for (const tab of ['#tabRoute', '#tabSr', '#tabEat', '#tabLifts', '#tabSos', '#btnMenu']) { await p.click(tab); assert.ok((await text(p, '#sheet .body')).length > 60, tab); await p.click('#btnClose'); }
+  await app.plan('Selva', 'Corvara'); assert.match(await text(p, '#steps'), /Prendi la cabinovia/); assert.ok(await app.state('(S) => S.map.map.queryRenderedFeatures({ layers: ["piste"] }).length > 20')); assert.ok(!await app.state('(S) => S.map.map.hasImage("hut")'));
+  await p.evaluate(() => { window.__poor = false; }); assert.ok(await app.until(() => app.state('(S) => ["hut", "pill-lift", "arrow-1", "s-gondola"].every((n) => S.map.map.hasImage(n))'), Boolean), 'the symbols come as soon as the phone can draw them');
 });
 
 run('search: a typing mistake, toilets by the word, the first place of the food list', { here: SELVA, locale: 'it-IT' }, async (app, p) => {

@@ -6,9 +6,16 @@ import { h, svg } from './ui.js';
 /** Pages: name -> (arg) => { title, sub, part, body, foot, close, after } */
 export const PAGES = {};
 export const events = { change() {} };
-let drawn = null;
+let drawn = null, opener = null, keys = false;
 
-export function open(name, arg) { S.sheet = { name, arg, big: false }; draw(true); trail(); events.change(); }
+for (const e of ['keydown', 'pointerdown']) addEventListener(e, () => { keys = e === 'keydown'; }, true);
+/** For screen readers: the focus follows into a page, through its changes and back to the button that opened it. The ring is drawn for a keyboard only. */
+function aim(el) { if (!el) return; if (!keys) { el.classList.add('aim'); el.addEventListener('blur', () => el.classList.remove('aim'), { once: true }); } el.focus({ preventScroll: true }); }
+const tapped = () => (window.event?.type === 'click' && window.event.target.closest?.('button')) || document.activeElement;
+/** Said once by a screen reader: only what is added to a region that is already there is read reliably. */
+export const announce = (text) => { const el = h('div', {}, text); $('live')?.append(el); setTimeout(() => el.remove(), 8000); };
+
+export function open(name, arg) { if (!S.sheet) opener = tapped()?.id || null; S.sheet = { name, arg, big: false }; draw(true); trail(); events.change(); }
 /** Android's back button and gesture close the open page first and never end the guidance by accident. Not on iPhones: something to go back to would switch on the swipe from the screen's edge, over the map. */
 export function trail() { if (!ios && (S.sheet || S.nav) && history.state !== 'in') history.pushState('in', ''); }
 addEventListener('popstate', () => { ($('btnBack') || $('btnClose'))?.click(); trail(); });
@@ -16,26 +23,35 @@ export function close() {
   if (!S.sheet) return;
   S.sheet = null; drawn = null; $('sheet')?.remove(); delete document.documentElement.dataset.sheet;
   S.map?.setPicked(null); document.activeElement?.blur?.(); setDock(); events.change();
+  const back = opener && $(opener); opener = null; aim(back);
 }
 export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
-export function redraw(...names) { if (S.sheet && (!names.length || names.includes(S.sheet.name))) draw(false); }
+/** With names: news from outside (status, position). It waits while somebody types: a new field would close the keyboard in the middle of a word. */
+export function redraw(...names) {
+  if (!S.sheet || (names.length && !names.includes(S.sheet.name))) return;
+  const a = document.activeElement;
+  if (!names.length || a?.type !== 'search' || !$('sheet')?.contains(a)) { draw(false); return; }
+  if (!a.dataset.wait) { a.dataset.wait = 1; a.addEventListener('blur', () => setTimeout(() => { delete a.dataset.wait; redraw(S.sheet?.name); }, 400), { once: true }); } // after the tap that ended the typing
+}
 
 function draw(fresh) {
   if (!S.sheet) return;
   const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
   const top = same ? old.querySelector('.body').scrollTop : 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : [];
-  const part = page.part && !S.sheet.big, done = page.close || close;
+  const part = page.part && !S.sheet.big, done = page.close || close, kept = same ? [tapped(), document.activeElement].find((x) => old.contains(x) && x.matches('button, a, #sheetTitle')) : null;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: page.back }, svg('prev', 28)),
-    h('h2', { id: 'sheetTitle', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
+    h('h2', { id: 'sheetTitle', tabindex: '-1', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
   // The keyboard covers the end of a list: it goes away with its own key and as soon as the list is moved.
   const away = () => { const a = document.activeElement; if (a?.type === 'search') a.blur(); };
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter') away(); }); el.querySelector('.body').addEventListener('touchmove', away, { passive: true });
+  const like = (r) => [...r.querySelectorAll(kept.tagName)].filter((x) => (kept.id ? x.id === kept.id : x.textContent === kept.textContent)), nth = kept ? like(old).indexOf(kept) : -1;
   if (old) old.replaceWith(el); else $('ui').append(el);
   if (top) el.querySelector('.body').scrollTop = top;
   el.querySelectorAll('.chips').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });
   document.documentElement.dataset.sheet = part ? 'part' : 'tall'; drawn = name; setDock();
+  if (fresh) aim(el.querySelector('#sheetTitle')); else if (nth >= 0) aim(like(el)[nth]);
   if (page.after) page.after(el, fresh);
 }
 
@@ -65,6 +81,8 @@ export function setDock() {
   const free = () => (low ? innerHeight : upper) - (low ? Math.max(at('navWarn'), at('notes')) : at('nav') || at('top'));
   set('least', false); set('tiny', false); set('tight', false); set('crowd', false);
   set('tight', free() < 220); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);
+  // The guidance scrolls only when it has no room: a box that scrolls cuts the shadows off at its edges.
+  const nav = $('nav'), last = $('navWarn'); if (nav) nav.classList.toggle('long', last.offsetTop + last.offsetHeight > nav.clientHeight + 1);
 }
 const sideways = () => innerWidth >= 640 && innerHeight <= 540;
 /** What the controls cover on each side of the map, so that routes and places are drawn where they can be seen. */
@@ -85,19 +103,21 @@ export const tile = (label, onclick, icon, attrs) => h('button', { class: 'tile'
 export const linkTile = (href, label, icon, attrs) => h('a', { class: 'tile', href, target: '_blank', rel: 'noopener noreferrer', ...attrs }, svg(icon, 27), h('span', {}, label));
 /** kind: good, caution, late or '' */
 export const box = (kind, icon, head, text, attrs) => h('div', { class: `box ${kind}`, role: kind === 'late' ? 'alert' : null, ...attrs }, icon && svg(icon, 26), h('div', {}, head && h('b', {}, head), text && h('span', {}, text)));
+/** While somebody types, the field stands at the top and the hits right below it: further down they would lie under the keyboard. */
+export const rise = (input) => { const b = input.closest('.body'); if (b) b.scrollTop += input.parentElement.getBoundingClientRect().top - b.getBoundingClientRect().top - 4; };
 export const quiet = (...text) => h('p', { class: 'box quiet' }, h('span', {}, text));
 export const head = (text) => h('h3', { class: 'h' }, text);
 export const cells = (...rows) => h('ul', { class: 'cells' }, rows.flat(3).filter(Boolean).map((r) => (r.tagName === 'LI' ? r : h('li', {}, r))));
 export const row = ({ sign, title, sub, right, rightSub, onclick, attrs, more = true, cls = '' }) => h('button', { class: `item ${cls}`, onclick, ...attrs }, sign, h('span', { class: 't' }, h('b', {}, title), sub && h('small', {}, sub)), (right || rightSub) && h('span', { class: 'r' }, right, rightSub && h('small', {}, rightSub)), more && svg('next', 22));
 export const facts = (list) => h('dl', { class: 'facts' }, list.filter((x) => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
-export const group = (label, ...kids) => h('div', { class: 'group' }, h('span', { class: 'lab' }, label), kids);
+export const group = (label, ...kids) => h('div', { class: 'group', role: 'group', 'aria-label': label }, h('span', { class: 'lab', 'aria-hidden': 'true' }, label), kids);
 export const seg = (id, options, now, pick, cls = '') => h('div', { class: `seg ${cls}`, id, role: 'group' }, options.map(([value, label, extra]) => h('button', { 'aria-pressed': String(now === value), 'data-value': value, onclick: () => pick(value) }, extra, h('span', {}, label))));
 export const toggle = (id, on, label, sub, pick) => h('button', { class: 'switch', id, role: 'switch', 'aria-checked': String(!!on), onclick: () => pick(!on) }, h('span', { class: 't' }, label, sub && h('small', {}, sub)), h('i', {}));
 export const chipRow = (id, options, now, pick) => h('div', { class: 'chips', id, role: 'group' }, options.map(([value, label, icon]) => h('button', { 'aria-pressed': String(Array.isArray(now) ? now.includes(value) : now === value), 'data-value': value, onclick: () => pick(value) }, icon && svg(icon, 22), label)));
 
 export function toast(msg, ms = 5000) {
   $('toast')?.remove();
-  const el = h('div', { id: 'toast', class: 'glass', role: 'status' }, msg), tall = document.documentElement.dataset.sheet === 'tall', foot = $('sheet')?.querySelector('footer');
+  const el = h('div', { id: 'toast', class: 'glass' }, msg), tall = document.documentElement.dataset.sheet === 'tall', foot = $('sheet')?.querySelector('footer');
   // Below the guidance card or the search bar and the warnings, and moving with them: never on top of what has to be read.
   (sideways() || tall ? $('ui') : $('nav') || $('top')).append(el);
   if (sideways()) { // between the card and the bar on the left; if there is no room, on the right below the warnings
@@ -105,5 +125,5 @@ export function toast(msg, ms = 5000) {
     el.style.maxWidth = 'min(430px, 52vw)';
     Object.assign(el.style, !S.sheet && bar.top - card.bottom > el.offsetHeight + 16 ? { left: `${bar.left}px`, right: 'auto', bottom: `${innerHeight - bar.top + 8}px` } : { left: `${room().left - 8}px`, right: '90px', top: `${under + 8}px`, maxWidth: '' });
   } else if (tall) el.style.bottom = foot ? `${innerHeight - foot.getBoundingClientRect().top + 8}px` : 'calc(var(--b) + 24px)'; // never on top of the page's main button
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
+  announce(msg); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.remove(), ms);
 }

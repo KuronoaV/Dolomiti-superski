@@ -14,18 +14,20 @@ function canvas(w, h, px) {
   const g = c.getContext('2d', { willReadFrequently: true }); g.scale(px, px); g.lineCap = g.lineJoin = 'round';
   return g;
 }
-function draw(w, h, fn, px = PX) { const g = canvas(w, h, px); fn(g, px); return g.getImageData(0, 0, w * px, h * px); }
+function paint(w, h, fn, px = PX) { const g = canvas(w, h, px); fn(g, px); return g; }
+function draw(w, h, fn, px = PX) { return paint(w, h, fn, px).getImageData(0, 0, w * px, h * px); }
 const path = (g, ...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
 /** Takes a shape out of what is drawn: the colour of the sign shows through. */
 const cut = (g, fn) => { g.save(); g.globalCompositeOperation = 'destination-out'; fn(); g.restore(); };
 const shadow = (g, px) => { g.shadowColor = 'rgb(10 29 54 / .38)'; g.shadowBlur = 2.6 * px; g.shadowOffsetY = 0.9 * px; };
 
-/** The middle of what a symbol really covers, measured on its own pixels: right for every shape and for the letters of every phone. */
+/** The middle of what a symbol really covers, measured on its own pixels: right for every shape and for the letters of every phone. A phone short of memory can refuse to hand over a drawing: then the middle of its box has to do. */
 const middles = new Map();
 function middle(glyph) {
   if (!middles.has(glyph)) {
     const n = 32, k = 4, g = canvas(n, n, k); g.translate(4, 4); inked(g); glyph(g);
-    const d = g.getImageData(0, 0, n * k, n * k).data, box = [1e9, 1e9, -1, -1];
+    let d; try { d = g.getImageData(0, 0, n * k, n * k).data; } catch { return glyph.mid || [14, 14]; }
+    const box = [1e9, 1e9, -1, -1];
     for (let y = 0; y < n * k; y++) for (let x = 0; x < n * k; x++) if (d[(y * n * k + x) * 4 + 3] > 127) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1); }
     middles.set(glyph, [(box[0] + box[2]) / 2 / k - 4, (box[1] + box[3]) / 2 / k - 4]);
   }
@@ -37,8 +39,8 @@ function place(g, glyph, x, y, color, scale, px) {
   const [mx, my] = middle(glyph), l = canvas(28, 28, px); l.translate(x, y); l.scale(scale, scale); l.translate(-mx, -my); inked(l, color); glyph(l);
   g.drawImage(l.canvas, 0, 0, 28, 28);
 }
-const sign = (bg, glyph, { ink = '#fff', square = false, scale = 1 } = {}) => (px) => draw(28, 28, (g) => {
-  g.save(); shadow(g, px); g.beginPath(); if (square) g.roundRect(3, 3, 22, 22, 7); else g.arc(14, 14, 11, 0, 7); g.fillStyle = bg; g.fill(); g.restore();
+const sign = (bg, glyph, { ink = '#fff', square = false, scale = 1 } = {}) => (px, flat, make = draw) => make(28, 28, (g) => {
+  g.save(); if (!flat) shadow(g, px); g.beginPath(); if (square) g.roundRect(3, 3, 22, 22, 7); else g.arc(14, 14, 11, 0, 7); g.fillStyle = bg; g.fill(); g.restore();
   place(g, glyph, 14, 14, ink, scale, px);
 }, px);
 
@@ -61,13 +63,14 @@ const LIFT = {
   carpet: (g) => { path(g, [1.6, 12.6], [14.4, 6]); g.lineWidth = 3; g.stroke(); g.lineWidth = 1.6; g.beginPath(); g.arc(6.4, 4.4, 1.7, 0, 7); g.fill(); path(g, [6.4, 6.4], [7, 9]); g.stroke(); },
   funicular: (g) => { path(g, [1.4, 14.4], [14.6, 7.6]); g.stroke(); g.save(); g.translate(8, 7); g.rotate(-0.47); g.beginPath(); g.roundRect(-6, -4.4, 12, 7.6, 1.8); g.fill(); cut(g, () => { for (const x of [-4.4, -1.2, 2]) g.fillRect(x, -2.8, 2.4, 2.8); }); g.restore(); },
 };
+for (const g of Object.values(LIFT)) g.mid = [8, 7.6];
 const LIFT_KIND = { gondola: 'gondola', cable_car: 'cable_car', chair_lift: 'chair_lift', mixed_lift: 'gondola', platter: 'platter', drag_lift: 'platter', 't-bar': 'platter', 'j-bar': 'platter', rope_tow: 'platter', magic_carpet: 'carpet', funicular: 'funicular' };
 export const liftKind = (type) => LIFT_KIND[type] || 'chair_lift';
 /** Beside the number and name of a lift: as high as the letters, so that both stand on one line. */
 const liftGlyph = (k, color) => draw(15, 15, (g, px) => { const l = canvas(28, 28, px), [x, y] = middle(LIFT[k]); l.translate(7.5 - x * 0.92, 6.7 - y * 0.92); l.scale(0.92, 0.92); inked(l, color); l.lineWidth = 1.7; LIFT[k](l); g.drawImage(l.canvas, 0, 0, 28, 28); });
 const liftSign = (k) => sign(COLORS.lift, LIFT[k], { square: true, scale: 0.92 });
 
-const word = (s, size) => (g) => { g.font = `800 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 12, 12); };
+const word = (s, size) => Object.assign((g) => { g.font = `800 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 12, 12); }, { mid: [12, 12] });
 const FOOD = '#9a4a00', CARE = '#04773b', PLAIN = '#3b5270';
 const fork = (g) => { path(g, [10.6, 8], [10.6, 20.4]); g.stroke(); g.beginPath(); g.moveTo(8.2, 8); g.lineTo(8.2, 11); g.quadraticCurveTo(10.6, 14.4, 13, 11); g.lineTo(13, 8); g.stroke(); g.beginPath(); g.moveTo(17.6, 20.4); g.lineTo(17.6, 8); g.quadraticCurveTo(14.8, 11, 15.6, 14.4); g.lineTo(17.6, 14.4); g.stroke(); };
 const ICONS = {
@@ -86,27 +89,29 @@ const ICONS = {
 };
 export const POI_ICON = { hut: 'hut', bivouac: 'bivouac', food: 'food', bar: 'bar', toilets: 'toilets', clinic: 'medical', doctor: 'medical', firstaid: 'medical', pharmacy: 'pharmacy', rescue: 'rescue', aed: 'aed', tickets: 'tickets', peak: 'peak' };
 
-/** The same pictures for lists, as data URLs. Names: the icons above, `lift-<type>`. */
+/** The same pictures for lists, as data URLs, without the shadow that sets them off from the map. Names: the icons above, `lift-<type>`. */
 const urls = new Map();
 export function iconUrl(name) {
-  if (!urls.has(name)) {
-    const d = (name.startsWith('lift-') ? liftSign(liftKind(name.slice(5))) : ICONS[name])(6); // sharp at every size used on a page
-    const c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0);
-    urls.set(name, c.toDataURL());
-  }
-  return urls.get(name);
+  if (urls.has(name)) return urls.get(name);
+  const url = (name.startsWith('lift-') ? liftSign(liftKind(name.slice(5))) : ICONS[name])(6, true, paint).canvas.toDataURL(); // sharp at every size used on a page
+  if (url.length > 200) urls.set(name, url); // an empty picture is tried again
+  return url;
 }
 
+let later = 0, pause = 1500;
+/** Every picture of the map that is not there yet. What the phone could not draw now is tried again. */
 export function addImages(map) {
-  const add = (n, d, o = { pixelRatio: PX }) => { if (!map.hasImage(n)) map.addImage(n, d, o); };
-  for (const d of [0, 1, 2, 3]) { add(`arrow-${d}`, arrow(COLORS[d])); add(`pill-${d}`, ...pill(COLORS[d])); }
-  add('pill-lift', ...pill(COLORS.lift)); add('pill-off', ...pill('#7b8794'));
-  add('arrow-cw', arrow('#b34d00')); add('arrow-ccw', arrow('#006b2c')); add('arrow-in', arrow('#fff')); add('arrow-lift', arrow(COLORS.lift)); add('arrow-off', arrow('#7b8794'));
-  add('both', draw(24, 14, (g) => { for (const [x, d] of [[10, -1], [14, 1]]) { path(g, [x, 3.4], [x + 7 * d, 7], [x, 10.6]); g.closePath(); inked(g, COLORS.lift); g.lineWidth = 1.4; g.stroke(); g.fill(); } }));
-  add('turn', draw(26, 26, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(13, 13, 8.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore(); }));
-  add('shut', draw(24, 24, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(12, 12, 9, 0, 7); g.fillStyle = '#c40d22'; g.fill(); g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(7, 10.5, 10, 3, 1); g.fill(); }));
-  for (const k of Object.keys(LIFT)) { add(`g-${k}`, liftGlyph(k, '#fff')); add(`s-${k}`, liftSign(k)(PX)); }
-  for (const n of Object.keys(ICONS)) add(n, ICONS[n](PX));
+  let missing = false;
+  const add = (n, make) => { if (!map.hasImage(n)) try { const [d, o = { pixelRatio: PX }] = [make()].flat(); map.addImage(n, d, o); } catch { missing = true; } };
+  for (const d of [0, 1, 2, 3]) { add(`arrow-${d}`, () => arrow(COLORS[d])); add(`pill-${d}`, () => pill(COLORS[d])); }
+  for (const [n, c] of [['lift', COLORS.lift], ['off', '#7b8794']]) { add(`pill-${n}`, () => pill(c)); add(`arrow-${n}`, () => arrow(c)); }
+  add('arrow-cw', () => arrow('#b34d00')); add('arrow-ccw', () => arrow('#006b2c')); add('arrow-in', () => arrow('#fff'));
+  add('both', () => draw(24, 14, (g) => { for (const [x, d] of [[10, -1], [14, 1]]) { path(g, [x, 3.4], [x + 7 * d, 7], [x, 10.6]); g.closePath(); inked(g, COLORS.lift); g.lineWidth = 1.4; g.stroke(); g.fill(); } }));
+  add('turn', () => draw(26, 26, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(13, 13, 8.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore(); }));
+  add('shut', () => draw(24, 24, (g, px) => { g.save(); shadow(g, px); g.beginPath(); g.arc(12, 12, 9, 0, 7); g.fillStyle = '#c40d22'; g.fill(); g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(7, 10.5, 10, 3, 1); g.fill(); }));
+  for (const k of Object.keys(LIFT)) { add(`g-${k}`, () => liftGlyph(k, '#fff')); add(`s-${k}`, () => liftSign(k)(PX)); }
+  for (const n of Object.keys(ICONS)) add(n, () => ICONS[n](PX));
+  if (missing && !later) { later = setTimeout(() => { later = 0; if (map.style) addImages(map); }, pause); pause = Math.min(60000, pause * 2); }
 }
 
 // ---------------------------------------------------------------- features

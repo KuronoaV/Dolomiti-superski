@@ -7,7 +7,7 @@ const saint = (s) => s.replace(/\b(sankt|sanct|santa|santo|sant|san|st)\b(?= .)/
 /** Words that may be missing or different in the name on the map ("Alpe Lusia" is there as "Passo Lusia"). */
 const SMALL = /^(di|de|del|della|dei|delle|dal|da|d|la|il|le|lo|i|al|alla|in|im|am|the|of|val|valle|alpe|alp|monte|mont|passo|pass|rifugio|rif|hutte|hut|baita|malga|utia|ristorante|restaurant|bar|hotel|albergo|gasthof)$/;
 /** Typing only one of these means: the nearest ones. */
-const KINDS = [[/^(wc|toilets?|toilettes?|bagn[oi]|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt)$/, ['doctor', 'clinic']],
+const KINDS = [[/^(wc|(public )?toilets?|toilettes?|bagn[oi]( pubblic[oi])?|servizi( i\w*)?|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt)$/, ['doctor', 'clinic']],
   [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|huts?|hutten?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']],
   [/^((ufficio|uffici|cassa|casse|biglietteria) )?(ski ?pass(es)?|skipasse|biglietteri[ae]|biglietti|cass[ae]|tickets?|ticket (office|desk|shop|machine)s?|ski ?pass (office|desk|machine)s?|kassen?|skipassburo)$/, ['tickets']]];
 const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3, tickets: 4 };

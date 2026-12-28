@@ -48,12 +48,15 @@ run('signs: no border, and the glyph in the middle', {}, async (app, p) => {
   for (const [n, o] of Object.entries(found)) { assert.ok(Math.abs(o.x) <= 0.3 && Math.abs(o.y) <= 0.3, `${n} is off the middle by ${o.x.toFixed(2)}, ${o.y.toFixed(2)} of 28`); assert.ok(o.wide > 8, `${n} has a glyph`); assert.equal(o.rim, 0, `${n} has a border`); }
 });
 
-run('the glass is frosted: a fine pattern behind it cannot be made out', {}, async (app, p) => {
+// Safari's engine leaves every backdrop filter out of the pictures it takes for a test (the same values on Linux and on a Mac with its own graphics). There the words are measured on solid panes, and the glass on the screen of a simulated iPhone: tests/iphone.
+const GLASS = process.env.BROWSER !== 'webkit';
+if (GLASS) run('the glass is frosted: a fine pattern behind it cannot be made out', {}, async (app, p) => {
   await app.open(); const { bare, ...glass } = await throughGlass(p); assert.ok(bare > 200, `the pattern itself: ${bare}`);
   for (const [kind, seen] of Object.entries(glass)) assert.ok(seen <= 12, `${kind}: the pattern shows through (${JSON.stringify(glass)})`);
 });
 
-for (const [name, locale, photo] of [['map, Italian', 'it-IT', false], ['satellite, English', 'en-GB', true]]) run(`every word on the glass can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, prefs: { intro: 1, ...(photo ? { photo: true } : {}) } }, async (app, p) => {
+const LOOKS = [['on glass, map, Italian', 'it-IT', {}], ['on glass, satellite, English', 'en-GB', { photo: true }], ['with less transparency, map, English', 'en-GB', { solid: true }], ['with less transparency, satellite, Italian', 'it-IT', { solid: true, photo: true }]];
+for (const [name, locale, prefs] of LOOKS.filter(([, , o]) => (GLASS ? !(o.solid && o.photo) : o.solid))) run(`every word can be read: ${name}`, { at: '2026-12-28T14:20:00Z', here: { lon: 11.8738, lat: 46.4983 }, locale, prefs: { intro: 1, ...prefs } }, async (app, p) => {
   const faint = [], look = async (page) => { await p.waitForTimeout(500); const all = await measure(p); assert.ok(all.length > 5, page); for (const w of all) if (w.ratio < w.need) faint.push(`${page}: "${w.s}" ${w.ratio.toFixed(2)}`); };
   await app.open(); await look('map'); await app.home('Selva'); await p.click('#btnGps'); await p.waitForSelector('#notes .note'); await p.waitForTimeout(1500); await look('late warning');
   for (const [tab, page] of [['#tabRoute', 'directions'], ['#tabSr', 'Sellaronda'], ['#tabEat', 'eat'], ['#tabLifts', 'lifts'], ['#tabSos', 'SOS'], ['#btnMenu', 'menu']]) { await p.click(tab); await look(page); if (page === 'eat') { await p.click('#eatList button'); await look('place to eat'); } await p.click('#btnClose'); }

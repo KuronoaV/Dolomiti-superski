@@ -79,7 +79,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Routes:** several hundred journeys in and between all areas, at every difficulty, each step checked to start where the last one ends, to go
   downhill on pistes and in the allowed direction on lifts, inside the opening hours.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
-- **Looks:** every word on the glass panes has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border (measured).
+- **Looks:** measured on pictures of the screen: the glass blurs what is behind it, every word on it has enough contrast on the map and on the satellite
+  picture, and every map symbol is centred and has no border.
 - **Safari on a simulated iPhone** (iOS 18.6 and 26.2): start, position, search, directions, navigation, all pages, download, start without a network.
   The simulators on GitHub's virtual Macs cannot draw 3D graphics, so there the app runs without the map. The map itself, with 3D and satellite
   picture, was tested with WebKit on a Mac with Apple graphics.

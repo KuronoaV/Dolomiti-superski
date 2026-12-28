@@ -8,7 +8,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
-import { open, close, trail, toast, setDock, room, redraw, isOpen, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
+import { open, close, trail, toast, setDock, room, redraw, isOpen, announce, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass } from './gps.js';
 import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -126,7 +126,8 @@ export function recheck() {
   const n = S.nav; if (!n || working || n.done || n.on || !live()) return;
   const c = closedNow(today()), x = n.route.steps.find((s, i) => (i > n.step || (i === n.step && s.k === 'lift' && !n.view.riding)) && (s.k === 'lift' ? c.closed.has(s.lift) : s.k === 'piste' && s.legs.some((l) => l.e && c.closedPistes.has(l.e.piste))));
   if (!x || n.shut === x) return;
-  n.shut = x; speak(`${x.k === 'lift' ? liftName(liftOf(x.lift)) : pisteName(pisteOf(x.piste))}: ${t(x.k === 'lift' ? 'repClosed' : 'repClosedP')}.`, true); reroute('shut');
+  const why = `${x.k === 'lift' ? liftName(liftOf(x.lift)) : pisteName(pisteOf(x.piste))}: ${t(x.k === 'lift' ? 'repClosed' : 'repClosedP')}.`;
+  n.shut = x; speak(why, true); reroute('shut', why);
 }
 function voice(p) {
   const n = S.nav, steps = n.route.steps, shut = shutLift();
@@ -185,9 +186,12 @@ export function navWarning() {
   return null;
 }
 
+/** A lift on the way has closed, or there is no way: a time of arrival would be invented. */
+const ended = () => !!S.nav.no || !!shutLift() || /^liftShut/.test(navWarning()?.key || '');
+
 // ---------------------------------------------------------------- a new way when the skier has left the route
 let working = false;
-export async function reroute(byHand = false) {
+export async function reroute(byHand = false, why = '') {
   const n = S.nav, since = Date.now() - (n?.tried || 0); if (!n || working) return;
   // Without a way out: try again quietly, after a minute or some distance.
   if (!byHand && (since < 15000 || (n.no && since < 60000 && metres(...here(), ...n.noAt) < 150))) return;
@@ -209,13 +213,13 @@ export async function reroute(byHand = false) {
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, n.to, o);
     if (!r.ok) {
-      const why = [r.reason, r.needs, ...(r.lifts || [])].join(); n.finding = false; if (byHand !== 'shut') { n.no = r; n.noAt = from.p; }
-      if (byHand || why !== n.why) speak(failText(r, true).text);
+      const key = [r.reason, r.needs, ...(r.lifts || [])].join(); n.finding = false; if (byHand !== 'shut') { n.no = r; n.noAt = from.p; }
+      if (byHand || key !== n.why) speak(failText(r, true).text);
       if (byHand && !n.view.lost) toast(failText(r, true).text, 8000); // still on the old way: its card stays, the answer stands beside it
-      n.why = why; show(true); return;
+      n.why = key; show(true); return;
     }
     S.route = r; S.homeAfter = afterHome(r, n.to); begin(r, n.to); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
-    if (ride) { S.nav.on = { ...ride, off: 0, left: metres(...here(), ...from.p) }; speak(`${t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })} ${spokenStep(r.steps[0])}`); } else { if (byHand) toast(t('newRoute'), 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
+    if (ride) { S.nav.on = { ...ride, off: 0, left: metres(...here(), ...from.p) }; speak(`${t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })} ${spokenStep(r.steps[0])}`); } else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
     S.nav.said.add('go0'); show(true); nav.changed();
   } finally { working = false; }
 }
@@ -223,9 +227,9 @@ export async function reroute(byHand = false) {
 // ---------------------------------------------------------------- what is on the screen
 function card() {
   const n = S.nav, v = n.view, steps = n.route.steps, s = steps[n.step], x = steps[n.step + 1], on = sure(), shut = shutLift(), kids = [];
-  const big = (sign, far, what, sub) => h('div', { class: 'main' }, sign, h('div', { class: 'words', 'aria-live': 'polite' }, far && h('div', { class: 'far', id: 'navFar' }, far), h('div', { class: 'what', id: 'navText' }, what), sub && h('div', { class: 'sub' }, sub)));
+  const big = (sign, far, what, sub) => h('div', { class: 'main' }, sign, h('div', { class: 'words' }, far && h('div', { class: 'far', id: 'navFar' }, far), h('div', { class: 'what', id: 'navText' }, what), sub && h('div', { class: 'sub' }, sub)));
   const now = (y, extra) => h('button', { class: 'now', onclick: () => open('navlist') }, y.sign, h('span', {}, h('em', {}, `${extra} `), y.name || y.title), svg('next', 20));
-  if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), itemName(n.to)), h('div', { class: 'steer', style: 'grid-template-columns:1fr' }, h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
+  if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), itemName(n.to)), h('div', { class: 'steer' }, h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
   if (n.on) return [big(h('span', { class: 'sign lift xl' }, svg(LIFT_ICON[n.on.lift.type] || 'chair', 48)), dist(n.on.left), t('stayOn', { l: liftName(n.on.lift) })), now(stepText(s, 's'), `${t('thenT')}:`)];
   if (n.finding && v.lost) return [big(h('span', { class: 'turn' }, svg('refresh', 46)), null, t('offRoute'))];
   if (v.lost && n.no) return [big(h('span', { class: 'turn' }, svg('warn', 46)), null, t(n.no.reason === 'near' ? 'arriveAt' : 'noWayHere'), failText(n.no, true).text), h('div', { class: 'steer' }, h('button', { id: 'recalc', onclick: () => reroute(true) }, svg('refresh', 24), t('recalc')), h('button', { onclick: () => open('sos') }, svg('phone', 24), t('sos')))];
@@ -251,10 +255,10 @@ function card() {
 function setVoice(on) { const n = S.nav; S.voice = on; saved.set('voice', on); if (on) { unlock(); say(spokenStep(n.route.steps[n.step])); } else hush(); show(true); }
 function bar() {
   const n = S.nav, arrive = n.route.arrive + navDelta(), left = Math.max(1, Math.round(arrive - (navAt() + navDelta()))), long = left >= 60 ? `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : `${left} ${t('min')}`;
-  const known = !n.no && !shutLift(), done = n.done && hm(rome(new Date(n.done.at)).min); // with no way on, a time of arrival would be invented
+  const known = !ended(), done = n.done && hm(rome(new Date(n.done.at)).min);
   return [h('button', { class: 'eta', id: 'navList', 'aria-label': t('steps'), onclick: () => open('navlist') }, h('b', {}, done || (known ? hm(arrive) : '–')), !done && known ? h('small', { class: 'line' }, h('span', {}, long), h('span', {}, ` ${dist(n.tracker.remaining)}`)) : h('small', {}, t(done ? 'arriveT' : 'arriveNo'))),
-    h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 27)),
-    h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
+    h('button', { class: 'round', id: 'navVoice', 'aria-pressed': String(S.voice), 'aria-label': t(S.voice ? 'voiceOn' : 'voiceOff'), onclick: () => setVoice(!S.voice) }, svg(S.voice ? 'voice' : 'mute', 26)),
+    h('button', { class: 'round sos', id: 'navSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, h('b', {}, 'SOS')), h('button', { class: 'round', id: 'navPocket', 'aria-label': t('pocket'), onclick: pocket }, svg('pocket', 26)),
     !n.done && h('button', { id: 'navEnd', onclick: endNav }, t('end'))]; // after the arrival the card has the only button that ends it
 }
 export function show(force) {
@@ -265,8 +269,9 @@ export function show(force) {
   // Redraw only what changed, so that a tap is never lost under the finger.
   const key = [n.step, dist(v.left), v.joined, v.lost, v.weak, !!n.done, v.riding, v.m < 45, !!n.finding, n.no && n.why, on, live(), n.on && dist(n.on.left), shutLift()?.i, opens(n.route.steps[n.step]), S.gps, v.away !== null && v.away > 60 ? dist(v.away) : '', force ? Math.random() : ''].join();
   fill($('navCard'), key, card);
+  const text = $('navText').textContent; if (text !== n.read) { n.read = text; announce(text); } // for a screen reader: each instruction once, not every ten metres
   fill($('navWarn'), w ? w.key + w.head + (w.text || '') : '', () => (w ? h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))) : []));
-  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.no, !!n.done, !!shutLift()].join(), bar);
+  fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.done, ended()].join(), bar);
   if (w && w.say && !n.warned.has(w.key)) { n.warned.add(w.key); navigator.vibrate?.([300, 120, 300]); speak(w.say); }
   if ($('pocket')) pocketText();
   if (isOpen('navlist') && force) redraw('navlist');
@@ -285,7 +290,7 @@ function lookAt(s) { S.sheet && close(); if (s.line.length < 2) return; S.nav.us
 
 PAGES.navlist = () => {
   const n = S.nav; if (!n) return { title: '', body: [] };
-  const d = navDelta(), on = sure(), time = n.no || shutLift() ? () => null : hm;
+  const d = navDelta(), on = sure(), time = ended() ? () => null : hm;
   return { title: t('steps'), sub: itemName(n.to), body: [
     box('', on ? 'info' : 'locate', '', t(on ? 'tapShow' : 'tapHere')),
     cells(n.route.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: i < n.step ? svg('check', 22) : time(s.t0 + d), rightSub: on ? null : t('stepHere'), more: false, onclick: () => { if (on) { lookAt(s); return; } close(); goStep(i); }, attrs: { 'aria-current': i === n.step ? 'step' : null } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(n.to), right: time(n.route.arrive + d), more: false, onclick: close })),
@@ -295,7 +300,7 @@ PAGES.navlist = () => {
 
 // ---------------------------------------------------------------- pocket mode: dark, big, safe against gloves and pockets
 function pocketText() {
-  const n = S.nav, steps = n.route.steps, x = steps[n.step + 1], v = n.view, s = steps[n.step], w = navWarning(), on = sure() && v.joined && !v.lost, arrive = n.done || n.no || shutLift() ? '' : `${t('arriveT')} ${hm(n.route.arrive + navDelta())}`;
+  const n = S.nav, steps = n.route.steps, x = steps[n.step + 1], v = n.view, s = steps[n.step], w = navWarning(), on = sure() && v.joined && !v.lost, arrive = n.done || ended() ? '' : `${t('arriveT')} ${hm(n.route.arrive + navDelta())}`;
   // The same instruction as on the card: at the bottom of a lift it is that lift, not what comes after it, and never one that has closed.
   const shut = shutLift(), atLift = s.k === 'lift' && !v.riding && v.m < 45;
   const far = n.done || n.no || shut || atLift ? '' : n.on ? dist(n.on.left) : on ? dist(v.left) : '';

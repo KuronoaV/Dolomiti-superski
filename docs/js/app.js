@@ -7,7 +7,7 @@ import { planTour, tourLifts, findHomes, DEADLINE, CAUTION } from './tour.js';
 import { loadJson, photoIndex, warm } from './store.js';
 import { t, setLang, getLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
-import { open, close, redraw, toast, setDock, room, events, isOpen } from './sheet.js';
+import { open, close, redraw, toast, setDock, room, events, isOpen, announce } from './sheet.js';
 import { gps, startGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, ringHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from './pages.js';
@@ -20,17 +20,17 @@ const regions = () => S.net.regions.map((r) => ({ ...r, label: areaShort(r.id), 
 
 // ---------------------------------------------------------------- controls over the map
 const ui = $('ui');
-ui.append(h('div', { id: 'top' }, h('div', { id: 'bar' }), h('div', { id: 'notes', style: 'display:grid;gap:8px' })), h('div', { id: 'left' }), h('div', { id: 'side' }), h('div', { id: 'dock' }));
+ui.append(h('div', { id: 'top' }, h('div', { id: 'bar' }), h('div', { id: 'notes', style: 'display:grid;gap:8px' })), h('div', { id: 'left' }), h('div', { id: 'side' }), h('div', { id: 'dock' }), h('div', { id: 'live', 'aria-live': 'polite' }));
 
 function side() {
   const three = !!S.map?.is3d, key = [three, S.photo, S.follow, S.gps, S.mapState, getLang(), !!S.nav].join();
   fill($('side'), key, () => [
     h('div', { class: 'glass stack' },
-      h('button', { id: 'btnPhoto', class: S.photo ? 'on' : '', 'aria-label': t(S.photo ? 'toMap' : 'toPhoto'), 'aria-pressed': String(S.photo), onclick: togglePhoto }, svg('photo', 30)),
-      h('button', { id: 'btn3d', class: three ? 'on' : '', 'aria-label': t(three ? 'view2d' : 'view3d'), 'aria-pressed': String(three), onclick: () => (S.map ? S.map.toggle3d() : sayNoMap()) }, h('b', {}, '3D'))),
+      h('button', { id: 'btnPhoto', class: S.photo ? 'on' : '', 'aria-label': t('toPhoto'), 'aria-pressed': String(S.photo), onclick: togglePhoto }, svg('photo', 30)),
+      h('button', { id: 'btn3d', class: three ? 'on' : '', 'aria-pressed': String(three), onclick: () => (S.map ? S.map.toggle3d() : sayNoMap()) }, h('b', {}, '3D'))),
     h('div', { class: 'glass stack zoom' }, h('button', { id: 'zoomIn', 'aria-label': t('zoomIn'), onclick: () => S.map?.zoomBy(1) }, svg('plus', 28)), h('button', { id: 'zoomOut', 'aria-label': t('zoomOut'), onclick: () => S.map?.zoomBy(-1) }, svg('minus', 28))),
     h('button', { class: `glass fab${S.follow ? ' on' : ''}${S.gps === 'wait' ? ' wait' : ''}`, id: 'btnGps', 'aria-label': t(S.nav ? 'recentre' : 'locate'), 'aria-pressed': String(S.gps !== 'off'), onclick: tapLocate }, svg(S.gps === 'on' ? 'located' : 'locate', 30))]);
-  fill($('left'), getLang(), () => h('button', { class: 'glass sos fab', id: 'tabSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'));
+  fill($('left'), getLang(), () => h('button', { class: 'glass sos fab', id: 'tabSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, h('b', {}, 'SOS')));
 }
 function dock() {
   const tab = (id, icon, label, page) => h('button', { id, onclick: () => { S.fail = null; open(page); } }, svg(icon, 27), h('span', {}, t(label)));
@@ -51,12 +51,13 @@ function homeNote() {
   if (p.latest && p.latest - min < 45) return note('caution', 'home', by, p.pass ? t('passOk', { p: p.pass.name, t: hm(p.pass.time) }) : null, goHome);
   return by ? note('ok', 'home', by, p.pass ? t('passOk', { p: p.pass.name, t: hm(p.pass.time) }) : null, goHome) : null;
 }
+let told = ''; // the warning a screen reader has read, without its numbers: they change every minute
 /** From the warning straight to the way home. */
 function goHome() { S.to = homeItem(); S.from = { type: 'gps' }; S.when = null; S.route = null; S.fail = null; open('directions'); find('route', 'directions', { from: S.from, to: S.to }); }
 function top() {
   fill($('bar'), [getLang(), S.pass, !!S.passes].join(), () => h('div', { class: 'glass searchbar' },
     h('button', { id: 'btnSearch', onclick: () => openSearch() }, svg('search', 26), h('span', {}, h('b', {}, t('search')), h('small', { id: 'btnPass' }, passName()))),
-    h('button', { class: 'round sos', id: 'barSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, 'SOS'), h('button', { class: 'round', id: 'btnMenu', 'aria-label': t('menu'), onclick: () => open('menu') }, svg('menu', 28))));
+    h('button', { class: 'round sos', id: 'barSos', 'aria-label': t('sosTitle'), onclick: () => open('sos') }, h('b', {}, 'SOS')), h('button', { class: 'round', id: 'btnMenu', 'aria-label': t('menu'), onclick: () => open('menu') }, svg('menu', 28))));
   const list = [];
   if (S.mapState === 'loading') list.push(['load', () => note('', 'peaks', t('loading'))]);
   if (S.mapState === 'nowebgl') list.push(['nogl', () => note('caution', 'warn', t('noWebgl'))]);
@@ -69,13 +70,13 @@ function top() {
   else if (m.state === 'partial' && saved.get('offline')) list.push([`dl${m.error}`, () => note('caution', 'save', t(m.error === 'full' ? 'offlineFull' : 'offlineFail'), null, () => offline.download('map'))]);
   if (S.update) list.push(['update', () => note('', 'refresh', t('update'), null, () => S.update.postMessage('update'), { id: 'update' })]);
   if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
-  if (S.net) { const x = homeNote(); if (x) list.push([`home${x.textContent}`, () => x]); }
+  if (S.net) { const x = homeNote(), said = x && !x.classList.contains('ok') ? [...x.querySelector('.grow').childNodes].map((y) => y.textContent.replace(/\.$/, '')).join('. ') : '', like = said.replace(/\d/g, ''); if (x) list.push([`home${x.textContent}`, () => x]); if (like !== told) { told = like; if (said) announce(said); } }
   if (S.pos && stale()) { const n = Math.max(1, Math.round((Date.now() - S.posAt) / 60000)); list.push([`stale${n}`, () => note('caution', 'locate', t('gpsStale', { n }))]); }
   if (S.route && !S.nav && !S.sheet) { const n = S.route.tour ? t('sellaronda') : itemName(S.routeTo); list.push([`route${n}`, () => h('div', { class: 'glass note', style: 'padding:6px 6px 6px 16px' }, h('button', { id: 'backroute', class: 'grow', style: 'display:flex;align-items:center;gap:12px;min-height:48px', onclick: showRoute }, svg('list', 26), h('span', {}, n)), h('button', { class: 'round', id: 'dropRoute', 'aria-label': t('close'), onclick: () => { S.route = null; S.map?.setRoute(null); render(); } }, svg('close', 24)))]); }
   const key = $('notes').dataset.key; fill($('notes'), [getLang(), ...list.map((x) => x[0])].join('|'), () => list.map((x) => x[1]()));
   if ($('notes').dataset.key !== key) requestAnimationFrame(setDock);
 }
-function render() { document.title = t('app'); document.documentElement.lang = getLang(); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); document.documentElement.toggleAttribute('data-photo', !!S.photo); top(); side(); dock(); if (S.nav) showNav(); }
+function render() { document.title = t('app'); document.documentElement.lang = getLang(); for (const x of [$('map'), $('map').querySelector('canvas')]) x?.setAttribute('aria-label', t('mapT')); document.documentElement.toggleAttribute('data-solid', !!saved.get('solid')); document.documentElement.toggleAttribute('data-photo', !!S.photo); top(); side(); dock(); if (S.nav) showNav(); }
 
 /** A phone may stop the page while it draws the map (graphics memory). After one such start the map is drawn lighter, after two it stays off for a week or until asked for: search, directions and SOS must always open. */
 const tries = () => { const x = saved.get('mapTry'); return x && today() < x.until ? x : null; };

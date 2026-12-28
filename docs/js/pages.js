@@ -8,7 +8,7 @@ import { t, setLang, getLang, cap } from './i18n.js';
 import { h, svg, dist, mb } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
-import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, showRow } from './sheet.js';
+import { PAGES, open, close, redraw, btn, link, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
 import { status, plan, closedNow, ringHome, checkHome } from './plans.js';
 import { stepText } from './words.js';
@@ -63,7 +63,12 @@ export function statusOf(l) {
   if (r) return { k: 'open', label: t('repOpen'), r };
   return { k: 'unknown', label: t('repUnknown') };
 }
-const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => { S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps(); open('directions'); } }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
+/** From a place straight to the way there. The form comes first while something is open: the difficulty was never chosen, the position is not known yet, or a later start is planned. From the way it is one step back. */
+function takeMe(i) {
+  S.to = i; S.route = null; S.fail = null; if (S.from.type === 'gps') startGps();
+  if (saved.get('max') && when().now && S.from.type === 'gps' && S.pos && !stale()) find('route', 'directions', { from: S.from, to: i }); else open('directions');
+}
+const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe(i) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; S.route = null; S.fail = null; open('directions'); }, 'start', { id: 'fromHere' }), extra);
 const passLine = (l) => { const p = passOf(), c = covered(); if (!p) return null; if (c.has(l.id)) return box('good', 'ticket', t('passYes'), passName()); return (p.ask || []).includes(l.id) ? box('caution', 'ticket', t('passAsk'), passName()) : box('caution', 'ticket', t('passNo'), passName()); };
 function avoidTile(kind, id) {
   const set = S.shut[kind], shut = set.has(id), lift = kind === 'lifts';
@@ -109,18 +114,18 @@ const passRow = () => row({ sign: plainSign('ticket'), title: passName(), sub: t
 function whenPicker() {
   const w = when(), now = rome(), tm = nextDay(now.date);
   return group(t('leave'), h('div', { class: 'two' },
-    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { S.when = e.target.value === 'now' ? { ...rome(), now: true } : { date: e.target.value, min: w.min, now: false }; redraw(); } },
+    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { S.when = e.target.value === 'now' ? { ...rome(), now: true } : { date: e.target.value, min: when().min, now: false }; redraw(); } },
       h('option', { value: 'now', selected: !!w.now }, t('now')), h('option', { value: now.date, selected: !w.now && w.date === now.date }, t('today')), h('option', { value: tm, selected: !w.now && w.date === tm }, t('tomorrow'))),
-    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false }; redraw(); } } })));
+    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false }; document.getElementById('day').value = w.date; } } })));
 }
 /** Why there is no route, in words: { title, text }. now: for this moment, not for a chosen time. */
 export function failText(f, now = false) {
   const l = f.at !== null && f.at !== undefined ? liftName(liftOf(f.at)) : '', n = (f.lifts || []).slice(0, 4).map((i) => liftName(liftOf(i))).join(', ');
-  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t(now ? 'nrHoursNow' : 'nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t('needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
+  const text = { none: t('nrNone'), difficulty: t('nrDifficulty', { c: f.needs ? t(`d${f.needs}`) : '' }), pass: t('nrPass', { n }), season: t('nrSeason'), hours: t(now ? 'nrHoursNow' : 'nrHours'), closed: t('nrClosed'), far: t('nrFar', { m: f.distance ? dist(f.distance) : '' }).replace(' ()', ''), offnet: t('nrOff'), unsafe: t('nrUnsafe'), needGps: t(S.gps === 'wait' ? 'noFix' : 'needGps'), near: t('nrNear', { m: dist(f.distance || 0) }),
     tour: `${t('nrTour')} ${f.detail === 'closed' && l ? t('nrTourAt', { l, t: hm(f.time) }) : l ? t('nrTourLift', { l }) : ''}`.trim() }[f.reason] || t('nrNone');
   return { title: f.reason === 'needGps' || f.reason === 'near' ? '' : t('noRoute'), text };
 }
-const failBox = (f) => { const x = failText(f); return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
+const failBox = (f) => { const x = failText(f, !!when().now); if (f.reason === 'hours' && S.to && S.to === homeItem()) x.text += ` ${t('homeNoText')}`; return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
 let busy = false;
 export async function find(kind, page, job) {
   if (busy) return;
@@ -144,7 +149,7 @@ PAGES.directions = () => (S.to ||= homeItem(), {
       row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: chooseTo }),
       S.to && S.from.type !== 'gps' && row({ sign: plainSign('swap'), title: t('swap'), more: false, onclick: () => { [S.from, S.to] = [S.to, S.from]; S.fail = null; redraw(); } })),
     S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow()), box('', 'info', '', t('checkOpen'))],
-  foot: btn('main', t(busy ? 'finding' : S.to ? 'find' : 'toFirst'), () => (S.to ? find('route', 'directions', { from: S.from, to: S.to }) : chooseTo()), S.to ? 'go' : 'flag', { id: 'find', disabled: busy }), // never a dead button: it always does the next thing
+  foot: btn('main', t(busy ? 'finding' : S.to ? 'find' : 'toFirst'), () => { if (!S.to) { chooseTo(); return; } saved.set('max', S.max); find('route', 'directions', { from: S.from, to: S.to }); }, S.to ? 'go' : 'flag', { id: 'find', disabled: busy }), // never a dead button: it always does the next thing
 });
 
 // ---------------------------------------------------------------- the route found
@@ -229,10 +234,11 @@ PAGES.lifts = () => {
     all.sort((a, b) => (L.area === 'near' ? a.m - b.m : order[a.st.k] - order[b.st.k] || a.l.name.localeCompare(b.l.name)));
     list.replaceChildren(...all.slice(0, L.limit).map(({ l, st }) => h('li', {}, row({ sign: liftSign(l.type), title: liftName(l), sub: [h('b', { style: colour[st.k] || null }, st.label), ` · ${hoursText(l)}`], more: false, attrs: { 'aria-label': [liftName(l), t(l.type), st.label, hoursText(l)].join(', ') }, onclick: () => showItem(item('lift', l.id), { back: () => open('lifts') }) }))));
     if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
+    more.style.minHeight = L.text ? '60vh' : ''; // room to keep the field at the top with one hit
     more.replaceChildren(...(all.length > L.limit ? [btn('', `${t('showAll')} (${all.length - L.limit})`, () => { L.limit += 80; draw(); }, 'plus')] : []));
   };
   draw();
-  const input = h('input', { type: 'search', id: 'liftQ', placeholder: t('findLift'), 'aria-label': t('findLift'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: L.text, oninput: (e) => { L.text = e.target.value; draw(); } });
+  const input = h('input', { type: 'search', id: 'liftQ', onfocus: () => rise(input), placeholder: t('findLift'), 'aria-label': t('findLift'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: L.text, oninput: (e) => { L.text = e.target.value; draw(); rise(input); } });
   body.push(chipRow('liftArea', [['near', t('nearMe')], ['sr', t('sellaronda')], ...AREAS.map((a) => [a, areaShort(a)])], L.area, (v) => { L.area = v; L.limit = 60; redraw(); }), seg('liftState', [['all', t('allS')], ['open', t('openS')], ['closed', t('closedS')], ['unknown', t('unknownS')]], L.state, (v) => { L.state = v; redraw(); }), h('label', { class: 'find' }, svg('search', 24), input), list, more, quiet(t('publishedHours', { d: niceDate(S.net.hoursDate) })));
   return { title: t('status'), body, after: (el, fresh) => { if (fresh && (status.state === 'idle' || (status.state !== 'loading' && !status.current && navigator.onLine))) status.refresh(); } };
 };
@@ -249,7 +255,7 @@ const where = () => `${S.pos.lat.toFixed(5)}, ${S.pos.lon.toFixed(5)}`;
 /** The parts of the emergency page that change with every step. The buttons to call never move or change. */
 function sosPlace() {
   const near = nearText();
-  return S.pos ? h('div', { class: `box ${stale() ? 'late' : ''}` }, h('div', {}, h('b', {}, t('sosWhere')), h('span', { class: 'coords', id: 'coords' }, where()), h('span', { class: 'small' }, [t('accuracy', { m: `${Math.round(S.pos.accuracy)} m` }), S.pos.ele ? t('elevation', { m: `${Math.round(S.pos.ele)} m` }) : '', stale() ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : ''].filter(Boolean).join(', ')), near && h('span', {}, `${t('sosNear')}: ${near}`)), h('button', { class: 'round', style: 'background:var(--quiet)', 'aria-label': t('copy'), onclick: (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(where()).then(() => b.replaceChildren(svg('check', 26))); } }, svg('copy', 26)))
+  return S.pos ? h('div', { class: `box ${stale() ? 'late' : ''}` }, h('div', {}, h('b', {}, t('sosWhere')), h('span', { class: 'coords', id: 'coords' }, where()), h('span', { class: 'small' }, [t('accuracy', { m: `${Math.round(S.pos.accuracy)} m` }), S.pos.ele ? t('elevation', { m: `${Math.round(S.pos.ele)} m` }) : '', stale() ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : ''].filter(Boolean).join(', ')), near && h('span', {}, `${t('sosNear')}: ${near}`)), h('button', { class: 'round', 'aria-label': t('copy'), onclick: (e) => { const b = e.currentTarget; navigator.clipboard?.writeText(where()).then(() => b.replaceChildren(svg('check', 26))); } }, svg('copy', 26)))
     : [box('', 'locate', t('sosWhere'), t('sosNoPos')), btn('main', S.gps === 'wait' ? t('waitGps') : t('locate'), () => { startGps(true); redraw(); }, 'locate', { id: 'sosGps' })];
 }
 function sosMed() {
@@ -306,7 +312,7 @@ PAGES.areas = () => {
   return { title: t('areas'), back: () => open('menu'), body: [cells(AREAS.map((a) => row({ sign: plainSign('peaks'), title: areaName(a), sub: t('areaFacts', { l: sum.get(a).l, k: Math.round(sum.get(a).m / 1000) }), onclick: () => { close(); const r = S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)); const ls = S.net.lifts.filter((l) => l.area === a).flatMap((l) => l.line); S.map?.fit(ls.length ? ls : r, room()); } }))), quiet(t('areasNote'))] };
 };
 PAGES.legend = () => {
-  const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('img', { src: iconUrl(n), width: 38, height: 38, alt: '' }), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
+  const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('span', { class: 'sign pic' }, h('img', { src: iconUrl(n), alt: '' })), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
   return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
     h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm'))), box('caution', 'warn', '', t('firstAidNote'))] };
 };

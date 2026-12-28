@@ -5,7 +5,7 @@ import { fold, search } from './search.js';
 import { t, getLang, cap } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { AREAS } from './tour.js';
-import { PAGES, open, redraw, row, box, cells, chipRow, quiet, btn, linkRow } from './sheet.js';
+import { PAGES, open, redraw, row, box, cells, chipRow, quiet, btn, linkRow, rise } from './sheet.js';
 import { showItem } from './pages.js';
 
 const RATED = { mi: 0, green: 1, bib: 1, gm: 2, es: 3, gr: 3, sf: 2 };
@@ -101,14 +101,14 @@ PAGES.eat = () => {
     const all = eatList();
     list.replaceChildren(...all.slice(0, F.limit).map(({ i, o, e, m, shut }) => h('li', {}, row({ sign: kindIcon(i), title: placeName(o), sub: [shut && h('span', { class: 'shut' }, season(e).short), best(e) && h('span', { class: 'prize' }, best(e)), h('span', { class: 'clip' }, about(e) || `${cap(t(`ty_${e.t}`))}, ${areaShort(o.a)}`)], right: e.p ? euro(e.p) : null, rightSub: dist(m), more: false, cls: 'tallrow', onclick: () => showItem(i, { back: () => open('eat') }) }))));
     if (!all.length) list.append(h('li', { class: 'pad mute' }, t('nothing')));
+    more.style.minHeight = F.text ? '60vh' : ''; // room to keep the field at the top with one hit
     more.replaceChildren(...(all.length > F.limit ? [btn('', `${t('showAll')} (${all.length - F.limit})`, () => { F.limit += 60; draw(); }, 'plus')] : []));
   };
-  const input = h('input', { type: 'search', id: 'eatQ', placeholder: t('searchShort'), 'aria-label': t('searchShort'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: F.text, oninput: (ev) => { F.text = ev.target.value; F.limit = 40; draw(); } });
+  const input = h('input', { type: 'search', id: 'eatQ', onfocus: () => rise(input), placeholder: t('searchShort'), 'aria-label': t('searchShort'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: F.text, oninput: (ev) => { F.text = ev.target.value; F.limit = 40; draw(); rise(input); } });
   draw();
   return { title: t('eatT'), body: [
-    h('label', { class: 'find' }, svg('search', 24), input),
     chipRow('eatWhere', [['piste', t('eatOnPiste')], ['village', t('eatVillage')], ['all', t('eatAll')], ...AREAS.map((a) => [a, areaShort(a)])], F.where, (v) => change('where', v)),
     chipRow('eatKind', [['all', t('allS')], ['hut', t('chHut')], ['restaurant', t('chFood')], ['pizzeria', cap(t('many_pizzeria'))], ['bar', t('chBar')]], F.kinds, (v) => change('kinds', v)),
     chipRow('eatPrice', [['award', t('eatAwards'), 'star'], [1, '€'], [2, '€€'], [3, '€€€']], [F.award ? 'award' : null, F.price], (v) => (v === 'award' ? change('award', !F.award) : change('price', F.price === v ? 0 : v))),
-    quiet(t(S.pos && !stale() ? 'eatFromYou' : 'eatFromMap')), list, more, quiet(t('priceRule'), ' ', t('openUnknown'))] };
+    h('label', { class: 'find' }, svg('search', 24), input), quiet(t(S.pos && !stale() ? 'eatFromYou' : 'eatFromMap')), list, more, quiet(t('priceRule'), ' ', t('openUnknown'))] };
 };

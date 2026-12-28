@@ -75,12 +75,14 @@ const P = {
   straight: '<path d="M12 21V4"/><path d="m6.5 9.5 5.5-6 5.5 6"/>',
   uturn: '<path d="M18.5 20.5V9.5a5 5 0 0 0-10 0v8"/><path d="m4 13.5 4.5 4.5 4.5-4.5"/>',
 };
+/** How far the middle of a drawing lies beside the middle of its grid, measured on its pixels: taken back below, so that every symbol stands in the middle of its circle or button. Chevrons keep their own place: the eye centres them by their point. */
+const OFF = { loop: [0, 0.85], peaks: [0, 1.1], key: [0, -1], cablecar: [0, -0.7], train: [0, 0.7], chair: [0, -0.45], carpet: [0, -0.45], drag: [0, -0.3], walk: [0, -0.4], flag: [0.25, 0.4], pass: [0, 0.5], check: [0, 0.5], undo: [-0.25, 0.75], food: [-0.25, 0.25], left: [-0.75, 0], right: [0.75, 0], halfleft: [-1.1, 0.65], halfright: [1.1, 0.65], straight: [0, 0.25], uturn: [-0.75, 0.5] };
 export const LIFT_ICON = { gondola: 'gondola', mixed_lift: 'gondola', cable_car: 'cablecar', chair_lift: 'chair', platter: 'drag', drag_lift: 'drag', 't-bar': 'drag', 'j-bar': 'drag', rope_tow: 'drag', magic_carpet: 'carpet', funicular: 'train' };
 export const TURN_ICON = { left: 'left', right: 'right', straight: 'straight', back: 'uturn' };
 
 export function svg(name, size = 28, stroke = 2.2) {
   const t = document.createElement('template');
-  t.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
+  t.innerHTML = `<svg viewBox="${(OFF[name] || [0, 0]).join(' ')} 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
   return t.content.firstChild;
 }
 const comma = (s) => (getLang() === 'it' ? s.replace('.', ',') : s);
