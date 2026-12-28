@@ -204,12 +204,15 @@ export class SkiMap {
     }
     if (fresh) this.#names(packs);
   }
-  /** The name stands beside the mark: on the right, on the left if there is no room, and nowhere if it would cover another mark. */
+  /** The buttons over the map have moved: the names are put beside the marks once more when they have come to rest. */
+  names() { if (!this.crew?.size) return; clearTimeout(this.tidy); this.tidy = setTimeout(() => this.#gather(true), 350); }
+  /** The name stands beside the mark: on the right, on the left if there is no room, and nowhere if it would cover another mark. Rather on the side where no button lies over it. */
   #names(packs) {
     const wide = this.map.getContainer().clientWidth, taken = packs.map(({ q }) => ({ l: q.x - 19, r: q.x + 19, t: q.y - 48, b: q.y })); if (this.marker) { const q = this.map.project(this.marker.getLngLat()); taken.push({ l: q.x - 15, r: q.x + 15, t: q.y - 15, b: q.y + 15 }); }
+    const keys = [...document.querySelectorAll('#bar, #navCard, #side > *, #left > *, #mid > *')].map((e) => e.getBoundingClientRect()).filter((o) => o.width).map((o) => ({ l: o.left, r: o.right, t: o.top, b: o.bottom })), hits = (o, x) => o.l < x.r && o.r > x.l && o.t < x.b && o.b > x.t;
     const found = packs.map(({ q, all }, i) => {
       const el = this.crew.get(all[0].id).getElement(), { offsetWidth: w, offsetHeight: h } = el.lastChild, box = (left) => ({ l: left ? q.x - 22 - w : q.x + 22, r: left ? q.x - 22 : q.x + 22 + w, t: q.y - 29 - h / 2, b: q.y - 29 + h / 2 });
-      const side = [false, true].find((left) => { const o = box(left); return o.l > 4 && o.r < wide - 4 && !taken.some((x, k) => k !== i && o.l < x.r && o.r > x.l && o.t < x.b && o.b > x.t); });
+      const sides = [false, true].filter((left) => { const o = box(left); return o.l > 4 && o.r < wide - 4 && !taken.some((x, k) => k !== i && hits(o, x)); }), side = sides.find((left) => !keys.some((x) => hits(box(left), x))) ?? sides[0];
       if (side !== undefined) taken.push(box(side)); return [el, side];
     });
     for (const [el, side] of found) { el.classList.toggle('left', side === true); el.classList.toggle('bare', side === undefined); }

@@ -15,7 +15,7 @@ export const friends = { list: new Map(), state: 'off', changed() {}, spot: null
 let turn = 0, tried = 0, before = false, lines = null, sent = { time: 0, p: null }, told = 0;
 const closing = new Set(), over = new Map(); // lines that still have to take a position back; sender -> when they stopped: a relay that missed it must not bring them back
 /** Kept on the phone: code, me (this phone's own number), name, until (sharing goes on until then), title, r (of the last word of the administrator), boss (the administrator's phone), a and chair (the administrator's key and the sender of their notes), said (when hello was said, and the name), out (the code has changed without a letter for us).
-    Only for the administrator: adm (the secret key), told (when the charter was sent), crew: phone -> { n (name), t (last heard) } */
+    Only for the administrator: adm (the secret key), told (when the charter was sent), crew: phone -> { n (name), t (last heard) }, late: who may not have the new code: { t (since when), all (nobody could be read), n (names of those with an old app) } */
 const group = () => saved.get('group'), keep = (g) => saved.set('group', g);
 const now = () => Math.floor(Date.now() / 1000);
 export const sharing = () => friends.state !== 'off';
@@ -40,6 +40,7 @@ async function heard(room, from, n, made) {
   if (Date.now() - time > KEEP * 1000 || Date.now() >= end || (!was && friends.list.size >= MOST)) return;
   const lon = num(n.p?.[0], -180, 180), lat = num(n.p?.[1], -90, 90), here = lon !== null && lat !== null, name = clean(n.n) || '?';
   friends.list.set(from, { id: from, k, name, made, end, time: here || !was?.p ? time : was.time, p: here ? [lon, lat] : was?.p || null, acc: here ? num(n.p[2], 0, 1e5) : was?.acc, z: here ? num(n.p[3], -500, 9000) : was?.z });
+  const g = group(); if (g?.late?.n.includes(name)) keep({ ...g, late: { ...g.late, n: g.late.n.filter((x) => x !== name) } }); // has the new code
   if (!was && made * 1000 > told && !(k && seen.has(k))) toast(t('joined', { n: name }));
   const goal = S.nav?.to; if (here && goal?.type === 'spot' && who(goal.id)?.id === from && !S.nav.movedOn && metres(...goal.p, lon, lat) > 300) { S.nav.movedOn = true; toast(t('movedOn', { n: name }), 9000); }
   show();
@@ -86,7 +87,7 @@ export async function begin({ again = false, hop = false } = {}) {
   try {
     const room = await enterRoom(g); if (mine !== turn) return; // switched off again in the meantime
     const own = lines = new Lines(room, { note: (from, n, made, door) => (door ? atDoor(room, from, n, made) : heard(room, from, n, made)), state: () => { if (lines === own) show(); } }); own.me = g.me + g.code;
-    await own.start(); if (lines !== own) return; own.mark = await mark(room); if (lines !== own) return; greet(room).catch(() => { /* said with the next start */ }); await send();
+    await own.start(); if (lines !== own) return; post?.drop(own.from); own.mark = await mark(room); if (lines !== own) return; greet(room).catch(() => { /* said with the next start */ }); await send();
   } catch { if (mine !== turn) return; lines = null; friends.state = 'off'; toast(t('shareFail'), 7000); show(); }
 }
 /** The last position is replaced by an empty note on every relay. Without signal that is done as soon as there is some, while the app is open. */
@@ -95,8 +96,8 @@ export async function stop({ hop = false } = {}) {
   if (!mine) { if (before && g && !hop) enterRoom(g).then(async (r) => { if (!sharing()) mail([await gone(r, KEEP)]); }).catch(() => {}); return; } // switched off before the lines were open, but the relays still have a place from before the restart
   if (!mine.ready) { if (!before) { mine.stop(); return; } await mine.start(); } // nothing has gone out yet: no line is opened any more
   mine.note = () => {}; mine.held = false; closing.add(mine); let done = false;
-  const end = () => { mine.stop(); closing.delete(mine); }, taken = () => { if (done) return; done = true; mine.wake(); setTimeout(end, 20000); }; // time for the relays that were out of reach
-  if (await mine.send({ v: 1, off: 1 }, KEEP, mine.up ? 4000 : 600)) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it waits in the mail too: that is still there after a restart
+  mine.took = (url, id) => post?.took(url, id); const end = () => { mine.stop(); closing.delete(mine); mail(); }, taken = () => { if (done) return; done = true; mine.wake(); setTimeout(end, 20000); }; // time for the relays that were out of reach
+  if (await mine.send({ v: 1, off: 1 }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
 }
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
 export function resume() { const g = group(); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(g.until) }), 6000); } else keep({ ...g, until: 0 }); }
@@ -114,9 +115,9 @@ function met(k, name, at) {
 }
 /** Too many for one group: whoever was not heard for longest and does not share now makes room. */
 const spare = (all) => { if (all.length <= 3 * MOST) return []; const live = new Set([...friends.list.values()].map((f) => f.k)); return all.filter(([k]) => !live.has(k)).sort((a, b) => a[1].t - b[1].t).slice(0, all.length - 3 * MOST).map(([k]) => k); };
-let post = null, peeking = null, busy = false, noLetter = [], unsure = false, judging = null;
+let post = null, peeking = null, busy = false, judging = null;
 /** The notes about the group that some relay still has to get. They go out also while nobody shares: they hold names, never a position. */
-const mail = (events) => { post ||= new Post({ items: saved.get('post'), keep: (x) => { saved.set('post', x.length ? x : null); redraw('manage', 'friends'); } }); if (events) { post.add(events); setTimeout(() => redraw('manage', 'friends'), 5000); } else post.go(); };
+const mail = (events, later) => { post ||= new Post({ items: saved.get('post'), keep: (x) => { saved.set('post', x.length ? x : null); redraw('manage', 'friends'); } }); if (events) { post.add(events, later); setTimeout(() => redraw('manage', 'friends'), 5000); } else post.go(); };
 const waiting = () => !!post?.waiting, waits = () => waiting() && box('caution', 'warn', t('waitNet'), t('waitNetS'), { id: 'waitNet' });
 /** Says that something is done only when a relay has it: with bars but no data the phone believes to be online. */
 async function confirmed(text) { const open = () => post?.items.some((x) => !x.ok); for (let i = 0; navigator.onLine && open() && i < 20; i++) await pause(200); toast(open() ? t('savedLater') : text, 7000); }
@@ -145,10 +146,11 @@ async function atDoor(room, from, n, made) {
   if (n.to) { const code = await readLetter(room, n); if (code && code !== room.code) follow(room.code, code); return; }
   const c = n.a && await readCharter(room, from, n); g = group(); if (!c || g?.code !== room.code) return;
   if (g.chair !== from) { g = { ...g, a: c.a, chair: from }; keep(g); room.chair = from; } if (c.r <= (g.r || 0)) return;
-  if (c.x === 'end') { typedName = g.name; stop(); keep(null); toast(t('groupEnded', { n: title(g) }), 12000); redraw(); return; }
+  if (c.x === 'end') { typedName = g.name; stop(); keep(null); toast(t(g.title ? 'groupEnded' : 'groupEndedS', { n: g.title }), 12000); redraw(); return; }
   if (c.x === 'moved') { // the letter lies on the relays too, or there is none for this phone: judged only when they have been read to the end
-    const own = lines?.room === room ? lines : null; if (own) { own.held = true; show(); } if (judging === room.code) return; judging = room.code;
-    const judge = () => { const x = group(); if (x?.code !== room.code || (own && own !== lines)) { judging = null; return; } if (own && !own.all.some((l) => l.read)) { setTimeout(judge, 5000); return; } judging = null; keep({ ...x, out: 1 }); if (sharing()) stop(); toast(t('outT'), 9000); redraw(); peek(); };
+    if (g.out) return; // told already
+    const own = lines?.room === room ? lines : null; if (own) { own.held = true; show(); } if (judging === room) return; judging = room;
+    const judge = () => { const x = group(), last = judging === room; if (x?.code !== room.code || own !== lines) { if (last) judging = null; return; } if (own && !own.all.some((l) => l.read)) { setTimeout(judge, 5000); return; } if (last) judging = null; keep({ ...x, out: 1 }); if (sharing()) stop(); toast(t('outT'), 9000); redraw(); peek(); };
     setTimeout(judge, 15000); return;
   }
   keep({ ...g, r: c.r, title: clean(c.g, 24), boss: HEX.test(c.k) ? c.k : undefined }); show();
@@ -169,8 +171,14 @@ const setTitle = (name) => decide(async () => {
   const g = group(), room = await enterRoom(g), next = { ...g, title: clean(name, 24), r: Math.max((g.r || 0) + 1, now()), told: now(), boss: room.id }, e = await charter(room, g.adm, holds(next, room));
   if (group()?.code !== g.code) return false; keep({ ...group(), title: next.title, r: next.r, told: next.told, boss: next.boss }); mail([e]); show(); return true;
 });
-/** Whoever has just joined must be known before the letters are written. false: no relay could be read. */
-async function readDoor() { if (!lines) await peek(); const l = lines || peeking; for (let i = 0; l && navigator.onLine && !l.clear && !l.all.every((x) => x.failed) && i < 30; i++) await pause(200); return !!l?.clear; }
+/** Whoever has just joined must be known before the letters are written. All relays are asked again, because a line that looks open may be dead. false: none could be read now. */
+async function readDoor() {
+  if (!lines && !peeking) await peek();
+  const l = lines || peeking, read = () => l.clear && l.all.some((x) => x.heard); if (!l) return false;
+  l.held = true; l.wake(true); // the last position does not go out once more
+  for (let i = 0; navigator.onLine && !read() && !l.all.every((x) => x.failed) && i < 30; i++) await pause(200);
+  await l.work; l.held = false; return read();
+}
 /** Who is in the group, as this phone knows it: phone -> { n, t } */
 const folk = (g = group()) => ({ ...g.crew, ...Object.fromEntries([...friends.list.values()].filter((f) => f.k && f.k !== g.boss).map((f) => [f.k, { n: f.name, t: f.made }])) });
 /** One person can be in the list twice, with the browser and with the installed app: whoever has the same name goes too. */
@@ -182,9 +190,9 @@ const newKeys = (without, name) => decide(async () => {
   const next = () => Object.keys(folk()).find((k) => !done.has(k) && !left.has(k) && k !== room.id); // whoever comes in while the letters are being written gets one too
   for (let k = next(); k && group()?.code === g.code; k = next()) { done.add(k); try { out.push(await letter(room, g.adm, k, fresh.code)); } catch { /* no key at all: a made-up entry */ } }
   out.push(await charter(room, g.adm, { ...holds(g, room), r: Math.max((g.r || 0) + 1, now()), x: 'moved' }));
-  const x = group(); if (x?.code !== g.code) return false; const all = folk(x), c = Object.fromEntries([...done].filter((k) => all[k]).map((k) => [k, all[k]])); unsure = !read;
-  noLetter = [...friends.list.values()].filter((f) => !f.k && f.id !== without && f.name.toLowerCase() !== name?.toLowerCase()).map((f) => f.name); // an app from before there were administrators: it cannot get a letter
-  mail(out); hop({ ...x, ...fresh, r: now(), crew: c, said: undefined, told: undefined }); if (!sharing()) enterRoom(group()).then(greet).catch(() => {}); return true;
+  const x = group(); if (x?.code !== g.code) return false; const all = folk(x), c = Object.fromEntries([...done].filter((k) => all[k]).map((k) => [k, all[k]]));
+  const names = [...friends.list.values()].filter((f) => !f.k && f.id !== without && f.name.toLowerCase() !== name?.toLowerCase()).map((f) => f.name); // an app from before there were administrators: it cannot get a letter
+  mail(out); hop({ ...x, ...fresh, r: now(), crew: c, said: undefined, told: undefined, late: { t: now(), all: !read, n: names } }); if (!sharing()) enterRoom(group()).then(greet).catch(() => {}); return true;
 });
 const endAll = () => decide(async () => {
   const g = group(), room = await enterRoom(g), e = await charter(room, g.adm, { ...holds(g, room), r: Math.max((g.r || 0) + 1, now()), x: 'end' });
@@ -199,13 +207,13 @@ async function depart(g) { if (g?.said) try { mail([await hello(await enterRoom(
 /** A look at the door, without showing anybody a position: who is in the group may have changed since the administrator last shared; and for a phone without the new code, whether a letter has come after all. */
 async function peek() {
   const g = group(); if (!(g?.adm || g?.out) || lines || peeking) return;
-  try { const room = await enterRoom(g); if (lines || peeking || group()?.code !== g.code) return; const own = peeking = new Lines(room, { only: true, note: (from, n, made) => atDoor(room, from, n, made) }); await own.start(); setTimeout(() => { own.stop(); if (peeking === own) peeking = null; }, g.out ? 600000 : 20000); } catch { /* the list as it was */ }
+  try { const room = await enterRoom(g); if (lines || peeking || group()?.code !== g.code) return; const own = peeking = new Lines(room, { only: true, note: (from, n, made) => atDoor(room, from, n, made) }); await own.start(); const rest = () => { if (busy) { setTimeout(rest, 5000); return; } own.stop(); if (peeking === own) peeking = null; }; setTimeout(rest, g.out ? 600000 : 20000); } catch { /* the list as it was */ }
 }
 
 /** A mark on the map was tapped. Several in one: closer, until each has its own, or the list if they really stand together. */
 function tapped(ids) {
   if (ids.length === 1) return open('friend', { id: ids[0] }); const at = S.map.friends.filter((f) => ids.includes(f.id)).map((f) => f.p);
-  if (at.some((p) => metres(p, at[0]) > 40)) { close(); S.map.fit(at, room(), 17); } else open('friends');
+  if (at.some((p) => metres(...p, ...at[0]) > 40)) { close(); S.follow = false; if (S.nav) S.nav.userAt = Date.now(); friends.changed(); S.map.fit(at, room(), 17); } else open('friends');
 }
 export function show() {
   const all = [...friends.list.values()].filter((f) => f.p).map((f) => ({ id: f.id, name: f.name, p: f.p, old: old(f), text: ago(f.time), color: colorOf(f.k || f.id) })), x = friends.spot;
@@ -246,7 +254,7 @@ addEventListener('hashchange', () => { take(); if (S.net) readLink(); });
 let typedName = null, typedCode = '', typedTitle = '', sure = 0;
 const field = (id, label, value, attrs, set) => h('label', { class: 'find' }, svg(attrs.icon, 24), h('input', { type: 'text', id, value, 'aria-label': label, placeholder: label, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: attrs.max, autocapitalize: attrs.caps, onkeydown: (e) => { if (e.key === 'Enter') { e.target.blur(); attrs.enter?.(); } }, oninput: (e) => set(e.target.value) }));
 function need() { const n = clean(typedName ?? group()?.name); if (n) return n; toast(t('nameFirst')); $('myName')?.focus(); return null; }
-function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; noLetter = []; unsure = false; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); keep({ code, me: random(16), name, until: 0, ...more }); open('friends'); begin(); }
+function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); keep({ code, me: random(16), name, until: 0, ...more }); open('friends'); begin(); }
 const create = () => { const name = clean(typedTitle, 24); if (need()) decide(async () => { const { code, adm } = await newGroup(); enter(code, { adm, title: name, r: now() }); }); };
 const invite = (code) => pass(`${t(group()?.title ? 'inviteNamed' : 'inviteText', { c: showCode(code), n: group()?.title })}\n${base()}#g=${code}`);
 const spotRow = () => row({ sign: plainSign('send'), title: t('spotSend'), sub: t('spotSendS'), more: false, attrs: { id: 'sendSpot' }, onclick: sendSpot });
@@ -273,13 +281,14 @@ function status() {
 }
 PAGES.friends = (arg = {}) => {
   const g = group(); if (!g || arg.code || arg.other) return joinPage(arg.code, arg.menu, arg.other);
-  const on = sharing(), here = new Set([...friends.list.values()].map((f) => f.k)), rest = [...crew].filter(([k]) => !here.has(k)).map(([, c]) => c.n), all = [...friends.list.values()].sort((a, b) => (S.pos ? (a.p ? metres(S.pos.lon, S.pos.lat, ...a.p) : 1e9) - (b.p ? metres(S.pos.lon, S.pos.lat, ...b.p) : 1e9) : a.name.localeCompare(b.name)));
+  const on = sharing(), here = new Set([...friends.list.values()].map((f) => f.k)), late = g.late || {}, wait = now() - late.t < 7 * DAY ? late.n : [], rest = [...new Map([...Object.entries(g.crew || {}).filter(([, c]) => now() - c.t < 31 * DAY), ...crew])].filter(([k]) => !here.has(k)).map(([, c]) => c.n), all = [...friends.list.values()].sort((a, b) => (S.pos ? (a.p ? metres(S.pos.lon, S.pos.lat, ...a.p) : 1e9) - (b.p ? metres(S.pos.lon, S.pos.lat, ...b.p) : 1e9) : a.name.localeCompare(b.name)));
   return { title: g.title || t('friends'), sub: t(g.adm ? 'youAreBoss' : 'youAre', { n: g.name }), back: arg.menu ? () => open('menu') : null, body: [
     cells(toggle('shareOn', on, t('shareMine'), t('shareMineS'), (v) => (v ? begin() : stop()))), status(), phase() !== 'shareQuiet' && waits(),
     on && (all.length ? cells(all.map((f) => row({ sign: badge(f), title: f.name, sub: `${f.p ? `${ago(f.time)}${old(f) ? `, ${t('lastSeen')}` : ''}` : t('noPlace')}${f.k && f.k === g.boss ? `, ${t('bossT')}` : ''}`, right: away(f), onclick: () => (f.p ? open('friend', { id: f.id, list: true }) : toast(t('noPlace'))) }))) : quiet(t('nobody'))), on && rest.length > 0 && quiet(t('notSharing', { n: rest.sort((a, b) => a.localeCompare(b)).join(', ') })),
+    friends.spot && cells(row({ sign: plainSign('pin'), title: friends.spot.name, sub: `${t('spotT')}, ${spotTime(friends.spot)}`, right: away(friends.spot), attrs: { id: 'spotHere' }, onclick: () => open('friend', { id: 'spot', list: true }) })), // it can share a mark on the map with a friend
     on && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketShare'), attrs: { id: 'pocketShare' }, onclick: () => { S.sheet && $('btnClose')?.click(); pocket(); } })),
     cells(g.adm && row({ sign: plainSign('shield'), title: t('manage'), sub: t('manageS'), attrs: { id: 'manage' }, onclick: () => open('manage') }), row({ sign: plainSign('edit'), title: t('yourName'), sub: g.name, attrs: { id: 'editName' }, onclick: () => { typedNew = null; open('rename', { what: 'me' }); } })),
-    on && !g.adm && !g.boss && friends.state === 'on' && Date.now() - friends.since > 12000 && quiet(t('noBoss')), noLetter.length > 0 && box('caution', 'info', t('sendNew', { n: noLetter.join(', ') }), t('sendNewS'), { id: 'sendNew' }), unsure && box('caution', 'info', t('sendAll'), t('sendAllS'), { id: 'sendAll' }),
+    on && !g.adm && !g.boss && friends.state === 'on' && Date.now() - friends.since > 12000 && quiet(t('noBoss')), wait.length > 0 && box('caution', 'info', t('sendNew', { n: wait.join(', ') }), t('sendNewS'), { id: 'sendNew' }), late.all && now() - late.t < DAY && box('caution', 'info', t('sendAll'), t('sendAllS'), { id: 'sendAll' }),
     g.out ? btn('main', t('newCodeHere'), () => open('friends', { other: true, menu: arg.menu }), 'pocket', { id: 'newCodeHere' }) : [head(t('inviteT')), h('div', { class: 'box code', id: 'groupCode' }, h('b', { class: 'coords' }, showCode(g.code))), btn(on && !all.length ? 'main' : '', t('invite'), () => invite(g.code), 'send', { id: 'invite' })],
     cells(spotRow(), row({ sign: plainSign('copy'), title: t('otherCode'), sub: t('otherCodeS'), attrs: { id: 'otherCode' }, onclick: () => open('friends', { other: true, menu: arg.menu }) }),
       row({ sign: plainSign('close'), title: t(Date.now() - sure < 5000 ? 'leaveSure' : 'leave2'), sub: t(g.adm ? 'leaveBoss' : 'leave2S'), more: false, attrs: { id: 'leaveGroup' }, onclick: () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('friends'), 5100); return; } sure = 0; stop(); typedName = g.name; keep(null); depart(g); redraw(); } })), how()], after: (el, first) => { if (first && g.out) peek(); } };
@@ -287,7 +296,7 @@ PAGES.friends = (arg = {}) => {
 /** Another name for oneself, or for the group. */
 PAGES.rename = ({ what }) => {
   const g = group(), me = what === 'me', back = () => open(me ? 'friends' : 'manage'); if (!g || (!me && !g.adm)) return { title: t('friends'), body: [quiet(t('nobody'))] };
-  const save = async () => { const v = clean(typedNew ?? (me ? g.name : g.title), me ? 16 : 24); if (me && !v) { toast(t('nameFirst')); $('newName')?.focus(); return; } typedNew = null; if (me) setName(v); else if (!await setTitle(v)) return; back(); confirmed(t('savedIt')); };
+  const save = async () => { const v = clean(typedNew ?? (me ? g.name : g.title), me ? 16 : 24); if (me && !v) { toast(t('nameFirst')); $('newName')?.focus(); return; } typedNew = null; if (me) setName(v); else if (!await setTitle(v)) return; if (isOpen('rename')) back(); confirmed(t('savedIt')); };
   return { title: t(me ? 'yourName' : 'groupName'), back, body: [field('newName', t(me ? 'yourName' : 'groupName'), typedNew ?? (me ? g.name : g.title || ''), { icon: me ? 'friends' : 'edit', max: me ? 16 : 24, caps: me ? 'words' : 'sentences', enter: save }, (v) => { typedNew = v; }), btn('main', t(busy ? 'oneMoment' : 'saveIt'), save, 'check', { id: 'saveName', disabled: busy }), quiet(t(me ? 'nameSeen' : 'titleSeen'))] };
 };
 let typedNew = null;
@@ -303,7 +312,7 @@ PAGES.manage = () => {
 };
 /** Before something that cannot be taken back: what will happen, in one place. */
 PAGES.sure = ({ what, k, n }) => {
-  const act = async () => { if (!await (what === 'end' ? endAll() : newKeys(...(what === 'out' ? [k, n] : [])))) return; open('friends'); confirmed(t(what === 'out' ? 'outDone' : what === 'code' ? 'codeDone' : 'endDone', { n })); };
+  const act = async () => { if (!await (what === 'end' ? endAll() : newKeys(...(what === 'out' ? [k, n] : [])))) return; if (isOpen('sure')) open('friends'); /* slow relays: another page may be open by now */ confirmed(t(what === 'out' ? 'outDone' : what === 'code' ? 'codeDone' : 'endDone', { n })); };
   return { title: t({ out: 'outQ', code: 'changeCode', end: 'endGroup' }[what], { n }), back: () => open('manage'), body: [box('caution', 'warn', '', `${t({ out: 'outText', code: 'codeText', end: 'endText' }[what], { n })}${what === 'out' && twins(k, n).length ? ` ${t('outTwins', { n, m: twins(k, n).length + 1 })}` : ''}`)], foot: btn('main', t(busy ? 'oneMoment' : { out: 'outYes', code: 'codeYes', end: 'endYes' }[what], { n }), act, what === 'code' ? 'refresh' : 'close', { id: 'doIt', disabled: busy }) };
 };
 const badge = (f) => h('span', { class: `sign friend${old(f) ? ' old' : ''}`, style: `--pal:${colorOf(f.k || f.id)}` }, h('b', {}, [...f.name][0].toUpperCase()));

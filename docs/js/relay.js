@@ -94,7 +94,7 @@ const FIRST = 3000, LONGEST = 60000, SILENT = 15000, PATIENCE = 2500;
 const put = (ws, e) => ws.send(JSON.stringify(['EVENT', e]));
 export class Lines {
   /** note(sender, content, made, door): from another phone, made: when it was signed, door: it is about the group itself (where it lay); state(): the number of open lines has changed; only: no positions, only the door */
-  constructor(room, { note, state = () => {}, only = false, relays = RELAYS, dial = (u) => new WebSocket(u) }) { Object.assign(this, { room, note, state, dial, only }); this.all = relays.map((url) => ({ url, ws: null, up: false, read: false, wait: FIRST, timer: null, asked: 0, since: 0, heard: false, failed: false })); this.clear = false; this.seen = new Set(); this.work = Promise.resolve(); this.newest = null; this.on = false; this.got = () => {}; }
+  constructor(room, { note, state = () => {}, only = false, relays = RELAYS, dial = (u) => new WebSocket(u) }) { Object.assign(this, { room, note, state, dial, only }); this.all = relays.map((url) => ({ url, ws: null, up: false, read: false, wait: FIRST, timer: null, asked: 0, since: 0, heard: false, failed: false })); this.clear = false; this.seen = new Set(); this.work = Promise.resolve(); this.newest = null; this.on = false; this.got = () => {}; this.took = () => {}; }
   get up() { return this.all.filter((l) => l.up).length; }
   async start() {
     this.on = true; await lib(); this.from = pubOf(this.room.secret); this.ready = true;
@@ -102,8 +102,8 @@ export class Lines {
   }
   #open(l) {
     clearTimeout(l.timer); if (!this.on || l.ws) return;
-    let ws; try { ws = l.ws = this.dial(l.url); } catch { l.ws = null; return; }
-    const lost = () => { if (l.ws !== ws) return; l.ws = null; const was = l.up; l.up = l.read = l.heard = false; l.failed = true; this.#ready(); if (this.on) { if (was && Date.now() - l.since > LONGEST) l.wait = FIRST; l.timer = setTimeout(() => this.#open(l), l.wait * (0.8 + Math.random() * 0.4)); l.wait = Math.min(LONGEST, l.wait * 2); } if (was) this.state(); };
+    let ws; try { ws = l.ws = this.dial(l.url); } catch { l.ws = null; return; } l.failed = false;
+    const lost = () => { if (l.ws !== ws) return; l.ws = null; const was = l.up; l.up = l.read = l.heard = false; if (was && !this.all.some((x) => x.heard)) this.#anew(); l.failed = true; this.#ready(); if (this.on) { if (was && Date.now() - l.since > LONGEST) l.wait = FIRST; l.timer = setTimeout(() => this.#open(l), l.wait * (0.8 + Math.random() * 0.4)); l.wait = Math.min(LONGEST, l.wait * 2); } if (was) this.state(); };
     l.timer = setTimeout(() => { if (!l.up) { try { ws.close(); } catch { /* never opened */ } lost(); } }, SILENT);
     ws.onclose = ws.onerror = lost;
     ws.onopen = () => {
@@ -115,18 +115,20 @@ export class Lines {
     };
     ws.onmessage = (m) => this.#read(l, m.data);
   }
+  /** After a time in which no relay could be heard nothing from before counts any more: the group may have moved in the meantime. */
+  #anew() { this.clear = false; clearTimeout(this.patience); this.patience = null; for (const l of this.all) l.failed = false; }
   /** A relay that never says that it is done: after fifteen seconds without another note it is taken for done. */
   #rest(l) { const ws = l.ws; clearTimeout(l.rest); if (!l.heard) l.rest = setTimeout(() => { if (l.ws === ws) this.#opened(l); }, SILENT); }
   #read(l, data) {
     let m; try { m = JSON.parse(data); } catch { return; }
     if (!Array.isArray(m)) return;
     if (m[0] === 'EOSE') { this.#opened(l); return; }
-    if (m[0] === 'OK') { l.asked = 0; if (m[2] === true && m[1] === this.newest?.id) this.got(); return; }
+    if (m[0] === 'OK') { l.asked = 0; if (m[2] === true && m[1] === this.newest?.id) { this.took(l.url, m[1]); this.got(); } return; }
     const e = m[0] === 'EVENT' && m[2]; if (e) this.#rest(l); if (!e || typeof e.content !== 'string' || typeof e.pubkey !== 'string' || e.content.length > 1000 || e.pubkey === this.from || this.seen.has(e.id)) return;
     this.work = this.work.then(() => this.#check(e)).catch(() => { /* a note that cannot be read is no note */ });
   }
   /** A position goes out only after everything that lies on the relays has been read: the group may have a new code since yesterday, and whoever was taken out still has the old one. One relay may not know yet: so all of them are heard first, but a slow one is waited for only a few seconds. */
-  #opened(l) { const ws = l.ws; this.work = this.work.then(() => { if (!this.on || l.ws !== ws || !l.up || l.heard) return; l.heard = true; l.failed = false; if (!this.clear && !this.patience) this.patience = setTimeout(() => { this.clear = true; this.#ready(); }, PATIENCE); this.#ready(); }); }
+  #opened(l) { const ws = l.ws; this.work = this.work.then(() => { if (!this.on || l.ws !== ws || !l.up || l.heard) return; l.heard = true; l.failed = false; if (!this.clear && !this.patience) { this.patience = setTimeout(() => { this.clear = true; this.#ready(); }, PATIENCE); for (const x of this.all) if (!x.ws) { x.wait = FIRST; this.#open(x); } } this.#ready(); }); } // the signal is back: the others are dialled now, not at the end of their pause
   #ready() { if (!this.on) return; if (this.all.some((l) => l.heard) && this.all.every((l) => l.heard || l.failed)) this.clear = true; if (this.clear) for (const l of this.all) if (l.heard && !l.read) { l.read = true; if (this.newest && !this.held) this.#put(l, this.newest); } }
   /** One after the other, so that the copies from the other relays are known. Only a note that is right hides its copies: otherwise one relay could keep a friend from everybody. */
   async #check(e) {
@@ -140,15 +142,15 @@ export class Lines {
     if (l.asked && Date.now() - l.asked > SILENT) { const ws = l.ws; try { ws.close(); } catch { /* gone already */ } ws.onclose?.(); return; }
     try { put(l.ws, e); l.asked ||= Date.now(); } catch { /* the next one goes out */ }
   }
-  /** Sends a note that replaces the one before. Resolves true as soon as one relay has it, false after `ms`. */
-  async send(note, seconds, ms = 8000) {
+  /** Sends a note that replaces the one before. Resolves true as soon as one relay has it, false after `ms`. made(e): it is signed and about to go out. */
+  async send(note, seconds, ms = 8000, made = () => {}) {
     if (!this.ready) return false;
     const no = this.no = (this.no || 0) + 1; this.newest = null; // from now on the note before must not go out any more, not even while this one is being signed
-    const e = await signed(this.room, this.room.secret, note, seconds); if (no !== this.no) return false; this.newest = e;
-    return new Promise((done) => { const t = setTimeout(() => done(false), ms); this.got = () => { clearTimeout(t); done(true); }; for (const l of this.all) if (l.read) this.#put(l, e); });
+    const e = await signed(this.room, this.room.secret, note, seconds); if (no !== this.no) return false; this.newest = e; made(e);
+    return new Promise((done) => { const t = setTimeout(() => done(false), ms); this.got = () => { clearTimeout(t); done(true); }; for (const l of this.all) if (l.read && !this.held) this.#put(l, e); });
   }
   /** Back from the background or from a valley without signal: dial at once instead of waiting. fresh: also the lines that look open. */
-  wake(fresh = false) { if (!this.on || !this.ready) return; for (const l of this.all) { l.wait = FIRST; if (fresh && l.ws) { const ws = l.ws; l.ws = null; l.up = l.read = l.heard = false; ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone already */ } } this.#open(l); } this.state(); }
+  wake(fresh = false) { if (!this.on || !this.ready) return; if (fresh) this.#anew(); for (const l of this.all) { l.wait = FIRST; if (fresh && l.ws) { const ws = l.ws; l.ws = null; l.up = l.read = l.heard = false; ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone already */ } } this.#open(l); } this.state(); }
   stop() { this.on = false; clearTimeout(this.patience); for (const l of this.all) { clearTimeout(l.timer); clearTimeout(l.rest); const ws = l.ws; l.ws = null; l.up = l.read = false; if (ws) { ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone already */ } } } }
 }
 
@@ -158,12 +160,17 @@ export class Post {
   constructor({ items, keep = () => {}, relays = RELAYS, dial = (u) => new WebSocket(u) } = {}) { Object.assign(this, { keep, relays, dial }); this.items = (Array.isArray(items) ? items : []).filter((x) => x?.e?.sig && Array.isArray(x.left)); this.lines = new Map(); this.pause = new Map(); if (this.items.length) this.#tidy(); }
   /** For some seconds no relay has taken some of them. */
   get waiting() { return this.items.some((x) => !x.ok && Date.now() - x.born > 4500); }
-  add(events) {
+  /** later: only write them down, another line is sending them already */
+  add(events, later = false) {
     const same = (a, b) => a.pubkey === b.pubkey && a.tags[0][1] === b.tags[0][1];
     for (const e of events) { this.items = this.items.filter((x) => !same(x.e, e)); this.items.push({ e, left: [...this.relays], ok: 0, no: 0, born: Date.now() }); }
-    this.#tidy(); this.go(true);
+    this.#tidy(); if (!later) this.go(true);
   }
   #tidy() { const now = Date.now(); this.items = this.items.filter((x) => x.left.length && x.e.tags[1]?.[1] * 1000 > now && now - x.born < (x.ok ? 2 : 30) * 864e5); this.keep(this.items); }
+  /** Another line has brought this note to the relay. */
+  took(url, id) { const x = this.items.find((y) => y.e.id === id); if (!x) return; x.ok++; x.left = x.left.filter((u) => u !== url); this.#tidy(); }
+  /** Notes of this sender are not wanted any more: a newer one is on its way. */
+  drop(from) { if (!this.items.some((x) => x.e.pubkey === from)) return; this.items = this.items.filter((x) => x.e.pubkey !== from); this.#tidy(); }
   /** now: do not wait for the end of a pause */
   go(now = false) { for (const url of this.relays) { if (now) { clearTimeout(this.pause.get(url)?.timer); this.pause.delete(url); } if (!this.pause.has(url)) this.#dial(url); } }
   #dial(url) {

@@ -92,6 +92,7 @@ export function setDock() {
   set('tight', free() < 220); set('short', !S.sheet && free() < 156); set('tiny', !S.sheet && free() < 82); set('least', !S.sheet && free() < 6); set('crowd', !!S.sheet && !low && free() < 76);
   // The guidance scrolls only when it has no room: a box that scrolls cuts the shadows off at its edges.
   const nav = $('nav'), last = $('navWarn'); if (nav) nav.classList.toggle('long', last.offsetTop + last.offsetHeight > nav.clientHeight + 1);
+  S.map?.names();
 }
 const sideways = () => innerWidth >= 640 && innerHeight <= 540;
 /** What the controls cover on each side of the map, so that routes and places are drawn where they can be seen. */

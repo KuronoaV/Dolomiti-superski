@@ -93,18 +93,21 @@ exports.throughGlass = async (page) => {
   }, png);
 };
 
-/** The open relays, played by the test: each keeps one note per sender and room, hands it out, and checks that every note is properly signed. down: nobody gets through; out: relays (hosts) that cannot be reached. */
+/** The open relays, played by the test: each keeps one note per sender and room, hands it out, and checks that every note is properly signed. down: nobody gets through; mute: the lines look open, but nothing gets through; out: relays (hosts) that cannot be reached. */
 exports.relay = () => {
   const lines = new Set(), log = []; let secp;
   const r = {
     stores: new Map(), log, down: false, out: new Set(), now: 0,
     cut(host) { for (const l of [...lines]) if (!host || l.host === host) { l.ws.close(); lines.delete(l); } },
+    /** A note from a phone that is not among the browsers of the test. */
+    give(e) { for (const store of r.stores.values()) store.set(e.pubkey + e.tags.find((x) => x[0] === 'd')[1], e); for (const o of lines) if (o.ask && hit(o.ask, e)) o.ws.send(JSON.stringify(['EVENT', 'group', e])); },
     async attach(context) {
       secp ||= await import('../../docs/vendor/secp256k1.js');
       await context.routeWebSocket(/^wss:/, (ws) => {
         const host = new URL(ws.url()).host; if (r.down || r.out.has(host)) { ws.close(); return; }
         if (!r.stores.has(host)) r.stores.set(host, new Map()); const store = r.stores.get(host), l = { ws, host, ask: null }; lines.add(l); ws.onClose(() => lines.delete(l));
         ws.onMessage(async (text) => {
+          if (r.mute) return; // the line looks open, but nothing gets through
           const m = JSON.parse(text);
           if (m[0] === 'REQ') { l.ask = m.slice(2); const lying = [...store.values()].filter((e) => +e.tags.find((x) => x[0] === 'expiration')[1] > r.now).sort((x, y) => y.created_at - x.created_at); for (const e of new Set(l.ask.flatMap((q) => lying.filter((x) => fits(q, x)).slice(0, q.limit)))) ws.send(JSON.stringify(['EVENT', m[1], e])); ws.send(JSON.stringify(['EOSE', m[1]])); return; }
           if (m[0] !== 'EVENT') return;

@@ -86,7 +86,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
   a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only.
   It is off until switched on, sends every 20 seconds at most, ends at 20:00 (or after three hours for those who start later) and can be stopped at any time, which replaces the last note by an empty one.
-  Without a signal at that moment the empty note goes out as soon as there is one. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
+  The empty note is written down on the phone before it goes out: without a signal, or when the phone stops the app at that moment, it goes out as soon as the app is open with a signal. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
   The phone keeps the code and the name until the skier leaves the group, never a position.
 - **The admin of a group** has powers although there is no server to enforce them. The code is a fingerprint (PBKDF2) of the admin's public key, so everybody with the code can check who the admin is, and nobody else can pass for one.
   Nobody can be shut out of a group whose code they know, so removing somebody changes the code: each of the others gets the new one in a letter that only their phone can open (ECDH on secp256k1, AES-256-GCM), and moves by itself.
