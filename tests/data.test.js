@@ -42,24 +42,24 @@ test('lifts run uphill, and only lifts mapped as two-way run down', () => {
   for (const l of net.lifts) if (l.guess || (l.two && l.type === 'chair_lift' && Math.abs(l.dz) > 40)) assert.ok(l.ask, `${l.name}: riding down is for the staff to allow`);
 });
 
-test('difficulty is never easier than the official list or the map', () => {
-  for (const p of net.pistes) { assert.ok(p.d >= p.dOsm && p.d >= p.dOfficial); }
+test('the colour is the one of the official record, or harder where the operator prints a piece harder', () => {
+  for (const p of net.pistes) { assert.equal(p.d, p.dOfficial || p.dOsm, 'the colour of the official record'); if (p.official === '5_182269') assert.equal(p.d, 2, 'red in the official app, blue in OpenStreetMap'); if (p.name === 'Rutort') assert.equal(p.d, 1, 'blue in the official app, red in OpenStreetMap'); }
   for (const e of net.edges) { const p = net.pistes[e.piste]; assert.ok(e.limit >= p.d, p.name); }
 });
 
 test('runs that valley sites and the official list grade harder than the map', () => {
   const run = (n, ref, area) => net.pistes.filter((p) => p.name === n && p.ref === ref && p.area === area);
-  for (const [n, ref, area, d] of [['Pre da Peres', '32', 'kronplatz', 3], ['Arena Pre da Peres', '32R', 'kronplatz', 3], ['Kreuzberg', '1', 'dreizinnen', 2], ['Lärchen', '22', 'dreizinnen', 2]]) {
+  for (const [n, ref, area, d] of [['Pre da Peres', '32', 'kronplatz', 3], ['Arena Pre da Peres', '32R', 'kronplatz', 3], ['Kreuzberg', '1', 'dreizinnen', 2], ['Porzen variante', '5b', 'dreizinnen', 2]]) {
     const ps = run(n, ref, area); assert.ok(ps.length, `${n} ${ref}`); for (const p of ps) assert.ok(p.d >= d, `${n} ${ref}: ${p.d}`);
   }
 });
 
-test('the colours the operators print on their maps of the season win over a record that has one colour for a whole run', () => {
-  // Palafavera: 31 is black from Col di Dof down to the drag lift and blue from there; the record has one red for all of it
-  assert.deepEqual(net.pistes.filter((p) => p.name === '2000' && p.ref === '31').map((p) => p.d).sort(), [1, 3]);
-  const ried = net.pistes.filter((p) => p.name === 'Ried' && p.ref === '16').map((p) => p.d); // the long red run, the black piece at its foot and the blue way round that
-  assert.deepEqual([...new Set(ried)].sort(), [1, 2, 3]);
-  assert.ok(net.pistes.filter((p) => p.name === 'Coldai' && p.ref === '1').some((p) => p.d === 1));
+test('official numbers and names, and pieces that the operator prints black', () => {
+  const run = (off) => net.pistes.find((p) => p.official === off); for (const [off, ref, name, old] of [['8_184945', '47', 'Le Fassane', '12'], ['8_184947', '48', 'Castelir', '16'], ['3_1764579938', '17A', 'Pre dai Corf - Gran Risa'], ['7_183132', 'I', 'Skiweg Unesco'], ['4_216143', '83', 'Strega 2', '80']]) { const p = run(off); assert.deepEqual([p.ref, p.name], [ref, name]); if (old) assert.equal(p.otherRef, old, 'the number of other maps is still found'); }
+  // Palafavera: 31 is black from Col di Dof down to the drag lift; the record has one red for all of it
+  assert.deepEqual(net.pistes.filter((p) => p.name === '2000' && p.ref === '31').map((p) => p.d).sort(), [2, 3]);
+  const ried = net.pistes.filter((p) => p.name === 'Ried' && p.ref === '16').map((p) => p.d); // the long red run and the black piece at its foot
+  assert.deepEqual([...new Set(ried)].sort(), [2, 3]);
 });
 
 test('lifts and runs carry their own official record', () => {

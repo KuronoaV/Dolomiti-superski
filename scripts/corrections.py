@@ -124,6 +124,14 @@ LIFT_CUT = (29188093, 103583675, (11.94839, 46.75801), "4:42", "5:36")  # lower 
 # ---------------------------------------------------------------- numbers, names, colours and official records
 # ways: ref, name, d (1 blue, 2 red, 3 black), rec (official record, "" = none; two = only believed when both agree), "" clears a number or name.
 # sure: this colour is on the operator's current map and fits the terrain, although another source is harder.
+# Dolomiti Superski's own map and app are the reference: where a run has a record, its colour and number are taken from there (build_graph.py), and these names too.
+# Only names that mean another thing are listed, not other spellings of the same word.
+OFFICIAL_NAMES = {
+    "3_1764579938": "Pre dai Corf - Gran Risa", "3_215736": "Pralongiá - San Cassiano", "12_6550896": "Fernazza", "7_182959": "Helm - Stiergarten", "7_84479488": "Stiergarten - Sexten",
+    "7_182962": "Hahnspiel-Eck Variante", "7_183112": "Hasenköpfl", "7_301106": "Kids Race", "7_301102": "Verbindung Helmjet", "5_182283": "Variante Collegamento Paolina",
+    "4_2857459": "Spitzbühl 4", "4_216211": "Spitzbühl 3", "7_183132": "Skiweg Unesco", "7_183134": "Popera", "7_1764755370": "Skiweg Kreuzbergpass - Signaue",
+}
+
 RUNS = []
 
 
@@ -206,6 +214,7 @@ run(106092207, 106096080, ref="21", name="Gassl", rec="2_3314")
 run(498829696, ref="32R", name="Arena Pre da Peres", d=3, rec="2_3338"); run(31724462, 31724461, ref="32", name="Pre da Peres", d=3, rec="2_3337"); run(562020557, 562020555, 106092253, ref="", name="", rec="")
 run(52083547, ref="33", name="Rara", rec="2_3339")
 run(106092268, 106092183, 106092244, ref="9", name="Furcia"); run(498824547, ref="12", name="Furcia"); run(143758043, 396518253, ref="")
+run(886956937, 1358627290, d=3); run(666433740, d=3)  # Ried at its foot, and 2000 at Palafavera from Col di Dof to the drag lift: black on the operators' printed maps
 run(1319731601, ref="2D", name="Weiden", d=1, rec="2_1778593431")  # the record is not active yet: it counts as soon as it is
 # 3 Zinnen Dolomites
 run(1354998822, ref="26", name="Trenker", d=2)
@@ -236,7 +245,7 @@ run(part(199276091, 1), ref="31a", name="Raccordo Zingari - Lago Cavia", d=2, re
 run(199070679, 1011504751, ref="31", name="Raccordo Pradazzo - Zingari", rec="11_186578")
 run(553528387, ref="21", name="Zingari", d=2, rec="11_1701938452")
 # San Martino, Passo Rolle
-run(665319651, name="Segantini", d=1, rec="9_216279"); run(202673297, name="Raccordo Ferrari", d=1, rec="9_2813810")  # as the official app shows them; the lower half of the second crosses the road of the pass, no groomed way is seen there
+run(665319651, name="Segantini", d=1, rec="9_216279"); run(202673297, name="Raccordo Ferrari", d=1, rec="9_2813810")  # as the official app shows them; the rest of the second is in extra_runs.json
 run(1024634309, ref="6", name="Ferrari 1", d=1, rec="9_216266"); run(202673289, ref="7", name="Ferrari 2", d=1, rec="9_216267")
 run(part(1189087341, 1), ref="10", name="Paradiso II", rec="9_216270")
 run(60638438, ref="31", name="Col Verde", d=1, rec="9_216259")
@@ -302,6 +311,9 @@ JOINTS = [
 ]
 # longer ways on foot with their bends, both directions
 WALKS = [
+    [(11.54759, 46.35065), (11.54741, 46.35073), (11.54728, 46.35075), (11.54689, 46.35082), (11.54682, 46.35090), (11.54669, 46.35092), (11.54640, 46.35102), (11.54608, 46.35120),
+     (11.54602, 46.35127), (11.54592, 46.35132)],  # Latemar: winter trail from the top of gondola 17 past the Ganischgeralm to run 22, as drawn on the operator's map
+    [(11.78570, 46.29659), (11.785598, 46.296494), (11.785465, 46.296274), (11.785365, 46.295998)],  # Passo Rolle: across the road of the pass and past the car park, half way down the Raccordo Ferrari
     [(11.78843, 46.48093), (11.78867, 46.48094), (11.78926, 46.48061), (11.78964, 46.48053), (11.78959, 46.48036)],  # Pecol: stations 101, 102 and 104
     [(11.76316, 46.55324), (11.76341, 46.55300), (11.76345, 46.55277), (11.76346, 46.55247), (11.76348, 46.55210), (11.76368, 46.55211), (11.76368, 46.55207), (11.76365, 46.55193),
      (11.76369, 46.55194), (11.76378, 46.55213), (11.76380, 46.55221), (11.76386, 46.55236), (11.76385, 46.55250), (11.76393, 46.55250)],  # Selva: from the ski way through the village, up the steps by the footbridge, to Costabella

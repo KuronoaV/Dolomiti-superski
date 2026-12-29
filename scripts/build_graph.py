@@ -104,6 +104,7 @@ for i, (last, p) in fix.SHORTER.items():
 for p, ways in fix.MEET:
     for i in ways:
         insert(i, p)
+PRINTED = {}  # way -> the colour read on the operator's printed map of this winter
 OWN, SURE, RECORD = {}, set(), {}  # way -> what the corrections say; colours that are sure; way -> official record
 for ways, what in fix.RUNS:
     for i in ways:
@@ -121,6 +122,8 @@ for ways, what in fix.RUNS:
             t["oneway"] = what["oneway"]
         if "rec" in what:
             RECORD[i] = what["rec"]
+        if "d" in what:
+            PRINTED[i] = what["d"]
         if what.get("sure"):
             SURE.add(i)
 # Official runs that OpenStreetMap does not have, traced by us from the open run register of the Province of Bolzano or from official aerial photos.
@@ -941,28 +944,30 @@ for (area, no, nm), ids in family.items():
             g = groups[i]
             g["off"] = min(recs, key=lambda o: (slopes[o]["d"] != g["d"], slopes[o]["d"] < g["d"], abs(slopes[o]["d"] - g["d"]), o))
             report["section of a linked run"].append((g["name"], g["ref"], g["area"], "osm", g["d"], round(g["len"]), "official", slopes[g["off"]]["d"], g["off"]))
-# graded harder on the slope list of the operator's own website than in both other sources (dreizinnen.com, read 2026-12-28)
-SITE = {("dreizinnen", "22", "Lärchen"): 2, ("dreizinnen", "10c", "Parfal"): 2}
 digits = lambda x: re.sub(r"\D", "", x).lstrip("0")
 for g in groups:
     s = slopes.get(g.get("off"), {})
-    hard = max(s.get("d", 0), SITE.get((g["area"], g["ref"], g["name"].split(" - ")[0]), 0))
-    if hard and hard != g["d"] and not set(g["ways"]) & SURE:  # the app goes by the harder of the two grades, unless the operator's current map was checked for this run
+    hard = s.get("d", 0)
+    # Dolomiti Superski's own record wins: colour, number and name are the ones of its map and app. Only a piece that the operator's printed map shows harder keeps that: the record has one colour for the whole run.
+    if hard and hard < g["d"] and all(PRINTED.get(w) == g["d"] for w in g["ways"]):
+        report["harder on the operator's printed map"].append((g["name"], g["ref"], g["area"], g["d"], "official", hard, round(g["len"]), g.get("off")))
+    elif hard and hard != g["d"]:
         report["difficulty differs from official list"].append((g["name"], g["ref"], g["area"], "osm", g["d"], "official", hard, round(g["len"]), g.get("off")))
         g["do"] = hard
     if not s:
         continue
     if not g["name"]:
         g["name"] = re.sub(r"(?<=\w)- ", " - ", re.sub(r"^Filler - Villn.*", "Filler", s["name"])); report["name from the official list"].append((s["name"], s["num"], round(g["len"]), g["off"]))
-    if re.fullmatch(r"\d{1,3}(?:[a-zA-Z]|bis)?", s["num"]):
-        if g["own"]:
-            pass
+    elif g["off"] in fix.OFFICIAL_NAMES and g["name"] != fix.OFFICIAL_NAMES[g["off"]]:
+        report["name differs, official one shown"].append((g["name"], fix.OFFICIAL_NAMES[g["off"]], g["area"], g["off"])); g["nm"] = dict(g.get("nm") or {}, **{"x": g["name"]}); g["name"] = fix.OFFICIAL_NAMES[g["off"]]
+    num = re.sub(r"\s*1/2$", "½", s["num"]).replace(" ", "")
+    if re.fullmatch(r"(?:\d{1,3}(?:[a-zA-Z]|bis|½)?|[IVX]{1,4})", num) and num.lower().lstrip("0") != g["ref"].lower().lstrip("0"):
+        if g["ref"] and g["ref"].replace(" ", "").lower() != num.lower():
+            report["number differs, official one shown"].append((g["name"], g["area"], "osm", g["ref"], "official", num, g["off"])); g["refosm"] = g["ref"]
         elif not g["ref"]:
-            g["ref"] = s["num"]; report["number from the official list"].append((g["name"], s["num"], g["off"]))
-        elif digits(g["ref"]) != digits(s["num"]) and re.fullmatch(r"\d{1,3}[a-zA-Z]?", g["ref"]):
-            report["number differs, official one shown"].append((g["name"], g["area"], "osm", g["ref"], "official", s["num"], g["off"]))
-            g["refosm"], g["ref"] = g["ref"], s["num"]
-            number_apart(g)
+            report["number from the official list"].append((g["name"], num, g["off"]))
+        g["ref"] = num; own, g["own"] = g["own"], False; number_apart(g); g["own"] = own
+        g["name"] = re.sub(r"^" + num + r" - ", "", g["name"])
 used = {g.get("off") for g in groups} | {g.get("off2") for g in groups}
 for o, s in slopes.items():
     if o not in used:

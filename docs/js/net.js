@@ -32,7 +32,7 @@ const KIND = /(^|\/ )(?:seggiovia|cabinovia|funivia|funicolare|standseilbahn|ski
 export function buildNet(raw) {
   const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
   const pistes = raw.pistes.map((p, id) => ({
-    id, name: twoNames(p.n, p.nm?.it), ref: p.ref, d: Math.max(p.d, p.do || 0), dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
+    id, name: twoNames(p.n, p.nm?.it), ref: p.ref, d: p.do || p.d, dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
     names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, official2: p.off2 || null, otherRef: p.r2 || '', traced: !!p.x, edges: [],
     onlyOpen: !!p.oo, uncontrolled: !!p.un, drawn: false, // onlyOpen: used for directions only while it is reported open
   }));
