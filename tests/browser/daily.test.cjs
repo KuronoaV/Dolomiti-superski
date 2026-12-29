@@ -16,6 +16,16 @@ test('after an hour with a locked phone the friends have the new place within se
   const seen = await b.until(() => b.state('async () => { const f = [...(await import(new URL("js/friends.js", document.baseURI).href)).friends.list.values()][0]; return f && [f.p[1], f.time]; }'), (x) => x?.[0] === 46.53299, 8000); assert.equal(seen[0], 46.53299); assert.ok(Math.abs(seen[1] - Date.parse('2026-12-28T11:35Z')) < 20000);
 }));
 
+test('the dark pocket screen opens under a real finger: held, taken away by the phone as an iPhone does, or with a glove that loses contact; not at a short touch', () => with_({}, async (a) => {
+  const p = a.page, lock = () => a.state('async () => { (await import(new URL("js/nav.js", document.baseURI).href)).pocket(); }'), locked = async () => !!await p.$('#pocket');
+  const touch = (steps) => p.evaluate(async (list) => { const el = document.querySelector('#pocketOff span'); let kept = true; for (const [type, ms] of list) { if (type) kept = el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === 'touchstart' ? [{}] : [] })) && kept; await new Promise((r) => setTimeout(r, ms)); } return kept; }, steps);
+  await lock(); assert.equal(await touch([['touchstart', 1100], ['touchend', 50]]), false, 'the phone does nothing of its own with it'); assert.equal(await locked(), false, 'held');
+  assert.equal(await p.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 80).closest('button')), null, 'the last taps do not reach the buttons below'); await p.waitForTimeout(600); assert.equal(await p.$('#sheet'), null);
+  await lock(); await touch([['touchstart', 500], ['touchcancel', 700]]); assert.equal(await locked(), false, 'taken away after half a second'); await p.waitForTimeout(600);
+  await lock(); await touch([1, 2, 3, 4, 5].flatMap(() => [['touchstart', 110], ['touchend', 110]])); assert.equal(await locked(), false, 'a glove'); await p.waitForTimeout(600);
+  await lock(); await touch([['touchstart', 80], ['touchend', 1200]]); assert.equal(await locked(), true, 'one tap'); await touch([['touchstart', 100], ['touchcancel', 1200]]); assert.equal(await locked(), true, 'the inside of a pocket');
+  await touch([['touchstart', 1000], ['touchend', 50]]); assert.equal(await locked(), false);
+}));
 test('the dark pocket screen stays after an arrival while the position is shared; a rough position is named as such', () => two(async (a) => {
   await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Emilio Comici'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#goHere'); await a.page.waitForSelector('#startNav'); await a.start(); await a.page.click('#navPocket'); await a.page.waitForSelector('#pocket');
   await a.state('async (S) => { S.nav.done = { p: [S.pos.lon, S.pos.lat], at: Date.now() - 400000 }; (await import(new URL("js/nav.js", document.baseURI).href)).beat(); }'); assert.equal(await a.state((S) => S.nav), null); assert.ok(await a.page.$('#pocket'), 'still dark: the friends go on seeing where one is');

@@ -38,6 +38,19 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "iphone-glass-ios${{ matrix.ios }}", path: shots, retention-days: 3 }
+  # A real finger on the dark pocket screen: held, tapped, drifting.
+  touch:
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { ios: ["18", "26"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo safaridriver --enable
+      - run: node tests/iphone/touch.mjs ${{ matrix.ios }}
   mac:
     runs-on: macos-15
     timeout-minutes: 25

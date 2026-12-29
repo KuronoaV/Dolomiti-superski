@@ -18,6 +18,8 @@ function aim(el) { if (!el) return; if (!keys) { el.classList.add('aim'); el.add
 let finger = 0, still = 0, later = false;
 for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(e, (x) => { finger = x.touches.length ? Date.now() : 0; still = Date.now(); }, { capture: true, passive: true });
 for (const e of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(e, (x) => { if (x.pointerType !== 'touch') finger = e === 'pointerdown' ? Date.now() : 0; }, true); // a mouse or a pen
+/** The button under the finger is gone: its end of the touch does not reach the page any more. */
+export const letGo = () => { finger = 0; };
 addEventListener('scroll', () => { still = Date.now(); }, { capture: true, passive: true });
 const busy = () => (finger && Date.now() - finger < 8000) || Date.now() - still < 350;
 function settle() { if (busy()) { setTimeout(settle, 200); return; } later = false; redraw(S.sheet?.name); }

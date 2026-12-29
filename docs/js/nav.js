@@ -8,7 +8,7 @@ import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t } from './i18n.js';
 import { h, svg, dist, fill, LIFT_ICON } from './ui.js';
-import { open, close, trail, toast, setDock, room, redraw, isOpen, announce, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
+import { open, close, trail, toast, setDock, room, redraw, isOpen, announce, letGo, btn, box, cells, row, toggle, quiet, showRow, PAGES } from './sheet.js';
 import { startGps, needPosition, keepAwake, startCompass, unsure } from './gps.js';
 import { options, placeOf, afterHome, status, plan, closedNow } from './plans.js';
 import { stepText, spokenStep, spokenDistance, turnWord, turnIcon, lower } from './words.js';
@@ -381,16 +381,24 @@ export function pocketBeat() { if (!S.nav && $('pocket')) pocketText(); }
 export function pocket() {
   if ($('pocket')) return; unlock(); if (!S.nav) keepAwake(true).then((on) => { if (!on && !S.nav && $('pocket')) $('pocketNote')?.replaceChildren(t('screenOffPlain')); });
   const hold = h('button', { id: 'pocketOff' }, h('i', {}), h('span', {}, t('pocketHint')));
-  let timer = null;
-  const stop = () => { clearTimeout(timer); hold.classList.remove('hold'); };
-  hold.addEventListener('pointerdown', () => { hold.classList.add('hold'); timer = setTimeout(unpocket, 900); });
-  for (const e of ['pointerup', 'pointerleave', 'pointercancel']) hold.addEventListener(e, stop);
+  // An iPhone takes a long touch away for itself (a "cancel" while the finger is still down), and a glove loses contact for moments: neither counts as letting go.
+  let timer = null, off = null, at = 0;
+  const down = () => { clearTimeout(off); if (timer) return; at = performance.now(); hold.classList.add('hold'); timer = setTimeout(unpocket, 900); };
+  const up = () => { clearTimeout(off); off = setTimeout(() => { clearTimeout(timer); timer = null; hold.classList.remove('hold'); }, 350); };
+  hold.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }, { passive: false }); // and no tap on what lies below once it is open
+  hold.addEventListener('touchend', () => { up(); letGo(); });
+  hold.addEventListener('touchcancel', () => { if (performance.now() - at < 350) up(); }); // sooner than its long touch: a palm or the inside of a pocket
+  hold.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') down(); });
+  for (const e of ['pointerup', 'pointerleave']) hold.addEventListener(e, (x) => { if (x.pointerType !== 'touch') up(); });
   hold.addEventListener('keydown', (e) => { if (e.key === 'Enter') unpocket(); });
   document.documentElement.dataset.pocket = '';
   $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', { id: 'pocketNote' }, t(!S.nav ? 'pocketPlain' : S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
-function unpocket() { $('pocket')?.remove(); delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0); }
+function unpocket() {
+  const veil = h('div', { style: 'position:fixed;inset:0;z-index:9' }); $('pocket')?.replaceWith(veil); setTimeout(() => veil.remove(), 500); // the last taps are not meant for the buttons below
+  delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0);
+}
 
 /** The map was moved by hand: give it back after a while without touching. */
 export function released() { const n = S.nav; if (n && !S.follow && live() && Date.now() - n.userAt > 15000 && !S.sheet) { S.follow = true; camera(); nav.changed(); } }
