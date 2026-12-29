@@ -44,11 +44,13 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
     // a server that still has the old version: it is offered, the app does not swing back by itself
     st.next = false; await p.goto('about:blank'); await p.goto(app.srv.url); await app.ready(); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 2);
   }, { here: { lon: 11.75106, lat: 46.53199 }, prefs: { intro: 1, track: { date: '2026-12-28', until: Date.parse('2026-12-28T16:00Z') } } }));
-  test('back in the pocket for a moment: the new version is there when the app comes to the front again, unless a page is open', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
-    const away = () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
-    await app.open(); await app.active(); await touch(p); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 });
-    await p.click('#btnMenu'); await away(); await p.waitForTimeout(1500); assert.equal(await app.version(), 1, 'nothing is taken away from under the hands'); await p.click('#btnClose');
-    await Promise.all([p.waitForEvent('load', { timeout: 20000 }), away()]); await app.ready(); assert.equal(await app.version(), 2);
+  test('the new version never comes under a page that is open, nor before the link of a friend has been read', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
+    await app.open(); await app.active(); st.next = true; await p.goto('about:blank'); await p.goto(`${app.srv.url}#p=46.55,11.78,${Date.parse('2026-12-28T09:00Z') / 1000},Bruno`); await p.waitForSelector('#update', { state: 'attached', timeout: 20000 });
+    assert.equal(await app.version(), 1); assert.match(await p.textContent('#sheetTitle'), /Bruno/); await p.click('#btnClose'); await Promise.all([p.waitForEvent('load', { timeout: 20000 }), p.click('#update')]); await app.ready(); assert.equal(await app.version(), 2);
+  }));
+  test('a page that starts in the background does not count as a map that has failed', T, () => with_(async (app, p) => {
+    await p.addInitScript(() => { if (sessionStorage.getItem('hide')) Object.defineProperty(document, 'hidden', { value: true, configurable: true }); }); await app.open(); const tries = () => p.evaluate(() => localStorage.getItem('ski.mapTry'));
+    await p.evaluate(() => { sessionStorage.setItem('hide', '1'); localStorage.removeItem('ski.mapTry'); }); await p.reload(); await p.waitForFunction(() => document.querySelector('#map canvas'), null, { timeout: 30000 }); assert.ok([null, 'null'].includes(await tries()), String(await tries()));
   }));
   test('while the tracker runs the new version comes only when it is asked for, and the tracker goes on after it', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
     await app.open(); await app.active(); await p.click('#btnTrack'); await p.waitForSelector('#trkStop'); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 1);

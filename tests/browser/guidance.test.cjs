@@ -214,6 +214,9 @@ test('too late for the whole circuit: one tap leads home instead', T, () => with
   await app.home('Selva'); await p.click('#tabSr'); await p.click('#find'); await p.waitForSelector('#noRoute'); assert.match(await p.textContent('#noRoute'), /full circuit is not possible/);
   await p.click('#findRest'); await p.waitForSelector('#startNav'); const r = await app.state('(S) => ({ ok: S.route.ok, arrive: S.route.arrive, lifts: S.route.lifts })'); assert.ok(r.ok && r.lifts >= 3 && r.arrive < 17 * 60, JSON.stringify(r));
 }));
+test('the Sellaronda that was under way is offered again, also when the map has changed in between', T, () => with_({ prefs: { intro: 1, mapIs: '1,2,3,4', dest: { date: '2026-12-28', tour: 'ccw', rest: true } } }, async (app) => {
+  await app.open(); assert.match(await app.page.textContent('#resume'), /Sellaronda/);
+}));
 test('a destination and runs to avoid that were remembered with an older map are forgotten', T, () => with_({ prefs: { intro: 1, mapIs: '1,2,3,4', dest: { date: '2026-12-28', type: 'lift', id: 5 }, shut: { date: '2026-12-28', lifts: [3], pistes: [7] } } }, async (app, p) => {
   assert.equal(await p.$('#resume'), null); assert.deepEqual(await app.state('(S) => [S.shut.lifts.size, S.shut.pistes.size, S.resume]'), [0, 0, null]);
 }));

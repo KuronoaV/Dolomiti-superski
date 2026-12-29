@@ -14,7 +14,7 @@ import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from '.
 import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat, unpocket } from './nav.js';
 import './eat.js';
 import { say } from './voice.js';
-import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
+import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, linked, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
@@ -80,7 +80,7 @@ function top() {
   if (m.state === 'loading') list.push([`dl${pct}`, () => note('', 'save', t('offlineBusy', { p: pct }), t('offlineKeep'), () => open('menu'))]);
   else if (S.gaps) list.push(['gaps', () => note('caution', 'save', t('notSaved'), null, () => open('menu'))]);
   else if (m.state === 'partial' && saved.get('offline')) list.push([`dl${m.error}`, () => note('caution', 'save', t(m.error === 'full' ? 'offlineFull' : 'offlineFail'), null, () => offline.download('map'))]);
-  if (S.update) list.push(['update', () => note('', 'refresh', t('update'), null, renew, { id: 'update' })]); // the tracker and sharing go on by themselves after it
+  if (S.update || S.reload) list.push(['update', () => note('', 'refresh', t('update'), null, renew, { id: 'update' })]); // the tracker and sharing go on by themselves after it
   if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
   const more = S.net && !S.sheet && !S.resume && again(); if (more) list.push([`again${more.name}`, () => h('div', { class: 'glass note', id: 'again' }, svg('friends', 28), h('span', { class: 'grow' }, more.name ? t('againN', { n: more.name }) : t('againQ')), h('button', { class: 'btn', onclick: () => { more.yes(); top(); } }, t('yes')), h('button', { class: 'btn', onclick: () => { more.no(); top(); } }, t('no')))]);
   if (S.net) { const x = homeNote(), said = x && !x.classList.contains('ok') ? [...x.querySelector('.grow').childNodes].map((y) => y.textContent.replace(/\.$/, '')).join('. ') : '', like = said.replace(/\d/g, ''); if (x && !(isOpen('route') && toHome())) list.push([`home${x.textContent}`, () => x]); if (like !== told) { told = like; if (said) { announce(said); if ($('pocket') && S.voice) { navigator.vibrate?.([300, 120, 300]); say(said); } } } }
@@ -154,13 +154,19 @@ function applyPass() {
 function touched(ev) { if (S.nav) S.nav.userAt = Date.now(); if (S.follow && ev !== 'zoomstart') { S.follow = false; side(); } }
 
 /** Over to the new version that lies ready. Figures, sharing and the tracker go on by themselves after it. */
-function renew() { S.asked = true; keepDay(); S.update.postMessage('update'); }
+function renew() { S.asked = true; keepDay(); if (S.reload) location.reload(); else S.update.postMessage('update'); } // S.reload: another window of the app has already brought it in
 // Without this everybody would always be one version behind: what is fetched while the app is open would only count the next time it is opened.
 let hand = false; addEventListener('pointerdown', () => { hand = true; }, { capture: true, once: true });
 /** Just opened and not touched yet: the new version comes in at once. */
-const early = () => !hand && !S.sheet && performance.now() < 30000;
+const early = () => !hand && performance.now() < 30000;
+/** Nothing on the screen that a reload would take away. */
+const idle = () => !S.nav && !S.sheet && !S.route && !friends.spot && !linked() && ![offline.map, offline.photo].some((x) => x.state === 'loading');
 /** By itself, and not again for ten minutes: just after a release some servers still hand out the old version, and the app must not go back and forth. False: it waits for a tap. */
-function renewed() { if (S.nav || S.asked || !S.update || Math.abs(Date.now() - (saved.get('renewed') || 0)) < 600000) return false; saved.set('renewed', Date.now()); renew(); return true; }
+function renewed() {
+  const now = Date.now(); if (!idle() || Math.abs(now - (saved.get('renewed') || 0)) < 600000) return false;
+  saved.set('renewed', now); if (saved.get('renewed') !== now) return false;
+  S.auto = true; S.update.postMessage('update'); return true;
+}
 let kept = false;
 /** The part that keeps the app on the phone starts after the first map: it must not take the line away from what the skier waits for. */
 function keepOnPhone() {
@@ -169,7 +175,7 @@ function keepOnPhone() {
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; offline.check(); return; } // the very first start, not an update
-      if ((S.nav || S.track) && !S.asked) S.reload = true; else location.reload(); // never by itself in the middle of a descent
+      if (S.asked || (idle() && (!S.track || S.auto))) location.reload(); else { S.reload = true; top(); } // never by itself in the middle of a descent, nor under a page that is open
     });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.update = reg.waiting; if (!early() || !renewed()) top(); } };
@@ -198,8 +204,8 @@ async function start() {
     if (died > 1) throw new Error('off');
     const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('webgl');
     gl.getExtension('WEBGL_lose_context')?.loseContext(); // only a question: give its memory back at once
-    const light = died === 1, calm = () => count(light ? 1 : 0); count(light ? 2 : 1);
-    addEventListener('pagehide', calm); document.addEventListener('visibilitychange', () => { if (document.hidden) calm(); });
+    const light = died === 1, calm = () => count(light ? 1 : 0), brave = () => count(light ? 2 : 1); if (!document.hidden) brave(); // a page that starts in the background draws nothing and has not failed
+    addEventListener('pagehide', calm); document.addEventListener('visibilitychange', () => { if (document.hidden) calm(); else if (S.mapState === 'loading') brave(); });
     const [{ SkiMap }, photo] = await Promise.all([engine, photos]);
     const loop = (dir) => {
       const first = tourLifts(S.net, dir)[0], n = { kind: 'node', n: first.rev ? first.l.b : first.l.a }, r = planTour(S.net, S.adj, dir, [n], [n], { max: 2 });
@@ -238,5 +244,5 @@ function tick() {
   if (isOpen('lifts') && !status.current && status.state === 'ok') { status.data = null; status.state = 'offline'; redraw('lifts'); }
 }
 // Whoever comes back to the app has the phone in the hand: the dark screen opens by itself, also when the touch does not.
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (!S.nav && !S.track && !S.sheet) { if (S.reload) location.reload(); else renewed(); } return; } if ($('pocket')) unpocket(); if (S.nav || S.track) keepAwake(true); restartGps(); awake(); newDay(); tick(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.track && idle()) location.reload(); return; } if ($('pocket')) unpocket(); if (S.nav || S.track) keepAwake(true); restartGps(); awake(); newDay(); tick(); });
 start();

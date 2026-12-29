@@ -32,7 +32,7 @@ export const S = {
 /** Runs, lifts and places are remembered by their number in the map data: after a new map these numbers mean something else. */
 export function sameMap() {
   const now = [S.net.lifts.length, S.net.pistes.length, S.net.edges.length, S.pois.length].join();
-  if (saved.get('mapIs') !== now) { S.shut.lifts.clear(); S.shut.pistes.clear(); S.resume = null; saved.set('shut', null); saved.set('dest', null); saved.set('mapIs', now); }
+  if (saved.get('mapIs') !== now) { S.shut.lifts.clear(); S.shut.pistes.clear(); saved.set('shut', null); if (!S.resume?.tour) { S.resume = null; saved.set('dest', null); } saved.set('mapIs', now); } // the Sellaronda has no number
 }
 export const saveShut = () => saved.set('shut', S.shut.lifts.size + S.shut.pistes.size ? { date: today(), lifts: [...S.shut.lifts], pistes: [...S.shut.pistes] } : null);
 

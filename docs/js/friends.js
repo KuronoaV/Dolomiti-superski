@@ -329,6 +329,8 @@ export async function sendSpot() {
 let asked = '';
 function take() { if (/^#[gp]=/i.test(location.hash)) { asked = location.hash; history.replaceState(history.state, '', location.pathname + location.search); } }
 take();
+/** A link was tapped and its page is not open yet. */
+export const linked = () => !!asked;
 export function readLink() {
   take(); const x = asked; asked = ''; if (!x) return false;
   if (/^#g=/i.test(x)) { const code = readCode(x); if (code) { if (group()?.code === code) open('friends'); else { typedCode = showCode(code); open('friends', { code }); } } else toast(t('codeWrong'), 7000); return true; }
