@@ -43,7 +43,7 @@ test('lifts run uphill, and only lifts mapped as two-way run down', () => {
 });
 
 test('the colour is the one of the official record, or harder where the operator prints a piece harder', () => {
-  for (const p of net.pistes) { assert.equal(p.d, p.dOfficial || p.dOsm, 'the colour of the official record'); if (p.official === '5_182269') assert.equal(p.d, 2, 'red in the official app, blue in OpenStreetMap'); if (p.name === 'Rutort') assert.equal(p.d, 1, 'blue in the official app, red in OpenStreetMap'); }
+  for (const p of net.pistes) { assert.equal(p.d, p.dOfficial || p.dOsm, 'the colour of the official record'); if (p.official === '5_182269') assert.equal(p.d, 2, 'red in the official app, blue in OpenStreetMap'); if (p.official === '4_216141') assert.equal(p.d, 1, 'blue in the official app, red in OpenStreetMap'); if (p.name === 'Rutort') assert.equal(p.d, 2, 'blue in the record, red on the printed map'); }
   for (const e of net.edges) { const p = net.pistes[e.piste]; assert.ok(e.limit >= p.d, p.name); }
 });
 

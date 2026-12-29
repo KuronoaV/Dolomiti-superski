@@ -120,6 +120,8 @@ for ways, what in fix.RUNS:
             t["piste:difficulty"] = {1: "easy", 2: "intermediate", 3: "advanced"}[what["d"]]
         if "oneway" in what:
             t["oneway"] = what["oneway"]
+        if "groomed" in what:
+            t["piste:grooming"] = "classic"
         if "rec" in what:
             RECORD[i] = what["rec"]
         if "d" in what:

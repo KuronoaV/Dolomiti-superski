@@ -39,10 +39,11 @@ REMOVED = {
 
 # ---------------------------------------------------------------- drawn, but never used for directions
 DRAWN = {874580172, 654261088, 1595227248, 1595227249, 913615150,  # fun slopes; Rabbit Skicross stays in use, it is the only way back to Campigol
-         1004687898,  # start of Larici at San Martino, the rest is not drawn
-         1189087341 + 100_000_000_000}  # end of Paradiso II: the part above it is not groomed according to the map data
+         263014386}  # Arabba: from Ornella across to Sourasass, on no map and in no list
 # used only while the official record says "open"
 ONLY_OPEN = {99343073,  # Stries, lower part: crosses the building site of the sliding centre
+             1189087931, 1189087932, 1189087341 + 100_000_000_000,  # San Martino, Paradiso II: on the map of the season, no groomed band seen
+             1004687898,  # San Martino, Larici: its line is only roughly known
              639915753}  # ski way from Kreuzbergpass to Signaue: not on the map for 2026/27, but in the operator's live list
 # "percorsi non controllati" on the map of the Cortina consortium: links that nobody closes or patrols
 UNCONTROLLED = {1498999096 + 100_000_000_000, 852283151, 1016512982, 1016512983, 1016512984, 49358888}
@@ -68,6 +69,14 @@ CUT = {
     1189087341: [(11.77603, 46.28912)],
     209187035: [(11.76594, 46.54788)],  # Fungeia - Campo Freina
     32146115: [(11.93672, 46.61430)],  # La Crusc 2: the variante leaves it below the station
+    30074474: [(11.89928, 46.55029)],  # Braia Fraida - Arlara: its end is the way into 5B
+    117078704: [(12.07016, 46.42685)], 677243159: [(12.06817, 46.42796)],  # Forcella Pecol: 25, 26 and 27 change at the fork and at the joint
+    374180253: [(12.21550, 46.46414)], 49358892: [(12.10358, 46.52798), (12.10661, 46.53143)],  # Prati at San Vito, the link from Pocol to Socrepes
+    1189087931: [(11.77989, 46.28715)],  # Paradiso II and a freeride branch
+    778025185: [(12.3557, 46.71901)], 101787484: [(11.59770, 46.83843)],  # Helm: 15a becomes 14 where 13c leaves; Jochtal: 9 ends in 10
+    678145046: [(11.73671, 46.68106)],  # Plose: only the arm from Rossalm is red, 12 below it is blue
+    52331799: [(11.63450, 46.53411)],  # Bamby: the first metres from the lift are 65 as well
+    32212413: [(11.79813, 46.48386)],  # Belvedere: Sass Becè goes on to the foot of Kristiania, Pian Frataces begins there
 }
 CUT_OFF = {part(32200060, 1),  # Frara below: drawn over a meadow, the run is the way beside it
            1483774499,  # Cornia above: a forest road; the run shares the start of 42
@@ -129,7 +138,9 @@ LIFT_CUT = (29188093, 103583675, (11.94839, 46.75801), "4:42", "5:36")  # lower 
 OFFICIAL_NAMES = {
     "3_1764579938": "Pre dai Corf - Gran Risa", "3_215736": "Pralongiá - San Cassiano", "12_6550896": "Fernazza", "7_182959": "Helm - Stiergarten", "7_84479488": "Stiergarten - Sexten",
     "7_182962": "Hahnspiel-Eck Variante", "7_183112": "Hasenköpfl", "7_301106": "Kids Race", "7_301102": "Verbindung Helmjet", "5_182283": "Variante Collegamento Paolina",
-    "4_2857459": "Spitzbühl 4", "4_216211": "Spitzbühl 3", "7_183132": "Skiweg Unesco", "7_183134": "Popera", "7_1764755370": "Skiweg Kreuzbergpass - Signaue",
+    "8_184932": "Raccordo Agnello - Tresca", "8_30206983": "Skiweg Scoiattolo", "8_184931": "Variante Muro Agnello", "11_86608": "Le Cune", "11_86606": "Direttissima", "11_186580": "Col Margherita - Lago Cavia",
+    "11_187462": "Raccordo Ciadin - Costabella", "11_86618": "Raccordo Costabella - Ciadin", "11_186573": "Panoramica", "9_216284": "Tognola 3", "9_216282": "Tognola 1", "9_216283": "Tognola 1",
+    "4_216225": "Al Sole - Mezdì", "4_2857459": "Spitzbühl 4", "4_216211": "Spitzbühl 3", "7_183132": "Skiweg Unesco", "7_183134": "Popera", "7_1764755370": "Skiweg Kreuzbergpass - Signaue",
 }
 
 RUNS = []
@@ -182,7 +193,8 @@ run(98477486, 262804072, 262804075, ref="6b", name="Canazei", rec="5_30122635")
 run(32212417, part(199413987, 2), ref="4", name="Gherdecia", rec="5_216019"); run(199413987, part(199413987, 1), 402966412, ref="2", name="Vernel", rec="5_215999")
 run(52085632, ref="4b", name="Variante Super Red", d=2, rec="5_30122634"); run(209194340, ref="", name="", rec="")
 run(837232178, ref="3")
-run(904659816, ref="1", name="Thöni", d=3); run(839380273, ref="9", name="Collegamento Ciampedie - Thöni", d=2, rec="5_74103")
+run(904659816, ref="1", name="Thöni", d=3);  # red on the map and in the record, but 40 % steep over its whole length (124 m on 307 m) and black in OpenStreetMap
+run(839380273, ref="9", name="Collegamento Ciampedie - Thöni", d=2, rec="5_74103")
 run(261902466, ref="14b", name="Variante Sella Brunech", d=3, rec="5_216065")
 run(208093056, ref="10", d=3)
 run(211777131, 211777135, 768720617, d=1, rec="5_2639181")
@@ -257,7 +269,7 @@ run(1483641409, rec="4_216102"); run(30075930, ref="", rec="3_215710"); run(3007
 run(774597932, ref="24", name="Nesselwiese", d=2, rec="10_215936")
 run(103429371, ref="", name="Skiweg", d=1, rec=""); run(678145049, ref="2", d=2, rec="10_215965"); run(678145050, ref="2", d=2)
 run(772989525, ref="3"); run(678145048, ref="11", name="Pfannspitze"); run(103430648, 48602744, ref="2")
-LIFT_TAGS = {1030955551: {"ref": "204", "name": "Tappeto Buffaure"}, 394926966: {"ref": "405"}, 152010405: {"ref": ""}, 255159945: {"ref": ""}, 152014854: {"ref": ""}}  # the last three carried the number of a run
+LIFT_TAGS = {152622202: {"aerialway": "magic_carpet"}, 1030955551: {"ref": "204", "name": "Tappeto Buffaure"}, 394926966: {"ref": "405"}, 152010405: {"ref": ""}, 255159945: {"ref": ""}, 152014854: {"ref": ""}}  # the last three carried the number of a run
 # names on the operators' maps, by official record; "" clears a number on which the sources contradict each other
 LIFT_NAMES = {"7_535": dict(n="Hawaii"), "7_552": dict(n="Rotwandwiesen"), "2_289": dict(n="Terenten"), "7_560": dict(n="Waldheim I"), "7_561": dict(n="Waldheim I/bis"),
               "10_725": dict(n="Lüsen", ref="701"), "11_661": dict(n="Molino - Le Buse")}
@@ -266,6 +278,22 @@ LIFT_NUMBERS_CROSSED = {"6_517", "6_520"}  # Cherz I and II stand side by side: 
 
 # Sellaronda, green at Arabba: from the top of Alpenrose (127) over Salere (1) to Pordoi (4) and Arabba Fly, as skied; the OpenStreetMap relation goes back down to the foot of the same lift
 TOUR = {"ccw": dict(add=[476055691, 48798843], drop=[331117757, 135176815])}
+
+# Read frame by frame on the maps of Dolomiti Superski and of the valleys (222 frames, 29 December 2026)
+run(part(30074474, 1), oneway="no"); run(30074434, 30074445, 30074446, 569108642, 799067932, ref="46", name="Colfosco 2", d=1, rec="3_215705"); run(923006225, 923054910, ref="14")
+run(209187049, d=1); run(30075933, 673429273, 673429274, ref="51")
+# printed harder than the one colour of the record: the harder one stays
+run(145024395, d=2); run(331286534, d=2); run(52460059, d=2); run(374172316, 374172317, 374172318, 374172319, d=2); run(198760127, d=3)  # upper Frara, Rutort, Variante Avoie, Auronzo 93, 94 and 96, upper Le Buse - Molino
+run(476055692, ref="5", name="Sourasass", d=3); run(1236092352, 31261451, d=2)  # Portados; the two links between Corno Nero and La Rocca
+run(117078704, ref="25", name="Forcella Pecol", d=1, rec="12_6550907"); run(part(677243159, 1), ref="26", name="Forcella Pecol 2", d=1, rec="12_6550906")
+run(76449322, rec="12_187057")  # Cristelin 1
+run(52331799, ref="65", name="Bamby - Euro", d=1, rec="4_216079")
+run(part(374180253, 1), ref="", name="Prati", d=1, rec="1_1703176754"); run(part(49358892, 1), 1151018991, ref="", name="Collegamento Pocol - Socrepes", d=1, rec="1_1673337769")
+run(32212413, 135176811, ref="1", name="Sass Becè", d=2, rec="5_216061"); run(199413986, 52037873, 674493145, d=2)  # Belvedere; the links at the top of lift 108 and from Rodella to Gabia are printed red
+run(1231999988, 1231999989, ref="50", name="Campo", d=1, rec="7_1669967957"); run(245610110, ref="II", name="Popera", d=1, rec="7_183134")  # blue from the top stations of Col d'la Tenda and Kreuzberg
+run(1231999984, 778025185, ref="15a", name="Übungslift", d=1, rec="7_301095"); run(778025177, ref="15b", name="Übungslift II", d=2, rec="7_84479489"); run(245598089, ref="26a", name="Trainingspiste Trenker", d=2, rec="7_183144")
+run(part(101787484, 1), ref="10", name="Seepiste", d=1, rec="10_215976"); run(678145046, ref="12A", name="Familienabfahrt", d=2, rec="10_215944"); run(245614434, 249373839, d=2)  # Jochtal; Plose from Rossalm; Filler, both printed red
+run(1189087931, 1189087932, part(1189087341, 1), ref="10", name="Paradiso II", d=2, rec="9_216270", groomed=True)
 
 # lifts paired with the record of their neighbour: way: record
 LIFT_RECORDS = {20812392: "6_520", 20812393: "6_517",  # Arabba, Cherz I (4 seats, 928 m) and Cherz II (2 seats, 846 m): the numbers in the two records are crossed, name, seats, length and heights are not
@@ -313,9 +341,16 @@ JOINTS = [
     ((11.45131, 46.34889), (11.45150, 46.34761), 2, False),  # Passo Oclini: from 89 down the bowl to the pass
     ((11.80099, 46.48241), (11.80042, 46.48260), 2, False),  # Belvedere: from the end of Sass Becè to Gherdecia
     ((11.76369, 46.55770), (11.76375, 46.55794), 0, False),  # Selva: from Larciunei to Mickey Mouse
+    # Read on the official maps on 2026-12-29
+    ((11.87974, 46.54479), (11.87911, 46.54419), 0, True),  # Boconara: 5 comes in at the top of Costes da l'Ega and goes on to Capanna Nera; some metres up, on foot
+    ((11.78353, 46.37899), (11.78172, 46.37938), 1, False),  # Passo San Pellegrino: on the level from the foot of the drag lift to that of Campigol
+    ((11.60594, 46.83815), (11.60636, 46.83829), 1, False),  # Jochtal: Seepiste to the foot of Hinterberg
+    ((11.71011, 46.68497), (11.71088, 46.68357), 1, False),  # Kreuztal: from the gondola past the huts to Palmschoss
 ]
 # longer ways on foot with their bends, both directions
 WALKS = [
+    [(11.78779, 46.29264), (11.78782, 46.29330), (11.78788, 46.29362), (11.78814, 46.29375)],  # Passo Rolle: from the end of Fiamme Gialle to the top stations of Cimon and Ferrari, five metres up
+    [(11.58904, 46.44405), (11.58932, 46.44235)],  # Frommer Alm: on the level from the stations to the start of the run down to Nova Levante
     [(11.54759, 46.35065), (11.54741, 46.35073), (11.54728, 46.35075), (11.54689, 46.35082), (11.54682, 46.35090), (11.54669, 46.35092), (11.54640, 46.35102), (11.54608, 46.35120),
      (11.54602, 46.35127), (11.54592, 46.35132)],  # Latemar: winter trail from the top of gondola 17 past the Ganischgeralm to run 22, as drawn on the operator's map
     [(11.78570, 46.29659), (11.785598, 46.296494), (11.785465, 46.296274), (11.785365, 46.295998)],  # Passo Rolle: across the road of the pass and past the car park, half way down the Raccordo Ferrari
