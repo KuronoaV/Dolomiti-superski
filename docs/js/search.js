@@ -17,7 +17,7 @@ export function buildIndex(net, pois) {
   for (const l of net.lifts) {
     if (!l.name && !l.ref) continue;
     const m = net.nodes[l.a];
-    items.push({ type: 'lift', kind: 'lift', id: l.id, name: l.name, ref: l.ref, area: l.area, p: [m.lon, m.lat], z: m.ele, sub: l.type, alt: Object.values(l.names) });
+    items.push({ type: 'lift', kind: 'lift', id: l.id, name: l.name, ref: l.ref, area: l.area, p: [m.lon, m.lat], z: m.ele, sub: l.type, other: l.otherRef, alt: Object.values(l.names) });
   }
   for (const p of net.pistes) {
     if ((!p.name && !p.ref) || p.freeride || p.foot || !p.edges.length || p.connection) continue;

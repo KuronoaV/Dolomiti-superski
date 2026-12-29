@@ -1035,6 +1035,10 @@ for l in LIFTS:
         x.update(fix.LIFT_NAMES[o["id"]]); nm = {}
     if t.get("ref") == "":
         x["ref"] = ""
+    if o and o["num"].strip() and o["num"].strip().lower() != x["ref"].lower() and o["id"] not in fix.LIFT_NUMBERS_CROSSED and "ref" not in fix.LIFT_NAMES.get(o["id"], {}):  # as with the runs: the official number, the other one stays on the page and in the search
+        report["lift number differs, official one shown"].append((x["n"], x["area"], x["ref"], o["num"], o["id"]))
+        if x["ref"] and re.sub(r"\D", "", x["ref"]) != re.sub(r"\D", "", o["num"]): x["r2"] = x["ref"]
+        x["ref"] = o["num"].strip()
     if nm: x["nm"] = nm
     if l["mid"]: x["mid"] = [nid(n) for n in l["mid"]]
     if o: x["off"] = o["id"]

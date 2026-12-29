@@ -84,7 +84,7 @@ test('hours are plausible or unknown', () => {
   for (const l of net.lifts) for (const [a, b, from, to] of l.hours) {
     assert.match(a, /^\d{4}-\d\d-\d\d$/); assert.ok(a <= b); assert.match(from, /^\d\d:\d\d$/); assert.ok(from < to, l.name); assert.ok(from >= '07:00' && to <= '23:59', `${l.name} ${from}-${to}`);
   }
-  const p = net.lifts.find((l) => l.ref === '03' && l.name === 'Portados');
+  const p = net.lifts.find((l) => l.ref === '3' && l.name === 'Portados');
   assert.equal(liftWindow(p, '2026-12-28').to, 16 * 60);
 });
 

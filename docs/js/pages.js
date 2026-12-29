@@ -85,7 +85,7 @@ PAGES.place = ({ i, back }) => {
     if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
     body.push(goTiles(i, avoidTile('lifts', l.id)),
       box({ closed: 'late', doubt: 'caution', open: 'good' }[st.k] || '', { closed: 'warn', doubt: 'warn', open: 'check' }[st.k] || 'info', st.label, st.r ? h('span', { class: 'small' }, st.k === 'doubt' ? t('repDoubtS', { t: niceStamp(st.r.changed) }) : cap(t('changed', { t: niceStamp(st.r.changed) }))) : '', { id: 'liftStatus' }),
-      passLine(l), cells(officeOf(l)), facts([[oldHours([l]) ? t('hoursOf', { d: niceDate(S.net.hoursDate) }) : t('hours'), hoursText(l)], [t('rideTime'), `${l.estimated ? '~' : ''}${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
+      l.otherRef && quiet(t('otherRef', { n: l.otherRef })), passLine(l), cells(officeOf(l)), facts([[oldHours([l]) ? t('hoursOf', { d: niceDate(S.net.hoursDate) }) : t('hours'), hoursText(l)], [t('rideTime'), `${l.estimated ? '~' : ''}${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
   } else if (i.type === 'piste') {
     const p = pisteOf(i.id), r = runReport(p), es = p.edges.map((e) => S.net.edges[e]); names = Object.values(p.names);
     sub = itemSub({ ...i, d: p.d, area: p.area });

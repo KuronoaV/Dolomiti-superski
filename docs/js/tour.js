@@ -5,10 +5,12 @@ import { UNKNOWN_HOURS, findRoute, liftWindow, boardTime, startsFrom, locate, wa
 
 export const DEADLINE = 15 * 60 + 30, CAUTION = 15 * 60;
 
-// Order of the lifts, by published lift number. Checked against the OpenStreetMap route relations by the tests.
+// Order of the lifts, by official record (their numbers may change). Checked against the OpenStreetMap route relations by the tests.
 export const ORDER = {
-  cw: ['30/1', '30/2', '34', '19', '07', '08', '03', '09', '126', '124', '155', '154', '48', '47', '33', '31'],
-  ccw: ['29', '45', '46', '49', '55', '105', '107', '127', '08', '05', '06', '23', '34', '36', '39', '40', '42', '41'],
+  // Dantercepies I, II, Borest, Boé, Campolongo, Arabba Fly, Portados, Carpazza, Fodom, Lezuo, Pradel - Rodella, Ciavazes - Grohmann, Sole, Senoner, Fungeia, Costabella
+  cw: ['4_378', '4_185959', '3_316', '3_303', '6_1674918416', '6_6495742', '6_11724639', '6_525', '6_523', '6_521', '5_466', '5_465', '4_405', '4_404', '4_400', '4_379'],
+  // Ciampinoi, Piz Seteur 1, 2, Città dei Sassi, Sasso Levante, Pian Frataces - Gherdecia, Sass Becè, Alpenrose, Arabba Fly, Monte Burz, Le Pale, Costoratta, Borest, Sodlisia, Plans, Frara, Val Setus, Cir
+  ccw: ['4_395', '4_402', '4_28366637', '4_406', '4_418', '5_453', '5_455', '6_186022', '6_6495742', '6_509', '6_510', '3_306', '3_316', '3_317', '3_319', '3_320', '4_388', '4_387'],
 };
 
 // Watersheds around the Sella massif, from the summit plateau outwards over each pass. A route that crosses
@@ -92,10 +94,8 @@ export function missedLift(legs, date, delta, after) {
 /** The lifts of one direction, in riding order, with the direction of travel. */
 export function tourLifts(net, dir) {
   const rel = new Map(net.sella[dir].lifts.map(([i, d]) => [i, d]));
-  return ORDER[dir].map((code) => {
-    const [ref, part] = code.split('/');
-    const c = [...rel.keys()].map((i) => net.lifts[i]).filter((l) => l.ref === ref).sort((a, b) => net.nodes[a.a].ele - net.nodes[b.a].ele);
-    const l = c[part ? part - 1 : 0];
+  return ORDER[dir].map((record) => {
+    const l = [...rel.keys()].map((i) => net.lifts[i]).find((x) => x.official === record);
     return l ? { l, rev: rel.get(l.id) < 0 } : null;
   }).filter(Boolean);
 }

@@ -56,7 +56,7 @@ export function buildNet(raw) {
     id, name: twoNames(l.n, l.nm?.it).replace(KIND, (_, a, c) => a + c.toUpperCase()), ref: l.ref, type: l.t, a: l.a, b: l.b, len: l.len, dz: l.dz, min: l.min, estimated: !!l.est,
     two: !!l.two, guess: l.two === 2, // guess: assumed to carry people down because no piste does
     across: across(l, id), ask: !!l.two && !ring.has(id) && !(across(l, id) && (!/chair|mixed/.test(l.t) || Math.abs(l.dz) < l.len * 0.03)), // ask: the staff decide whether one may ride down
-    area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, hours: l.h || [], line: decode(l.g),
+    area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, otherRef: l.r2 || '', hours: l.h || [], line: decode(l.g),
   }));
   const links = raw.links.map(([a, b, len, why, limit]) => ({ a, b, len, why, limit }));
   const opens = {}; // first day of the season of every area

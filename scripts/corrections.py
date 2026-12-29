@@ -260,7 +260,9 @@ run(772989525, ref="3"); run(678145048, ref="11", name="Pfannspitze"); run(10343
 LIFT_TAGS = {1030955551: {"ref": "204", "name": "Tappeto Buffaure"}, 394926966: {"ref": "405"}, 152010405: {"ref": ""}, 255159945: {"ref": ""}, 152014854: {"ref": ""}}  # the last three carried the number of a run
 # names on the operators' maps, by official record; "" clears a number on which the sources contradict each other
 LIFT_NAMES = {"7_535": dict(n="Hawaii"), "7_552": dict(n="Rotwandwiesen"), "2_289": dict(n="Terenten"), "7_560": dict(n="Waldheim I"), "7_561": dict(n="Waldheim I/bis"),
-              "10_725": dict(n="Lüsen", ref="701"), "8_597": dict(ref=""), "11_661": dict(n="Molino - Le Buse")}
+              "10_725": dict(n="Lüsen", ref="701"), "11_661": dict(n="Molino - Le Buse")}
+
+LIFT_NUMBERS_CROSSED = {"6_517", "6_520"}  # Cherz I and II stand side by side: the printed maps of Arabba and Alta Badia have 31 and 24, the two records have them the other way round
 
 # lifts paired with the record of their neighbour: way: record
 LIFT_RECORDS = {20812392: "6_520", 20812393: "6_517",  # Arabba, Cherz I (4 seats, 928 m) and Cherz II (2 seats, 846 m): the numbers in the two records are crossed, name, seats, length and heights are not

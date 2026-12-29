@@ -53,7 +53,7 @@ test('a meeting point: one sets it, everybody sees it on the map and is told; th
 test('where a friend is: the lift, the hut or the run; whoever has the app twice is there once; colours differ; a friend who moves on is a button', async () => {
   const hub = relay(), all = []; try {
     const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a); await join(b, code); await join(c, code); const list = () => a.page.$$eval('#sheet .item:has(.friend)', (l) => l.map((e) => e.textContent.replace(/\s+/g, ' ')).join(' | '));
-    assert.match(await a.until(list, (x) => /Bruno.*Carla/.test(x)), /BrunoNow, blue piste Alpenrose \(46\).*CarlaNow, Bar del Lago/); assert.equal(new Set(await a.page.$$eval('.sign.friend', (l) => l.map((e) => e.style.cssText))).size, 2);
+    assert.match(await a.until(list, (x) => /Bruno.*Carla/.test(x)), /BrunoNow, red piste Alpenrose \(46\).*CarlaNow, Bar del Lago/); assert.equal(new Set(await a.page.$$eval('.sign.friend', (l) => l.map((e) => e.style.cssText))).size, 2);
     // Bruno rides a lift: his own phone knows which one
     const ride = await b.state((S, t0) => { const l = S.net.lifts.find((x) => /Comici I$/.test(x.name)), [p, q] = [l.line[0], l.line.at(-1)], v = l.len / l.min / 60; return Array.from({ length: 45 }, (_, i) => { const k = Math.min(0.9, (v * i * 2) / l.len); return { time: t0 + i * 2000, lon: p[0] + (q[0] - p[0]) * k, lat: p[1] + (q[1] - p[1]) * k }; }); }, Date.parse('2026-12-28T10:35:10Z'));
     await b.run(ride); assert.match(await a.until(list, (x) => /on the/.test(x)), /BrunoNow, on the chairlift Comici I/);
