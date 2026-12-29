@@ -25,7 +25,12 @@ test('the dark pocket screen opens under a real finger: held, taken away by the 
   await lock(); await touch([1, 2, 3, 4, 5].flatMap(() => [['touchstart', 110], ['touchend', 110]])); assert.equal(await locked(), false, 'a glove'); await p.waitForTimeout(600);
   await lock(); await touch([['touchstart', 80], ['touchend', 1200]]); assert.equal(await locked(), true, 'one tap'); await touch([['touchstart', 100], ['touchcancel', 1200]]); assert.equal(await locked(), true, 'the inside of a pocket');
   await touch([['touchstart', 1000], ['touchend', 50]]); assert.equal(await locked(), false);
+  await p.waitForTimeout(600); await lock(); await wake(a); assert.equal(await locked(), false, 'out of the app and back');
 }));
+
+test('sharing begun before the end of the day was changed ends at the hour that is set, and says so', () => { const late = Date.parse('2026-12-28T19:00Z'), five = Date.parse('2026-12-28T16:00Z'); return with_({ here: ANNA, relay: relay(), prefs: { group: { code: 'ABCDEFGHJKLM', me: 'a'.repeat(32), name: 'Anna', until: late, last: '2026-12-28' }, track: { date: '2026-12-28', until: late } } }, async (a, p) => {
+  assert.match(await a.until(() => text(a, '#toast'), Boolean), /until 17:00/); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ski.group')).until), five); assert.equal(await a.state((S) => S.track.until), five);
+}); });
 test('the dark pocket screen stays after an arrival while the position is shared; a rough position is named as such', () => two(async (a) => {
   await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Emilio Comici'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#goHere'); await a.page.waitForSelector('#startNav'); await a.start(); await a.page.click('#navPocket'); await a.page.waitForSelector('#pocket');
   await a.state('async (S) => { S.nav.done = { p: [S.pos.lon, S.pos.lat], at: Date.now() - 400000 }; (await import(new URL("js/nav.js", document.baseURI).href)).beat(); }'); assert.equal(await a.state((S) => S.nav), null); assert.ok(await a.page.$('#pocket'), 'still dark: the friends go on seeing where one is');

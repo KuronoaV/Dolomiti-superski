@@ -11,7 +11,7 @@ import { open, close, redraw, toast, setDock, room, events, isOpen, announce } f
 import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, checkRide, ringHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from './pages.js';
-import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat } from './nav.js';
+import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat, unpocket } from './nav.js';
 import './eat.js';
 import { say } from './voice.js';
 import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
@@ -80,7 +80,7 @@ function top() {
   if (m.state === 'loading') list.push([`dl${pct}`, () => note('', 'save', t('offlineBusy', { p: pct }), t('offlineKeep'), () => open('menu'))]);
   else if (S.gaps) list.push(['gaps', () => note('caution', 'save', t('notSaved'), null, () => open('menu'))]);
   else if (m.state === 'partial' && saved.get('offline')) list.push([`dl${m.error}`, () => note('caution', 'save', t(m.error === 'full' ? 'offlineFull' : 'offlineFail'), null, () => offline.download('map'))]);
-  if (S.update && !S.track) list.push(['update', () => note('', 'refresh', t('update'), null, () => S.update.postMessage('update'), { id: 'update' })]);
+  if (S.update) list.push(['update', () => note('', 'refresh', t('update'), null, () => { S.asked = true; keepDay(); S.update.postMessage('update'); }, { id: 'update' })]); // the tracker and sharing go on by themselves after it
   if (S.net && S.resume && !S.sheet) { const r = S.resume, n = r.tour ? t('sellaronda') : itemName(item(r.type, r.id)); list.push([`resume${n}`, () => h('div', { class: 'glass note', id: 'resume' }, h('span', { class: 'grow' }, t('resume', { n })), h('button', { class: 'btn', onclick: resumeRoute }, t('yes')), h('button', { class: 'btn', onclick: () => { S.resume = null; saved.set('dest', null); render(); } }, t('no')))]); }
   const more = S.net && !S.sheet && !S.resume && again(); if (more) list.push([`again${more.name}`, () => h('div', { class: 'glass note', id: 'again' }, svg('friends', 28), h('span', { class: 'grow' }, more.name ? t('againN', { n: more.name }) : t('againQ')), h('button', { class: 'btn', onclick: () => { more.yes(); top(); } }, t('yes')), h('button', { class: 'btn', onclick: () => { more.no(); top(); } }, t('no')))]);
   if (S.net) { const x = homeNote(), said = x && !x.classList.contains('ok') ? [...x.querySelector('.grow').childNodes].map((y) => y.textContent.replace(/\.$/, '')).join('. ') : '', like = said.replace(/\d/g, ''); if (x && !(isOpen('route') && toHome())) list.push([`home${x.textContent}`, () => x]); if (like !== told) { told = like; if (said) { announce(said); if ($('pocket') && S.voice) { navigator.vibrate?.([300, 120, 300]); say(said); } } } }
@@ -161,7 +161,7 @@ function keepOnPhone() {
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; offline.check(); return; } // the very first start, not an update
-      if (S.nav || S.track) S.reload = true; else location.reload(); // never in the middle of a descent
+      if ((S.nav || S.track) && !S.asked) S.reload = true; else location.reload(); // never by itself in the middle of a descent
     });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.update = reg.waiting; top(); } };
@@ -229,5 +229,6 @@ function tick() {
   mid(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }
   if (isOpen('lifts') && !status.current && status.state === 'ok') { status.data = null; status.state = 'offline'; redraw('lifts'); }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.nav && !S.track) location.reload(); return; } if (S.nav || S.track || $('pocket')) keepAwake(true); restartGps(); awake(); newDay(); tick(); });
+// Whoever comes back to the app has the phone in the hand: the dark screen opens by itself, also when the touch does not.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepDay(); if (S.reload && !S.nav && !S.track) location.reload(); return; } if ($('pocket')) unpocket(); if (S.nav || S.track) keepAwake(true); restartGps(); awake(); newDay(); tick(); });
 start();

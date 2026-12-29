@@ -92,7 +92,7 @@ export function newEnd(until) { const g = group(); if (!g || !sharing()) return;
 /** again: after a restart of the app; hop: the group has a new code, everything else goes on */
 export async function begin({ again = false, hop = false } = {}) {
   const g = group(); if (!g || sharing()) return; const mine = ++turn; // a second tap in a hurry changes nothing
-  keep({ ...g, until: again || hop ? g.until : endOfDay(), out: undefined, last: skiDay() }); peeking?.stop(); peeking = null; spoken = { key: '', at: 0 };
+  keep({ ...g, until: again || hop ? Math.min(g.until, endOfDay()) : endOfDay(), out: undefined, last: skiDay() }); peeking?.stop(); peeking = null; spoken = { key: '', at: 0 };
   for (const l of closing) if (l.me === g.me + g.code) { l.stop(); closing.delete(l); } // the new note takes the place of the old one; another group keeps its own line until that is done
   before = again; friends.list.clear(); if (!hop) { seen.clear(); crew.clear(); } friends.sentAt = 0; sent = { time: 0, p: null }; told = Date.now(); friends.state = 'wait'; friends.since = Date.now(); startGps(); show();
   try {
@@ -111,7 +111,7 @@ export async function stop({ hop = false } = {}) {
   if (await mine.send({ v: 1, off: 1 }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
 }
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
-export function resume() { const g = group(); if (g && !(g.until > Date.now())) setTimeout(look, 3000); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(g.until) }), 6000); } else keep({ ...g, until: 0 }); }
+export function resume() { const g = group(); if (g && !(g.until > Date.now())) setTimeout(look, 3000); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(group().until) }), 6000); } else keep({ ...g, until: 0 }); }
 
 // ---------------------------------------------------------------- the group itself: its name, who is in it, and what the administrator decides
 const crew = new Map(), seen = new Set(), phoneOf = new Map(), HEX = /^[0-9a-f]{64}$/; // phone -> { n, t }: who is in the group, also without sharing now; phones known before the code changed; sender of today -> phone

@@ -38,6 +38,10 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
     await app.open(); await app.active(); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 });
     await Promise.all([p.waitForEvent('load', { timeout: 20000 }), p.click('#update')]); await app.ready(); assert.equal(await app.version(), 2); assert.equal(await p.$('#update'), null);
   }));
+  test('while the tracker runs the new version comes only when it is asked for, and the tracker goes on after it', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
+    await app.open(); await app.active(); await p.click('#btnTrack'); await p.waitForSelector('#trkStop'); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 1);
+    await Promise.all([p.waitForEvent('load', { timeout: 20000 }), p.click('#update')]); await app.ready(); assert.equal(await app.version(), 2); await p.waitForSelector('#trkStop');
+  }, { here: { lon: 11.75106, lat: 46.53199 } }));
   test('one lost file in the first minute does not block the download', T, () => with_(async (app, p, st) => {
     st.fail = (f, u) => f === 'data/eat.json' && !!u.search; await app.open(); await p.waitForTimeout(2500); assert.notEqual((await app.offline()).state, 'ready');
     await p.click('#btnMenu'); await p.click('#download'); await p.waitForTimeout(800); st.fail = () => false;

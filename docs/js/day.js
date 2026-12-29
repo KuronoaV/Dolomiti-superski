@@ -21,7 +21,7 @@ const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: 
 if (saved.get('day') && saved.get('day').date !== skiDay()) saved.set('day', null); // only today's
 function now() { if (!tally || date !== skiDay()) { if (tally) { trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
 /** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day and the end are kept, no place. */
-export function trackOn() { const x = saved.get('track'); if (x?.date === skiDay() && Date.now() < x.until) track(x.until); else if (x) saved.set('track', null); }
+export function trackOn() { const x = saved.get('track'); if (x?.date === skiDay() && Date.now() < x.until) track(Math.min(x.until, endOfDay())); else if (x) saved.set('track', null); }
 /** Its time is over: 'now', or 'late' when the phone was locked then. */
 export function trackBeat() { if (!S.track || Date.now() < S.track.until) return ''; const late = Date.now() - S.track.until > 3600000; untrack(true); return late ? 'late' : 'now'; }
 export function counted() {

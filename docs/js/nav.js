@@ -395,7 +395,7 @@ export function pocket() {
   $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', { id: 'pocketNote' }, t(!S.nav ? 'pocketPlain' : S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
-function unpocket() {
+export function unpocket() {
   const veil = h('div', { style: 'position:fixed;inset:0;z-index:9' }); $('pocket')?.replaceWith(veil); setTimeout(() => veil.remove(), 500); // the last taps are not meant for the buttons below
   delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0);
 }
