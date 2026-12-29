@@ -325,6 +325,14 @@ test('to Costabella one takes the small lift Fungeia, as on the Sellaronda, and 
 });
 test('the two Cherz lifts have their own records, not each other\'s', () => { const l = (n) => net.lifts.find((x) => x.name === n); assert.equal(l('Cherz I').official, '6_520'); assert.equal(l('Cherz II').official, '6_517'); });
 
+test('neither tour goes round in circles between two lifts: the marked way is hardly longer than the plain one', () => {
+  for (const dir of ['cw', 'ccw']) {
+    const all = tourLifts(net, dir), prefer = new Set(net.sella[dir].edges), off = (x) => (x.rev ? x.l.a : x.l.b), on = (x) => (x.rev ? x.l.b : x.l.a);
+    all.forEach((x, i) => { const y = all[(i + 1) % all.length], go = (p) => findRoute(net, adj, [{ kind: 'node', n: off(x) }], [{ kind: 'node', n: on(y) }], { max: 2, date: DAY, depart: 600, prefer: p }).arrive, more = go(prefer) - go(null); assert.ok(more < 2, `${dir} ${x.l.name} - ${y.l.name}: ${more.toFixed(1)} min longer`); });
+  }
+  const r = planSellaronda(net, adj, 'ccw', T('Selva'), T('Selva'), { max: 2, date: DAY, min: 540 }), i = r.legs.findIndex((l) => l.l?.official === '6_186022'), j = r.legs.findIndex((l) => l.l?.official === '6_6495742');
+  assert.deepEqual([...new Set(r.legs.slice(i + 1, j).map((l) => net.pistes[l.piste].ref))], ['1', '4'], 'Alpenrose, Salere, Pordoi, Arabba Fly');
+});
 test('an old closure of a run is a last resort, not a wall', () => {
   const run = net.pistes.filter((p) => p.official === '6_1762759405').map((p) => p.id), o = { max: 2, date: DAY, min: 540 }; assert.ok(run.length); // 4 Pordoi at Arabba
   const on = (r) => r.legs.some((l) => l.k === 'piste' && run.includes(l.piste));

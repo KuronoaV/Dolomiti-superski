@@ -264,6 +264,9 @@ LIFT_NAMES = {"7_535": dict(n="Hawaii"), "7_552": dict(n="Rotwandwiesen"), "2_28
 
 LIFT_NUMBERS_CROSSED = {"6_517", "6_520"}  # Cherz I and II stand side by side: the printed maps of Arabba and Alta Badia have 31 and 24, the two records have them the other way round
 
+# Sellaronda, green at Arabba: from the top of Alpenrose (127) over Salere (1) to Pordoi (4) and Arabba Fly, as skied; the OpenStreetMap relation goes back down to the foot of the same lift
+TOUR = {"ccw": dict(add=[476055691, 48798843], drop=[331117757, 135176815])}
+
 # lifts paired with the record of their neighbour: way: record
 LIFT_RECORDS = {20812392: "6_520", 20812393: "6_517",  # Arabba, Cherz I (4 seats, 928 m) and Cherz II (2 seats, 846 m): the numbers in the two records are crossed, name, seats, length and heights are not
                 58178103: "9_643"}  # San Martino, Coston: the half that goes up from Valcigolera

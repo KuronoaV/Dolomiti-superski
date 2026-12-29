@@ -989,6 +989,8 @@ for rid, k in relroute.items():
             ed += [x for x in wayedges[m["ref"]] if x not in ed]
         else:
             miss.append(m["ref"])
+    fixed = fix.TOUR.get(k, {})
+    ed = [x for x in ed if x not in {y for w in fixed.get("drop", []) for y in wayedges[w]}] + [y for w in fixed.get("add", []) for y in wayedges[w] if y not in ed]
     SR[k] = dict(edges=ed, lifts=lf)
     if miss:
         report["sellaronda member missing"].append((k, miss))
