@@ -10,6 +10,8 @@ REMOVED = {
     1597387738, 172645946, 1061407840,  # drag lift abandoned according to its note only; gondola "open only in summer"; private cable car of a power company
     49246982, 325826330, 325826331, 49248801, 474485949, 921667478, 921667479,  # Palma (Zoldo): lift and runs are not on the operator's list (skicivetta.com, read 2026-12-28)
     1239280934,  # "Verbindung Monte Pana-Saslong": on the maps of Val Gardena (black) and Alpe di Siusi (red) for 2026/27, but without a record or a status, no groomed band in April 2026, and reported not to exist: left out until it is confirmed
+    1479530988,  # three points from the top of Gran Paradiso to the gondola Piz Seteur 2: on neither map nor in the official app, nothing groomed in April 2026
+    211196050,  # 44A as drawn in OpenStreetMap: nothing groomed there in April 2026; the real one, 170 m further west, is in extra_runs.json
     1463179197,  # "II - Popera" on to Padola: the operator says that this ski link is not open yet and a bus replaces it (dreizinnen.com, read 2026-12-27)
     48468607,  # Plose "Trainingspiste - CAI": neither on the operator's map for 2026/27 nor in its list of slopes
     # Val Gardena, Alpe di Siusi
@@ -60,6 +62,7 @@ CUT = {
     199413987: [(11.80706, 46.47678), (11.80620, 46.47702)],  # Vernel and Gherdecia
     151999949: [(11.60732, 46.53227)], 32200060: [(11.83604, 46.54822)], 30074464: [(11.90624, 46.56749)],  # Spitzbühl, Frara, Altin
     211197993: [(11.59695, 46.41617)],  # Franzin
+    211193214: [(11.59683, 46.41303)],  # Golf I: 43A leaves 43 further down
     1483774499: [(12.09812, 46.39921)], 666433741: [(12.09381, 46.40034), (12.09712, 46.39914)],  # Cornia, and Le Coste, which begins with it
     1225013106: [(11.67041, 46.56858)],  # Ronc - Furdenan: the end belongs to the lift Furdenan
     49248825: [(12.09068, 46.37080), (12.08737, 46.37784)], 1441697391: [(12.08791, 46.38503)],  # Zoldo: 43 and 46 have their top and bottom in common; Casot di Pecol to 40
@@ -78,7 +81,8 @@ CUT = {
     52331799: [(11.63450, 46.53411)],  # Bamby: the first metres from the lift are 65 as well
     32212413: [(11.79813, 46.48386)],  # Belvedere: Sass Becè goes on to the foot of Kristiania, Pian Frataces begins there
 }
-CUT_OFF = {part(32200060, 1),  # Frara below: drawn over a meadow, the run is the way beside it
+CUT_OFF = {part(211193214, 1),  # 43A over the meadow: not groomed there, see extra_runs.json
+           part(32200060, 1),  # Frara below: drawn over a meadow, the run is the way beside it
            1483774499,  # Cornia above: a forest road; the run shares the start of 42
            209187035,  # past the lift Fungeia: level, then uphill, never groomed; one takes the lift, as on the Sellaronda
            part(1035806384, 1), 1189087341}  # dead end at Lusia; "Tiri Skiweg", not groomed
@@ -151,8 +155,8 @@ def run(*ways, **what):
 
 
 # Val Gardena, Alpe di Siusi
-run(1479530988, name="Gran Paradiso - Piz Seteur", rec="4_216141")
-run(49067235, d=2, rec=""); run(658691911, d=3, rec="")
+run(49067235, d=2, rec="")
+run(658691911, d=3, rec="4_216141")  # the official app draws the blue record here; it drops 52 m in 134 m and is black in OpenStreetMap: stays black
 run(32196077, part(32196964, 1), 1484632637, name="Cir - Ria", d=2, rec="4_216195")
 run(1484632008, oneway="no")  # 9 m between Vallelunga and Risaccia
 run(95423750, d=2, rec="4_216112")
@@ -288,6 +292,8 @@ run(476055692, ref="5", name="Sourasass", d=3); run(1236092352, 31261451, d=2)  
 run(117078704, ref="25", name="Forcella Pecol", d=1, rec="12_6550907"); run(part(677243159, 1), ref="26", name="Forcella Pecol 2", d=1, rec="12_6550906")
 run(76449322, rec="12_187057")  # Cristelin 1
 run(52331799, ref="65", name="Bamby - Euro", d=1, rec="4_216079")
+# Seen in the official app (29 December 2026) and on the printed map: 8 runs north of the gondola Belvedere, 7 south of it
+run(47375296, 29550590, ref="8", name="Belvedere", rec="2_3284"); run(668347863, 466119422, ref="7", name="Belvedere", rec="2_3283")
 run(part(374180253, 1), ref="", name="Prati", d=1, rec="1_1703176754"); run(part(49358892, 1), 1151018991, ref="", name="Collegamento Pocol - Socrepes", d=1, rec="1_1673337769")
 run(32212413, 135176811, ref="1", name="Sass Becè", d=2, rec="5_216061"); run(199413986, 52037873, 674493145, d=2)  # Belvedere; the links at the top of lift 108 and from Rodella to Gabia are printed red
 run(1231999988, 1231999989, ref="50", name="Campo", d=1, rec="7_1669967957"); run(245610110, ref="II", name="Popera", d=1, rec="7_183134")  # blue from the top stations of Col d'la Tenda and Kreuzberg

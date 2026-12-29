@@ -39,10 +39,10 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  957 pistes are matched with 861 of the 957 active official records; where the two disagree, Dolomiti Superski's record (the one its own map and app show) decides on colour, number and name;
+  960 pistes are matched with 863 of the 957 active official records; where the two disagree, Dolomiti Superski's record (the one its own map and app show) decides on colour, number and name;
   the number of other maps stays on the page of the run and can be searched. Only a piece that the operator's printed map of this winter shows harder keeps the harder colour. Lifts carry the official number in the same way,
   except Cherz I and II at Arabba: the two records have each other's number there, against both printed maps.
-  The other 96 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
+  The other 94 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
 - **The whole map was read a second time** (December 2026): every run, number, colour and joint of the twelve areas was compared with the operators' printed maps for 2026/27, the official records,
   the run register of South Tyrol, aerial photos and Sentinel-2 snow pictures, and each finding was checked by another reader; the finished map was then checked once more. About 180 corrections came out of it: lines that are not runs
   (among them the "skiweg Moena", never opened, and the road Saltria - Monte Pana, where a ski bus runs) are gone, runs that missed the groomed slope are drawn again,
@@ -50,9 +50,11 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Then the printed maps were read frame by frame** (29 December 2026): the map of Dolomiti Superski for each of the twelve areas and the operators' own ones, cut into 222 enlarged frames. Every slope was written down before our
   map was opened, then compared; numbers and badge colours were also compared by machine. Most of the maps are of 2026/27, Alta Badia of 2025/26, Val di Fiemme, Civetta and Cortina of 2024/25.
   All but about a dozen of the numbered slopes were there already. Pieces that were missing were drawn, slopes that could not be reached on blue runs are joined, numbers at Forcella Pecol were shifted by one piece.
+- **And every line was laid on a snow picture:** Sentinel-2 on 7 April 2026, when the meadows were bare and only the groomed runs still white. Runs where the picture shows no snow although the others nearby have it were looked at one by one, and so were
+  white bands without a run. Three lines of OpenStreetMap were wrong and are corrected: 43A and 44A at Carezza lay up to 170 m beside the run, and a line from Gran Paradiso to Piz Seteur does not exist.
 - **Three kinds of runs are marked:** fun slopes are only drawn and never used for directions; runs that are often shut, or whose line is not certain, are used only while they are reported open that day;
   links that nobody checks or secures (Cortina) are named so in the step.
-- **Runs that OpenStreetMap does not have:** 41 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
+- **Runs that OpenStreetMap does not have:** 45 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
   aerial photos of the Province of Trento, Sentinel-2 pictures and, for one link at Falzarego, a public GPS track of OpenStreetMap (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. Such a line may be some metres off.
 - **Lift hours** come from the official records: the ones of the day whenever there is a signal, the stored ones otherwise. For nine lifts without hours there they were read on the operators' pages. A lift with unknown hours is used only between 9:00 and 16:00.
   The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
@@ -112,10 +114,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 
 - The link from Monte Pana to the Saslong finish is left out: it is in OpenStreetMap and printed on the 2026/27 maps of Val Gardena (black) and Alpe di Siusi (red), but it has no official record or status,
   no groomed band was visible in April 2026, and it was reported not to exist.
-- Official runs that no open source shows clearly enough to draw them: Raccordo Monzoni (62, San Pellegrino), Ski Cross Monzoni (61, San Pellegrino, closed), Panorama (57, Feldthurns), Daniela (Val Gardena), Sponata - Gardenaccia variante (Alta Badia), Campo scuola Col da Fae (Campitello)
-  and the red link at Passo Gardena past the valley station of lift 42. The link at Falzarego from the foot of the drag lift 3 to run 4 is on the map, but used only while it is reported open: its record says closed.
-- Second lines beside one that is on the map, seen on the printed maps and still to be placed: the arm of 44 at Carezza south of the Masaré hut, Al Sole (48) along lift 59, a red link from Col dei Rossi (5) to Diego (9),
-  a third line at Ciampinoi, 27 and 8 at the top of Plan de Corones, the upper part of the red link past lift 42, Dolomia Fun Slope (38, San Martino) and Kids Cross Jochtal (16).
+- Official runs that no open source shows clearly enough to draw them: Raccordo Monzoni (62, San Pellegrino, closed and not in the official app), Kids Cross Jochtal (16, new and closed), Dolomia Fun Slope (38, San Martino, not in the official app), Panorama (57, Feldthurns), Daniela (Val Gardena), Sponata - Gardenaccia variante (Alta Badia), Campo scuola Col da Fae (Campitello)
+  and the red link at Passo Gardena past the valley station of lift 42: it is printed on one map, the official app ends the run at the lift, and so does this one. The link at Falzarego from the foot of the drag lift 3 to run 4 is on the map, but used only while it is reported open: its record says closed.
 - The drag lift Mitterwiese (206, Gitschberg) with the upper part of run 21 is on the map 2026/27, but its record is not open and has no season: it is left out until it runs.
 - Steinermandl II (15, Jochtal) is new and on no open picture yet: its ends are known, the line between them is schematic. It is used only while it is reported open, and so are Larici (37) and Paradiso II (10) at San Martino.
   The same holds for the lower half of the Raccordo Ferrari (Passo Rolle), where the road of the pass has to be crossed on foot. Funparks and boardercross lines are drawn only where OpenStreetMap has them.
@@ -138,7 +138,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   twelve mistakes (28 December), all corrected and now tests. What is left are different preferences (this app avoids riding a lift down) and practice slopes on their own. Both use the same map data: a mistake in that would not show.
 - **The official app:** My Dolomiti was run on a simulated phone. About 230 journeys, from two neighbouring lifts to whole valleys, were asked of both; where the two joined runs and lifts differently, the place was looked at
   on aerial photos. 15 joints missing here were added; at the others no groomed way could be seen, and they were left as they are. The 121 records that had no run here were looked up on its map one by one:
-  most are on this map under another name, are funparks or are not in the app either; six runs were missing and are on this map now.
+  most are on this map under another name, are funparks or are not in the app either; six runs were missing and are on this map now. For about 130 more slopes the line in the app was laid beside ours: 7 and 8 at Plan de Corones were
+  exchanged, the blue Val Setus - Cir at Passo Gardena and Ski Cross Monzoni (61) were missing. The app's lines are rough in places (30B at Tschein, 44A at Carezza, 93, 94 and 96 at Auronzo); there the printed map and the snow pictures decide.
 - **Published tours:** 19 tours and pieces of advice of the operators (Sellaronda, Olympia, Great War, Santa Croce, Marmolada, Fassa, Latemar and others) were compared with the directions, also with the reported closures of the day.
 - **Lifts of South Tyrol:** positions compared with the lift register of the Province of Bolzano; two lifts rebuilt in 2025 (Kameriot, Dolomiti) were moved to their new stations.
 - **Guidance:** 413 simulated journeys in all areas (2400 km) with an inaccurate GPS, wrong turns, other lifts, breaks and gaps in the signal.
@@ -158,7 +159,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | What | Source | Licence |
 | --- | --- | --- |
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
-| 41 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
+| 45 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
