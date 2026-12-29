@@ -223,8 +223,8 @@ export function navPass() {
   return c.length ? { ...c[c.length - 1], time: c[c.length - 1].time + d } : null;
 }
 /** The one warning that matters most while moving: a late pass still ahead, then a lift about to close. Never a push over the pass. */
-/** The friend one is on the way to is somewhere else now: that stays on the screen, and is itself the button for the new way. null: back at the goal. */
-export function movedAway(name) { const n = S.nav; if (!n || (n.gone || null) === name || (n.done && name)) return; n.gone = name; if (name) { const x = t('movedOn', { n: name }); navigator.vibrate?.([200, 100, 200]); speak(x); announce(x); } show(true); }
+/** The friend one is on the way to is somewhere else now: that stays on the screen, and is itself the button for the new way. text: what has happened, null: back at the goal; off: there is no new place. */
+export function movedAway(text, off = false) { const n = S.nav; if (!n || (n.gone || null) === text || (n.done && text)) return; n.gone = text; n.goneOff = off; if (text) { navigator.vibrate?.([200, 100, 200]); speak(text); announce(text); } show(true); }
 export function navWarning() {
   const n = S.nav; if (n.done) return null;
   const d = navDelta(), miss = n.route.useHours && missedLift(n.route.legs, n.route.date, d, navAt()), now = rome();
@@ -293,7 +293,7 @@ function card() {
   const n = S.nav, v = n.view, steps = n.route.steps, s = steps[n.step], x = steps[n.step + 1], on = sure(), shut = shutLift(), kids = [];
   const big = (sign, far, what, sub) => h('div', { class: 'main' }, sign, h('div', { class: 'words' }, far && h('div', { class: 'far', id: 'navFar' }, far), h('div', { class: 'what', id: 'navText' }, what), sub && h('div', { class: 'sub' }, sub)));
   const now = (y, extra) => h('button', { class: 'now', onclick: () => open('navlist') }, y.sign, h('span', {}, h('em', {}, `${extra} `), y.name || y.title), svg('next', 20));
-  if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), n.gone ? t('movedOn', { n: n.gone }) : itemName(n.to)), h('div', { class: 'steer' }, n.gone && h('button', { id: 'follow', onclick: () => reroute(true) }, svg('refresh', 24), t('movedNew')), h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
+  if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), n.gone || itemName(n.to)), h('div', { class: 'steer' }, n.gone && !n.goneOff && h('button', { id: 'follow', onclick: () => reroute(true) }, svg('refresh', 24), t('movedNew')), h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
   if (n.on) return [big(h('span', { class: 'sign lift xl' }, svg(LIFT_ICON[n.on.lift.type] || 'chair', 48)), dist(n.on.left), onText(n.on)), !n.on.stay && now(stepText(s, 's'), `${t('thenT')}:`)];
   if (n.finding && v.lost) return [big(h('span', { class: 'turn' }, svg('refresh', 46)), null, t('offRoute'))];
   if (v.lost && n.no) return [big(h('span', { class: 'turn' }, svg('warn', 46)), null, t(n.no.reason === 'near' ? 'arriveAt' : 'noWayHere'), failText(n.no, true).text), h('div', { class: 'steer' }, h('button', { id: 'recalc', onclick: () => reroute(true) }, svg('refresh', 24), t('recalc')), h('button', { onclick: () => open('sos') }, svg('phone', 24), t('sos')))];
@@ -334,7 +334,7 @@ export function show(force) {
   const key = [n.step, dist(v.left), v.joined, v.lost, v.weak, !!n.done, n.gone, v.riding, v.m < 45, !!n.finding, n.no && n.why, on, live(), n.on && dist(n.on.left), shutLift()?.i, opens(n.route.steps[n.step]), S.gps, v.away !== null && v.away > 60 ? dist(v.away) : '', force ? Math.random() : ''].join();
   fill($('navCard'), key, card);
   const text = $('navText').textContent; if (text !== n.read) { n.read = text; announce(text); } // for a screen reader: each instruction once, not every ten metres
-  const gone = !n.done && n.gone; fill($('navWarn'), [w ? w.key + w.head + (w.text || '') : '', gone].join(), () => [w && h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))), gone && h('button', { class: 'glass note', id: 'follow', onclick: () => reroute(true) }, svg('friends', 28), h('span', { class: 'grow' }, t('movedOn', { n: gone }), h('small', {}, t('movedTap'))), svg('refresh', 22))].filter(Boolean));
+  const gone = !n.done && n.gone; fill($('navWarn'), [w ? w.key + w.head + (w.text || '') : '', gone].join(), () => [w && h('div', { class: `glass note ${w.level}`, role: 'alert' }, svg('warn', 28), h('span', { class: 'grow' }, w.head, w.text && h('small', {}, w.text))), gone && (n.goneOff ? h('div', { class: 'glass note', id: 'goneOff' }, svg('flag', 28), h('span', { class: 'grow' }, gone)) : h('button', { class: 'glass note', id: 'follow', onclick: () => reroute(true) }, svg('friends', 28), h('span', { class: 'grow' }, gone, h('small', {}, t('movedTap'))), svg('refresh', 22)))].filter(Boolean));
   fill($('navBar'), [arrive, Math.round(navAt()), dist(n.tracker.remaining), S.voice, !!n.done, ended()].join(), bar);
   if (!w && navPass()?.time <= CAUTION) n.warned.delete('pass'); // well in time again: falling behind a second time is said again
   if (w && w.say && !n.warned.has(w.key)) { n.warned.add(w.key); navigator.vibrate?.([300, 120, 300]); speak(w.say); }
@@ -371,7 +371,7 @@ function pocketText() {
   const shut = shutLift(), atLift = s.k === 'lift' && !v.riding && v.m < 45;
   const far = n.done || n.no || shut || atLift ? '' : n.on ? dist(n.on.left) : on ? dist(v.left) : '';
   const what = n.done ? t('arrived') : n.on ? onText(n.on) : n.no ? t('noWayHere') : n.finding ? t('offRoute') : shut ? `${stepText(steps[shut.i]).name}: ${shut.to === null ? t('repClosed') : t('shutSince', { t: hm(shut.to) })}` : x && on && !atLift ? stepText(x).title : stepText(s).title;
-  fill($('pocketText'), [far, what, arrive, w && w.head, n.gone].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('span', {}, h('b', {}, w.head), w.text && h('small', {}, w.text))), n.gone && h('p', { class: 'box' }, svg('friends', 26), h('span', {}, h('b', {}, t('movedOn', { n: n.gone })))), arrive && h('p', {}, arrive)]);
+  fill($('pocketText'), [far, what, arrive, w && w.head, n.gone].join('|'), () => [h('div', { class: 'far' }, far), h('div', { class: 'what' }, what), w && h('p', { class: `box ${w.level}` }, svg('warn', 26), h('span', {}, h('b', {}, w.head), w.text && h('small', {}, w.text))), n.gone && h('p', { class: 'box' }, svg('friends', 26), h('span', {}, h('b', {}, n.gone))), arrive && h('p', {}, arrive)]);
 }
 let pocketWords = () => ['', ''];
 /** Without guidance the dark screen shows the time and what goes on; words(): [big, middle, small]. */

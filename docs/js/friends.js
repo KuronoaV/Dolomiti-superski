@@ -50,7 +50,7 @@ async function heard(room, from, n, made) {
   friends.list.set(from, { id: from, k, name, made, end, time: here || !was?.p ? time : was.time, p: here ? [lon, lat] : was?.p || null, acc: here ? num(n.p[2], 0, 1e5) : was?.acc, z: here ? num(n.p[3], -500, 9000) : was?.z, lift: here ? num(n.l, 0, 1e5) : was?.lift });
   const g = group(); if (g?.late?.n.includes(name)) keep({ ...g, late: { ...g.late, n: g.late.n.filter((x) => x !== name) } }); // has the new code
   if (!was && made * 1000 > told && !(k && seen.has(k))) toast(t('joined', { n: name }));
-  const goal = S.nav?.to; if (here && goal?.type === 'spot' && who(goal.id)?.id === from) movedAway(metres(...goal.p, lon, lat) > 300 ? name : null);
+  const goal = S.nav?.to; if (here && goal?.type === 'spot' && who(goal.id)?.id === from) movedAway(metres(...goal.p, lon, lat) > 300 ? t('movedOn', { n: name }) : null);
   show();
 }
 const known = () => S.pos && !stale() && S.pos.accuracy <= 500;
@@ -81,7 +81,9 @@ export function beat() {
   let gone = false; for (const [k, f] of friends.list) if (Date.now() - f.time > KEEP * 1000 || Date.now() >= f.end) { friends.list.delete(k); gone = true; }
   const key = [phase(), ...[...friends.list.values()].map((f) => ago(f.time) + old(f))].join(); if (gone || key !== beat.key) { beat.key = key; show(); }
 }
-export const awake = () => { for (const l of [lines, ...closing]) l?.wake(true); post?.go(true); slow = 30000; if (group()?.due && !lines) tell(); };
+export const awake = () => { for (const l of [lines, ...closing]) l?.wake(true); post?.go(true); slow = 30000; if (group()?.due && !lines) tell(); else if (Date.now() - looked > 300000) look(); };
+/** Whoever has a group but does not share now sees the meeting point too: a look when the app is opened or comes back. */
+let looked = 0; const look = () => { if (!lines && group() && navigator.onLine) { looked = Date.now(); peek(); } };
 addEventListener('online', awake);
 
 /** until: the same evening at eight, or three hours for those who start late */
@@ -108,7 +110,7 @@ export async function stop({ hop = false } = {}) {
   if (await mine.send({ v: 1, off: 1 }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
 }
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
-export function resume() { const g = group(); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(g.until) }), 6000); } else keep({ ...g, until: 0 }); }
+export function resume() { const g = group(); if (g && !(g.until > Date.now())) setTimeout(look, 3000); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(g.until) }), 6000); } else keep({ ...g, until: 0 }); }
 
 // ---------------------------------------------------------------- the group itself: its name, who is in it, and what the administrator decides
 const crew = new Map(), seen = new Set(), phoneOf = new Map(), HEX = /^[0-9a-f]{64}$/; // phone -> { n, t }: who is in the group, also without sharing now; phones known before the code changed; sender of today -> phone
@@ -231,10 +233,13 @@ async function onBoard(room, from, n, made) {
   const m = readMeet(n.m, Math.max(made, now()) + 1800), old = g.meet?.day === boardDay ? g.meet : null;
   if (m && newer(m, old)) {
     const before = meeting(), by = clean(n.n) || '?'; keep({ ...g, meet: { ...m, day: boardDay, by } }); const x = meeting(), words = x ? t('meetNew', { n: by, w: meetWhen(x), p: x.n }) : before && m.x ? t('meetOff', { n: by, p: before.n }) : '';
-    if (words) { toast(words, 12000); navigator.vibrate?.([200, 100, 200]); if ($('pocket') && S.voice) say(words); }
+    onTheWay(x, words);
+    if (words) { toast(words, 12000); navigator.vibrate?.([200, 100, 200]); if ($('pocket') && S.voice && S.nav?.to?.id !== 'meet') say(words); }
   }
   show();
 }
+/** Whoever is being guided to the meeting point sees that it has moved or is off, also when they did it themselves. */
+function onTheWay(x, off) { if (S.nav?.to?.id !== 'meet') return; if (x) movedAway(metres(...S.nav.to.p, ...x.p) > 50 ? t('movedOn', { n: t('meetIt') }) : null); else if (off) movedAway(off, true); }
 /** What this phone has to say on the board: its figures, if its owner takes part, and the meeting point if it was set here. Like a position it leaves only after the door has been read:
     the group may have a new code, and whoever was taken out still has the old one. Without signal it is said again later, also after a restart: what it says is kept, not the note. */
 async function tell() {
@@ -252,23 +257,26 @@ export function chalk(now = false) { const g = group(); if (!g?.rank || g.out ||
 /** Is there a group for a meeting point? */
 export const grouped = () => { const g = group(); return !!g && !g.out; };
 /** A place on the map becomes the meeting point: the time comes next. */
-export const meetAt = (i, back) => { const m = Math.ceil((rome().min + 20) / 30) * 30; meetTime = hm(Math.min(m, 23 * 60 + 30)); open('meet', { i, back }); };
+export const meetAt = (i, back) => { const m = meeting(); meetTime = m ? (m.t === null ? '' : hm(m.t)) : hm(Math.min(Math.ceil((rome().min + 20) / 30) * 30, 23 * 60 + 30)); open('meet', { i, back }); };
+/** For the dark screen. */
+export const meetLine = () => { const m = meeting(); return m ? `${meetWhen(m)}, ${m.n}` : ''; };
 let meetTime = '';
-function setMeet(x) { const g = group(), at = Math.max(now(), (g.meet?.at || 0) + 1); keep({ ...g, due: 2, meet: { ...x, at, day: skiDay(), by: g.name, own: 1 } }); show(); setTimeout(() => redraw('friends'), 5000); return tell(); }
+function setMeet(x) { const g = group(), at = Math.max(now(), (g.meet?.at || 0) + 1); keep({ ...g, due: 2, meet: { ...x, at, day: skiDay(), by: g.name, own: 1 } }); show(); onTheWay(meeting(), t('meetCancelled')); setTimeout(() => redraw('friends'), 5000); return tell(); }
 PAGES.meet = ({ i, back } = {}) => {
   const g = group(), m = meeting(), home = () => open('friends'); if (!g) return { title: t('friends'), back: home, body: [quiet(t('nobody'))] };
   if (i) {
     const z = i.poi?.z ?? i.z, save = async () => { const v = document.getElementById('meetTime')?.value || '', p = i.p.map((c) => +c.toFixed(5)), at = v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : null; if (!stands({ day: skiDay(), t: at }, skiDay(), rome().min)) { toast(t('meetPast'), 7000); return; } open('friends'); await setMeet({ n: clean(itemName(i), 40), p, z: Number.isFinite(z) ? Math.round(z) : null, t: at }); confirmed(t('meetSent')); };
-    return { title: t('meetT'), sub: g.title || null, back: back || home, body: [cells(row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: t('meetNewT'), attrs: { id: 'meetPlace' }, onclick: pickMeet })), part(t('meetTime'), h('input', { type: 'time', id: 'meetTime', value: meetTime, 'aria-label': t('meetTime'), onchange: (e) => { meetTime = e.target.value; } }))], foot: btn('main', t('meetTell'), save, 'send', { id: 'meetTell' }) };
+    return { title: t('meetT'), sub: g.title || null, back: back || home, body: [cells(row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: t('meetNewT'), attrs: { id: 'meetPlace' }, onclick: () => pickMeet({ i, back }) })), part(t('meetTime'), h('input', { type: 'time', id: 'meetTime', value: meetTime, 'aria-label': t('meetTime'), onchange: (e) => { meetTime = e.target.value; } }))], foot: btn('main', t('meetTell'), save, 'send', { id: 'meetTell' }) };
   }
   if (!m) return { title: t('meetT'), part: true, back: home, body: [quiet(t('meetGone'))] };
   const inside = !S.map || S.map.inArea(m.p), near = nearText(...m.p);
   return { title: m.n, sub: `${meetWhen(m)}, ${meetFrom(m)}`, part: true, back: home, body: [
-    inside && h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe({ type: 'spot', kind: 'spot', id: 'meet', name: m.n, p: m.p, z: m.z ?? undefined }) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('meetNewT'), pickMeet, 'edit', { id: 'meetChange' })),
+    inside && h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe({ type: 'spot', kind: 'spot', id: 'meet', name: m.n, p: m.p, z: m.z ?? undefined, now: () => { const x = meeting(); return x && { name: x.n, p: x.p, z: x.z ?? undefined }; } }) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('meetNewT'), () => { const { n, p, z } = m; meetAt({ type: 'spot', kind: 'spot', id: 'meet', name: n, p, z }, () => open('meet')); }, 'edit', { id: 'meetChange' })),
     facts([[t('distance'), away(m)], [t('heightT'), m.z ? `${m.z} m` : ''], [t('meetLeft'), m.t === null || m.t < rome().min ? '' : m.t - rome().min < 60 ? `${m.t - rome().min} ${t('min')}` : `${Math.floor((m.t - rome().min) / 60)} h ${String((m.t - rome().min) % 60).padStart(2, '0')}`]]), near && box('', 'piste', '', cap(near)), btn('', t('meetCancel'), () => { setMeet({ x: 1 }).then(() => confirmed(t('meetCancelled'))); open('friends'); }, 'close', { id: 'meetCancel' })],
   after: (el, first) => { if (first && inside) { S.follow = false; friends.changed(); S.map?.fly(m.p, 14, room()); } } };
 };
-const pickMeet = () => openSearch({ title: t('meetWhere'), back: () => open('friends'), first: ['hut', 'food', 'bar'], home: true, choose: (i) => meetAt(i) });
+/** from: the page where the time is being chosen; it keeps its time. */
+const pickMeet = (from) => openSearch({ title: t('meetWhere'), back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
 let rankBy = 'top';
 const rankValue = (k, v) => (!v ? '–' : k === 'top' ? `${v} km/h` : k === 'runs' ? String(v) : k === 'dist' ? dist(v) : `${v.toLocaleString(document.documentElement.lang)} m`);
 function rows() { const g = group(), f = g.rank ? readFigures(pack(figures())) : null, all = [...(g.rank ? [{ k: 'me', me: true, n: g.name, f, made: now() }] : []), ...[...others().values()].filter((x) => x.f)]; return all.filter((r) => !all.some((x) => x !== r && same(x.n, r.n) && x.made > r.made + 600 && (x.f?.dist || 0) >= r.f.dist)); }
@@ -278,20 +286,22 @@ PAGES.rank = ({ day } = {}) => {
   return { title: t('rankT'), sub: g.title || null, back, body: [
     cells(toggle('rankOn', !!g.rank, t('rankMe'), t('rankMeS'), (v) => { keep({ ...group(), rank: v ? 1 : undefined }); redraw(); tell(); })),
     seg('rankBy', RANKS.map(([k]) => [k, t(`rank_${k}`)]), rankBy, (k) => { rankBy = k; redraw(); }),
-    all.length ? cells(all.map((r) => row({ cls: `rank${r.me ? ' mine' : ''}`, sign: h('span', { class: `sign place${r.place && r.place <= 3 ? ` n${r.place}` : ''}` }, h('b', {}, r.place ? String(r.place) : '–')), title: r.me ? `${r.n} (${t('you')})` : r.n, sub: !r.me && Date.now() / 1000 - r.made > 1800 ? cap(t('atTime', { t: clock(r.made * 1000) })) : null, right: rankValue(rankBy, r.v), more: false, attrs: { 'data-who': r.n, disabled: true } }))) : quiet(t('rankNone'))],
+    all.length ? cells(all.map((r) => row({ cls: `rank${r.me ? ' mine' : ''}`, sign: h('span', { class: `sign place${r.place && r.place <= 3 ? ` n${r.place}` : ''}` }, h('b', {}, r.place ? String(r.place) : '–')), title: r.me ? `${r.n} (${t('you')})` : r.n, sub: !r.me && Date.now() / 1000 - r.made > 1800 ? t('dataOf', { t: clock(r.made * 1000) }) : null, right: rankValue(rankBy, r.v), more: false, attrs: { 'data-who': r.n, disabled: true } }))) : quiet(t('rankNone'))],
   after: (el, first) => { if (first) { peek(); if (g.rank) tell(); } } };
 };
 const rankLine = () => { const x = ranked(rows(), 'top')[0]; return x?.v ? `${t('topSpeed')}: ${x.n}, ${rankValue('top', x.v)}` : t('rankS'); };
 /** In the morning, one tap to go on with the same group. */
 export const again = () => { const g = group(), m = rome().min; return g && !g.out && !sharing() && g.last && g.last !== skiDay() && g.not !== skiDay() && Date.now() - Date.parse(g.last) < 7 * DAY * 1000 && m > 7 * 60 && m < 15 * 60 ? { name: g.title, yes: () => begin(), no: () => { keep({ ...group(), not: skiDay() }); friends.changed(); } } : null; };
 
+/** Nobody under the round buttons on both sides. */
+const free = () => { const r = room(); return { ...r, left: Math.max(r.left, 92), right: innerWidth > innerHeight ? 168 : r.right }; };
 /** A mark on the map was tapped. Several in one: closer, until each has its own, or the list if they really stand together. */
 function tapped(ids) {
   if (ids.length === 1) return ids[0] === 'meet' ? open('meet') : open('friend', { id: ids[0] }); const at = S.map.friends.filter((f) => ids.includes(f.id)).map((f) => f.p);
-  if (at.some((p) => metres(...p, ...at[0]) > 40)) { close(); S.follow = false; if (S.nav) S.nav.userAt = Date.now(); friends.changed(); S.map.fit(at, room(), 17); } else open('friends');
+  if (at.some((p) => metres(...p, ...at[0]) > 40)) { close(); S.follow = false; if (S.nav) S.nav.userAt = Date.now(); friends.changed(); S.map.fit(at, free(), 17); } else open('friends');
 }
 /** Everybody on the map at once, with the meeting point and oneself. */
-function seeAll() { const m = meeting(), at = [...shown().map((f) => f.p), m?.p, S.pos && [S.pos.lon, S.pos.lat]].filter((p) => p && S.map.inArea(p)); close(); S.follow = false; if (S.nav) S.nav.userAt = Date.now(); friends.changed(); S.map.fit(at, room(), 15.5); }
+function seeAll() { const m = meeting(), at = [...shown().map((f) => f.p), m?.p, S.pos && [S.pos.lon, S.pos.lat]].filter((p) => p && S.map.inArea(p)); close(); S.follow = false; if (S.nav) S.nav.userAt = Date.now(); friends.changed(); S.map.fit(at, free(), 15.5); }
 export function show() {
   const all = shown().filter((f) => f.p).map((f) => ({ id: f.id, name: f.name, p: f.p, old: old(f), text: ago(f.time), color: colorOf(f.k || f.id) })), x = friends.spot;
   if (x) all.push({ id: 'spot', name: x.name, p: x.p, old: old(x), text: spotTime(x), color: '#0b2f6b' });

@@ -14,7 +14,7 @@ import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from '.
 import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat } from './nav.js';
 import './eat.js';
 import { say } from './voice.js';
-import { friends, sharing, phase, again, chalk, grouped, meetAt, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
+import { friends, sharing, phase, again, chalk, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
@@ -140,7 +140,7 @@ offline.changed = () => { redraw('menu'); if (offline.map.state === 'loading') s
 app.changed = () => render();
 app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
-setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), top ? `${t('topSpeed')} ${top}` : '', x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
+setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), meetLine() || (top ? `${t('topSpeed')} ${top}` : ''), x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => { offLifts(); recheck(); };
 app.langChanged = () => { S.map?.setLang(getLang(), regions()); render(); };
 app.passChanged = () => { applyPass(); render(); };

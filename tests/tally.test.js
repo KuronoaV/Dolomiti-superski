@@ -51,6 +51,12 @@ test('laps on the same lift: every ride counts, and every run', () => {
   }
   assert.ok(Math.abs(lifts - rides) <= 2, `${lifts} lifts counted of ${rides}`); assert.ok(runs > rides * 0.6, `${runs} of ${rides}`);
 });
+test('whoever walks up beside a run has not skied; in Low Power Mode the top speed is not far off and never too high', () => {
+  const l = net.lifts.find((x) => /Sotsaslong/.test(x.name)), at = (i) => ({ type: 'poi', kind: 'station', p: [net.nodes[i].lon, net.nodes[i].lat] }), r = planRoute(net, adj, at(l.b), at(l.a), { max: 3, date: DAY, min: 600, quiet: true }), line = r.steps.flatMap((s) => s.line).reverse(), up = []; let t = 0;
+  for (let i = 1; i < line.length; i++) { const d = metres(...line[i - 1], ...line[i]), n = Math.ceil(d / 1.1); for (let k = 0; k < n; k++) up.push({ lon: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * k / n, lat: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * k / n, time: 1e12 + t++ * 1000, accuracy: 6 }); }
+  const f = ski(up).tally.figures(); assert.ok(f.dist < 60 && f.down < 15 && f.runs === 0 && f.top < 1, JSON.stringify(f));
+  const { fixes } = way('Selva', 'Arabba'), { true_ } = ski(fixes), slow = ski(fixes.filter((_, i) => i % 9 === 0)).tally.figures(); assert.ok(slow.top <= true_ + 1 && slow.top > true_ * 0.6, `${kmh(slow.top)} of ${kmh(true_)}`);
+});
 test('a peak that lasts one second is not lost', () => {
   const x = new Tally(), v = (s) => (s === 40 || s === 41 ? 25 : Math.max(15, 25 - Math.min(Math.abs(s - 40), Math.abs(s - 41)) * 3)); let m = 0; for (let s = 0; s < 100; s++) { m += v(s); x.add({ p: [11.8 + m / 76500, 46.5], time: 1e12 + s * 1000, acc: 6, speed: v(s) }, null, () => ({ ele: 2300 - m * 0.2 })); }
   assert.equal(kmh(x.figures().top), 90);

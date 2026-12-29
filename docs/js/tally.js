@@ -18,7 +18,7 @@ const fresh = () => ({ top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0, run
 
 export class Tally {
   /** old: figures of the same day from before the app was closed */
-  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = null; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
+  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = this.sat = this.seen = null; this.slow = false; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
   figures() { return Object.fromEntries(Object.keys(fresh()).map((k) => [k, Math.round(this[k] * 10) / 10])); }
   /**
    * f: { p: [lon, lat], time, acc, speed (m/s or null) }; ride: the lift somebody sits on, or null; piste(was): what `under` says, was: the run one was on.
@@ -30,27 +30,28 @@ export class Tally {
     if (f.acc <= CLEAR) this.few.push({ ...f, speed: said }); else this.few = [];
     while (this.few.length > 2 && f.time - this.few[1].time >= 2900) this.few.shift();
     if (ride) {
-      if (this.ride?.id !== ride.lift.id || ride.seen - this.ride.seen > 600000) this.ride = { id: ride.lift.id, from: ride.since, seen: ride.seen, told: false };
-      this.ride.seen = ride.seen; if (!this.ride.told && ride.seen - this.ride.from > 30000) { this.ride.told = true; this.lifts++; this.#again(); }
+      if (this.ride?.id !== ride.lift.id || ride.seen - this.ride.seen > 600000) this.ride = { id: ride.lift.id, from: ride.since, seen: ride.seen };
+      this.ride.seen = ride.seen; if (this.sat && ride.seen - this.sat.seen > 600000) this.sat = null;
+      if (this.sat?.id === ride.lift.id) this.sat.seen = ride.seen; else if (ride.seen - this.ride.from > 30000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.lifts++; this.#again(); }
       this.wait = this.wait.filter((w) => w.time < ride.since - 60000); this.now = null; this.at = null; this.high = null; this.#settle(f.time); return;
     }
     const v = this.#held(); this.now = said ?? v;
     const on = f.acc <= 40 && (this.now === null || this.now > 0.6 || !this.at) ? piste(this.last) : null; if (on) this.last = on.run;
     const a = this.few[0], b = this.few[this.few.length - 1]; if (b) b.ele = on ? on.ele : null;
-    if (v > 8 && b && !on) { this.road = f.time; this.wait = []; } // fast where there is no piste: a car, a bus or a train
+    if (on) this.seen = f.time; if (v > 8 && b && !on && f.time - (this.seen || 0) > 6000) { this.road = f.time; this.wait = []; } // fast where there is no piste, and not only for a moment at the edge of a wide one: a car, a bus or a train
     if (on) {
       const falls = b && a.ele !== null && b.ele !== null && a.ele - b.ele > 0.03 * metres(...a.p, ...b.p); // up, or level beside the piste: the last metres of a lift, a road
       if (falls && f.time - this.road > 60000 && v !== null && v > 2 && v <= LIMIT && v > this.top) { this.wait = this.wait.filter((w) => w.v >= v); if (this.wait[this.wait.length - 1]?.v !== v) this.wait.push({ v, time: f.time }); }
-      if (!this.at || f.time - this.at.time > 60000) { this.at = f; this.high = on.ele; }
+      if (!this.at || f.time - this.at.time > 60000) { this.at = { ...f, ele: on.ele }; this.high = on.ele; }
       const m = metres(...this.at.p, ...f.p), secs = (f.time - this.at.time) / 1000;
-      if (m >= Math.max(15, f.acc * 2)) { if (m / secs <= LIMIT && m / secs > 0.8) { this.dist += m; this.ski += secs; this.#run(on, m); } this.at = f; } // a weak position wanders that far by itself while one stands in the queue
-      if (on.ele > this.high + 5) this.high = on.ele; else if (this.high - on.ele >= 5) { if (this.high - on.ele < 150) { this.down += this.high - on.ele; if (this.ride && (this.ride.fell = (this.ride.fell || 0) + this.high - on.ele) > 30) this.ride = null; } this.high = on.ele; } // skied down again: the same lift is a new ride
+      if (m >= Math.max(15, f.acc * 2)) { this.slow = m / secs <= 1.5; if (m / secs <= LIMIT && m / secs > 1.5 && on.ele - this.at.ele < m * 0.06) { this.dist += m; this.ski += secs; this.#run(on, m); } this.at = { ...f, ele: on.ele }; } // a weak position wanders that far by itself while one stands in the queue; slower than somebody on foot, or uphill, is not skiing
+      if (on.ele > this.high + 5) this.high = on.ele; else if (this.high - on.ele >= 5) { if (this.high - on.ele < 150 && !this.slow) { this.down += this.high - on.ele; if (this.sat && (this.sat.fell += this.high - on.ele) > 30) this.sat = this.ride = null; } this.high = on.ele; } // skied down again: the same lift is a new ride
     }
     this.#settle(f.time);
   }
   /** A run is done when a good part of it was skied: 400 m, or less on a short one. Once between two lifts, so that a position that wanders to the run beside and back counts nothing twice. */
   #run(on, m) {
-    if (on.ele > this.low + 60) this.#again(); this.low = Math.min(this.low, on.ele); if (!on.run) return; // higher again, also where the lift was not noticed
+    if (on.ele > this.low + 60) { this.lifts++; this.#again(); } this.low = Math.min(this.low, on.ele); if (!on.run) return; // higher again: a lift that was not noticed
     const was = this.done.get(on.run) || 0, need = Math.max(120, Math.min(400, (on.len || 0) * 0.4)); if (was + m < need) this.done.set(on.run, was + m); else if (was !== Infinity) { this.done.set(on.run, Infinity); this.runs++; }
   }
   #again() { this.done.clear(); this.low = Infinity; this.last = null; }
@@ -61,7 +62,8 @@ export class Tally {
     const way = metres(...a.p, ...b.p) / secs;
     if (q.some((x) => x.speed === null)) return q.every((x) => x.acc <= 10) && secs >= 2.9 ? Math.min(way, ...q.flatMap((x, i) => { const y = q.slice(i + 1).find((z) => z.time - x.time >= 900); return y ? [metres(...x.p, ...y.p) / (y.time - x.time) * 1000] : []; })) : null; // a single jump is no speed
     for (let i = 1; i < q.length; i++) if (Math.abs(q[i].speed - q[i - 1].speed) / ((q[i].time - q[i - 1].time) / 1000) > 7) return null; // nobody speeds up or stops like that
-    const low = Math.min(...q.slice(-2).map((x) => x.speed)); return way > low * 0.6 - 1.5 ? low : null; // turns make the way between two points shorter, never that much
+    const [lo, hi] = q.slice(-2).map((x) => x.speed).sort((x, y) => x - y), low = q.length === 2 && secs > 4 ? Math.max(lo, Math.min(hi, 2 * way - lo)) : lo; // seconds apart, in Low Power Mode, the way between them tells how fast it was
+    return way > low * 0.6 - 1.5 ? low : null; // turns make the way between two points shorter, never that much
   }
   #settle(time) { for (const w of this.wait) if (time - w.time >= HOLD && w.v > this.top) { this.top = w.v; this.topAt = w.time; } this.wait = this.wait.filter((w) => time - w.time < HOLD); }
 }

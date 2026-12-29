@@ -81,7 +81,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   and one tap tries the map again.
 - **Privacy.** The position stays in memory: never saved, never logged. It leaves the phone in two cases only, both started by the skier: while it is shared with friends, encrypted,
   and in a message sent by hand to a person of their choice. No analytics. Every file is served from this site; the only other outside requests are the lift status, without any
-  information about the user, and the relays below while a group is open.
+  information about the user, and, on a phone that is in a group, the relays below.
 - **Sharing with friends** needs something in the middle that passes notes on: two phones cannot find each other by themselves, and this app has no server.
   It uses four free open [Nostr](https://github.com/nostr-protocol/nips) relays at the same time (nos.lol, relay.primal.net, offchain.pub, relay.nostr.net); one that works is enough.
   Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
@@ -91,7 +91,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   The phone keeps the code and the name until the skier leaves the group, never a position.
 - **Ranking and meeting point** lie sealed in a third room that changes every day and is forgotten at four in the morning. Nobody is in the ranking unasked. A note there holds a name, four figures of the day and, from whoever set it,
   the meeting point: a place chosen from the map, never where somebody stands. The figures are what each phone has counted itself while the app was open; nobody checks them.
-  A run counts when a good part of it was skied (400 m, less on a short one), once between two lifts.
+  A run counts when a good part of it was skied (400 m, less on a short one), once between two lifts. On simulated days (twelve kinds, with a noisy GPS) runs came out up to 12 % too many, kilometres up to 5 % too few,
+  the top speed a few km/h below the highest moment and never above it; with the phone in Low Power Mode the kilometres are about a quarter too few.
 - **The admin of a group** has powers although there is no server to enforce them. The code is a fingerprint (PBKDF2) of the admin's public key, so everybody with the code can check who the admin is, and nobody else can pass for one.
   Nobody can be shut out of a group whose code they know, so removing somebody changes the code: each of the others gets the new one in a letter that only their phone can open (ECDH on secp256k1, AES-256-GCM), and moves by itself.
   A phone hears all relays before it sends a position (a slow one for a few seconds). The name of the group and who is in it lie sealed in a second room with a fixed number, for 30 days; the word that the code has changed, with the letters, for 240 days, so that it still reaches whoever comes back months later. Positions never lie there.
