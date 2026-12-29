@@ -8,6 +8,7 @@ const NEXT = (() => {
   for (const [p, b] of files) list[p] = [crypto.createHash('sha256').update(b).digest('hex').slice(0, 12), b.length];
   files.set('sw.js', Buffer.from(sw.replace(json, JSON.stringify(list)))); return files;
 })();
+const touch = (p) => p.evaluate(() => { dispatchEvent(new Event('pointerdown')); });
 async function with_(job, opts = {}) {
   const st = { next: false, fail: () => false }, extra = (req, res, u) => {
     const p = decodeURIComponent(u.pathname.slice(BASE.length)); if (st.dead) { req.socket.destroy(); return true; }
@@ -28,15 +29,26 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
     await app.open(); await app.active(); await app.download(); await p.reload(); await app.ready(); assert.deepEqual(await app.offline(), { state: 'ready', missing: 0, error: null });
     // the large file cannot be had: the new version must not take over
     st.next = true; st.fail = (f) => f === PACK; await p.reload(); await app.ready(); await p.waitForTimeout(2500); assert.equal(await app.version(), 1); assert.equal(await p.$('#update'), null); assert.equal((await app.offline()).missing, 0);
-    // now it can; it waits for a tap, and the map stays whole when the app starts without a signal
-    st.fail = () => false; await p.reload(); await app.ready(); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal((await app.offline()).missing, 0);
+    // now it can; somebody who is already using the app is asked, and the map stays whole when the app starts without a signal
+    st.fail = () => false; await p.reload(); await touch(p); await app.ready(); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 1); assert.equal((await app.offline()).missing, 0);
     if (webkit) return; // Playwright's WebKit does not hand a page over between versions the way Safari does
     await p.goto('about:blank'); await p.waitForTimeout(800); st.dead = true; await p.goto(app.srv.url); await app.ready(); assert.equal(await app.version(), 2); assert.deepEqual(await app.offline(), { state: 'ready', missing: 0, error: null });
     assert.ok(await p.evaluate(async () => !!(await (await import(new URL('js/store.js', document.baseURI).href)).baseTile(12, 2181, 1448))));
   }));
   test('the update button works in the very first session too', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
-    await app.open(); await app.active(); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 });
+    await app.open(); await app.active(); await touch(p); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 });
     await Promise.all([p.waitForEvent('load', { timeout: 20000 }), p.click('#update')]); await app.ready(); assert.equal(await app.version(), 2); assert.equal(await p.$('#update'), null);
+  }));
+  test('whoever opens the app has the new version at once, with sharing and the tracker still on; not twice in ten minutes', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
+    await app.open(); await app.active(); assert.equal(await app.version(), 1); st.next = true; await p.goto('about:blank'); await p.goto(app.srv.url); await p.waitForFunction(() => globalThis.__V === 2, null, { timeout: 30000 }); await app.ready(); assert.equal(await p.$('#update'), null); await p.waitForSelector('#trkStop');
+    // a server that still has the old version: it is offered, the app does not swing back by itself
+    st.next = false; await p.goto('about:blank'); await p.goto(app.srv.url); await app.ready(); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 2);
+  }, { here: { lon: 11.75106, lat: 46.53199 }, prefs: { intro: 1, track: { date: '2026-12-28', until: Date.parse('2026-12-28T16:00Z') } } }));
+  test('back in the pocket for a moment: the new version is there when the app comes to the front again, unless a page is open', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
+    const away = () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    await app.open(); await app.active(); await touch(p); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 });
+    await p.click('#btnMenu'); await away(); await p.waitForTimeout(1500); assert.equal(await app.version(), 1, 'nothing is taken away from under the hands'); await p.click('#btnClose');
+    await Promise.all([p.waitForEvent('load', { timeout: 20000 }), away()]); await app.ready(); assert.equal(await app.version(), 2);
   }));
   test('while the tracker runs the new version comes only when it is asked for, and the tracker goes on after it', { ...T, skip: webkit && 'needs Chrome’s engine' }, () => with_(async (app, p, st) => {
     await app.open(); await app.active(); await p.click('#btnTrack'); await p.waitForSelector('#trkStop'); st.next = true; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('#update', { timeout: 20000 }); assert.equal(await app.version(), 1);
