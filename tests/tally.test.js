@@ -57,6 +57,11 @@ test('whoever walks up beside a run has not skied; in Low Power Mode the top spe
   const f = ski(up).tally.figures(); assert.ok(f.dist < 60 && f.down < 15 && f.runs === 0 && f.top < 1, JSON.stringify(f));
   const { fixes } = way('Selva', 'Arabba'), { true_ } = ski(fixes), slow = ski(fixes.filter((_, i) => i % 9 === 0)).tally.figures(); assert.ok(slow.top <= true_ + 1 && slow.top > true_ * 0.6, `${kmh(slow.top)} of ${kmh(true_)}`);
 });
+test('the phone closes the app on the lift or on the run: neither is counted twice', () => {
+  const l = net.lifts.find((x) => /Sotsaslong/.test(x.name)), at = (i) => ({ type: 'poi', kind: 'station', p: [net.nodes[i].lon, net.nodes[i].lat] }), r = planRoute(net, adj, at(l.b), at(l.a), { max: 3, date: DAY, min: 600, quiet: true }), fixes = drive([{ k: 'lift', line: l.line, ride: l.min, lift: l.id }, ...r.steps], { seed: 3 });
+  const go = (cut) => { let tally = new Tally(), trail = [], ride = null; fixes.forEach((x, i) => { if (i === cut) { tally = new Tally(JSON.parse(JSON.stringify(tally.kept()))); trail = []; ride = null; } const f = { p: [x.lon, x.lat], time: x.time, acc: x.accuracy, speed: null }; trail = trail.filter((q) => f.time - q.time < 20000); trail.push({ p: f.p, time: f.time, acc: f.acc }); ride = seated(net, ride, trail); tally.add(f, ride, piste(f)); }); const { lifts, runs } = tally.figures(); return [lifts, runs]; };
+  const top = fixes.findIndex((f) => f.step > 0), whole = go(-1); assert.equal(whole[0], 1); assert.deepEqual(go(Math.round(top * 0.6)), whole, 'on the lift'); for (const k of [0.5, 0.7, 0.9]) assert.deepEqual(go(Math.round(top + (fixes.length - top) * k)), whole, `on the run, ${k}`);
+});
 test('a peak that lasts one second is not lost', () => {
   const x = new Tally(), v = (s) => (s === 40 || s === 41 ? 25 : Math.max(15, 25 - Math.min(Math.abs(s - 40), Math.abs(s - 41)) * 3)); let m = 0; for (let s = 0; s < 100; s++) { m += v(s); x.add({ p: [11.8 + m / 76500, 46.5], time: 1e12 + s * 1000, acc: 6, speed: v(s) }, null, () => ({ ele: 2300 - m * 0.2 })); }
   assert.equal(kmh(x.figures().top), 90);

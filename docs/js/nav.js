@@ -48,7 +48,8 @@ export async function startNav() {
   // Sound, compass and position are only allowed in answer to the tap itself.
   const first = unlock(); startGps(true); startCompass(true);
   const now = rome(), old = S.route, ahead = old.date > now.date || (old.date === now.date && old.depart > now.min), late = old.date !== now.date || old.depart - now.min > 15 || now.min - old.depart > 90; let note = null;
-  if (late || (exact() && elsewhere(old))) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
+  const at = S.routeTo?.now?.(), gone = !!at && metres(...at.p, ...S.routeTo.p) > 300; // the friend or the meeting point has moved while the page of the route was open
+  if (late || gone || (exact() && elsewhere(old))) { // for another time its times and warnings would be wrong now; from another place the first words would be "you are off the route"
     starting = true; toast(t('finding'), 15000); const r = await again(exact() ? { type: 'gps' } : S.routeFrom); starting = false; $('toast')?.remove();
     if (r.reason === 'old') return;
     if (!r.ok) { // the old plan would lead nowhere from here, or not now: the page of the route says why
@@ -223,8 +224,8 @@ export function navPass() {
   return c.length ? { ...c[c.length - 1], time: c[c.length - 1].time + d } : null;
 }
 /** The one warning that matters most while moving: a late pass still ahead, then a lift about to close. Never a push over the pass. */
-/** The friend one is on the way to is somewhere else now: that stays on the screen, and is itself the button for the new way. text: what has happened, null: back at the goal; off: there is no new place. */
-export function movedAway(text, off = false) { const n = S.nav; if (!n || (n.gone || null) === text || (n.done && text)) return; n.gone = text; n.goneOff = off; if (text) { navigator.vibrate?.([200, 100, 200]); speak(text); announce(text); } show(true); }
+/** The friend one is on the way to is somewhere else now: that stays on the screen, and is itself the button for the new way. text: what has happened, null: back at the goal; off: there is no new place. True if it was said. */
+export function movedAway(text, off = false) { const n = S.nav; if (!n || (n.gone || null) === text || (n.done && text)) return false; n.gone = text; n.goneOff = off; if (text) { navigator.vibrate?.([200, 100, 200]); speak(text); announce(text); } show(true); return !!text; }
 export function navWarning() {
   const n = S.nav; if (n.done) return null;
   const d = navDelta(), miss = n.route.useHours && missedLift(n.route.legs, n.route.date, d, navAt()), now = rome();
@@ -279,7 +280,7 @@ export async function reroute(byHand = false, why = '') {
     }
     if (!r || !r.ok) r = planRoute(S.net, S.adj, from, to, o);
     if (!r.ok) { noWay(n, r, byHand); return; }
-    S.route = r; S.routeRide = ride; if (at) S.routeTo = to; S.homeAfter = afterHome(r, S.routeTo); begin(r, S.routeTo); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
+    S.route = r; S.routeRide = ride; if (at) S.routeTo = to; S.homeAfter = afterHome(r, S.routeTo); begin(r, S.routeTo); if (n.goneOff && !at) Object.assign(S.nav, { gone: n.gone, goneOff: true }); S.nav.tried = Date.now(); S.nav.from = here(); S.nav.quiet = calm && !ride;
     if (ride) sit(ride, t('sayStayOn', { l: ride.lift.name || liftName(ride.lift) })); else { if (byHand) toast(`${why} ${t('newRoute')}`.trim(), why ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${spokenStep(r.steps[0])}`); }
     S.nav.said.add('go0'); show(true); nav.changed();
   } finally {

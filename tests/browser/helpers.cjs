@@ -13,7 +13,7 @@ const CONTROL = `{
   window.__said = [];
   Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { if (u.text.trim()) window.__said.push(u.text); }, cancel() {}, addEventListener() {}, getVoices: () => [{ name: 'A', lang: 'it-IT', localService: true }, { name: 'B', lang: 'en-GB', localService: true }] } });
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-  const geo = { watchPosition(ok) { window.__fix = (f) => ok({ coords: { longitude: f.lon, latitude: f.lat, accuracy: f.accuracy ?? 8, altitude: f.ele ?? null, speed: f.speed ?? null, heading: f.heading ?? null } }); if (window.__here) setTimeout(() => window.__fix(window.__here), 20); return 7; }, clearWatch() { window.__fix = null; }, getCurrentPosition() {} };
+  const geo = { watchPosition(ok) { window.__fix = (f) => ok({ coords: { longitude: f.lon, latitude: f.lat, accuracy: f.accuracy ?? 8, altitude: f.ele ?? null, speed: f.speed ?? null, heading: f.heading ?? null } }); if (window.__here) setTimeout(() => window.__fix?.(window.__here), 20); return 7; }, clearWatch() { window.__fix = null; }, getCurrentPosition() {} };
   Object.defineProperty(navigator, 'geolocation', { value: geo });
 }`;
 

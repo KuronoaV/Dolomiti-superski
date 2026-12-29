@@ -9,10 +9,10 @@ import { startGps, needPosition } from './gps.js';
 import { readCode, showCode, random, openRoom, Lines, Post, newGroup, gone, hello, mark, phoneIn, charter, readCharter, letter, readLetter, notice } from './relay.js';
 import { takeMe, nearText, placeWords, openSearch } from './pages.js';
 import { pocket, movedAway } from './nav.js';
-import { figures } from './day.js';
+import { figures, endOfDay, offRow } from './day.js';
 import { say } from './voice.js';
 
-const KEEP = 3 * 3600, MOST = 40, EVENING = 20 * 60, DAY = 86400; // the last position lives three hours; at eight in the evening sharing ends by itself
+const KEEP = 3 * 3600, MOST = 40, DAY = 86400; // the last position lives three hours
 /** list: sender -> { id, name, p, z, acc, time (of the position), made (of the note), end }; state: off, wait, on (somebody has the note), quiet (no signal) */
 export const friends = { list: new Map(), state: 'off', changed() {}, spot: null, count: () => shown().length };
 let turn = 0, tried = 0, before = false, lines = null, sent = { time: 0, p: null }, told = 0;
@@ -58,7 +58,7 @@ const known = () => S.pos && !stale() && S.pos.accuracy <= 500;
 export const phase = () => (friends.state === 'off' ? '' : S.gps === 'off' ? 'gpsOff' : !known() ? (S.gps === 'wait' ? 'waitGps' : 'shareNoPos') : friends.state === 'on' && lines?.up && !lines.held ? 'shareOn' : friends.state === 'wait' || lines?.held ? 'shareWait' : 'shareQuiet');
 async function send() {
   const g = group(), mine = lines; if (!mine?.mark || !g || mine.held) return;
-  const left = Math.round((g.until - Date.now()) / 1000); if (left <= 0) { stop(); toast(t('shareOver'), 8000); return; }
+  const left = Math.round((g.until - Date.now()) / 1000); if (left <= 0) return; // the beat ends it
   const p = S.pos && S.pos.accuracy <= 500 ? [S.pos.lon, S.pos.lat] : null, at = p ? S.posAt : Date.now(), age = (Date.now() - at) / 1000, no = ++tried;
   if ((!p && (before || sent.p)) || age > KEEP) return; // after a restart the relays still have the last position, with its age: nothing takes its place
   sent = { time: Date.now(), p: p || sent.p, at };
@@ -74,24 +74,25 @@ export function moved() {
   if (!sent.p || S.posAt - sent.at > 120000 || (wait > Math.max(20000, friends.list.size * 4000) && metres(...sent.p, S.pos.lon, S.pos.lat) > 25) || wait > 120000) send();
 }
 /** Every few seconds: the end of the day, positions that have expired, and a sign of life with the last position and its age. */
-export function beat() {
-  const g = group(); if (!g) return; chalk(); if (g.due && !lines && !peeking && navigator.onLine && Date.now() - spoken.at > slow) { slow = Math.min(300000, slow * 2); tell(); } if (gathering() !== beat.meet) { beat.meet = gathering(); show(); } if (!lines) return;
-  if (Date.now() >= g.until) { const late = Date.now() - g.until > 3600000; stop(); if (!late) toast(t('shareOver'), 8000); return; } // said in the evening, not the next morning
+export function beat() { return pulse() || ''; }
+function pulse() {
+  const g = group(); if (!g) return; chalk(); if (g.due && !lines && !peeking && navigator.onLine && Date.now() - spoken.at > slow) { slow = Math.min(300000, slow * 2); tell(); } if (gathering() !== pulse.meet) { pulse.meet = gathering(); show(); } if (!lines) return;
+  if (Date.now() >= g.until) { const late = Date.now() - g.until > 3600000; stop(); return late ? 'late' : 'now'; }
   if (Date.now() - sent.time > 300000) send(); else if (friends.state === 'quiet' && lines.up && Date.now() - sent.time > 15000) send();
   let gone = false; for (const [k, f] of friends.list) if (Date.now() - f.time > KEEP * 1000 || Date.now() >= f.end) { friends.list.delete(k); gone = true; }
-  const key = [phase(), ...[...friends.list.values()].map((f) => ago(f.time) + old(f))].join(); if (gone || key !== beat.key) { beat.key = key; show(); }
+  const key = [phase(), ...[...friends.list.values()].map((f) => ago(f.time) + old(f))].join(); if (gone || key !== pulse.key) { pulse.key = key; show(); }
 }
 export const awake = () => { for (const l of [lines, ...closing]) l?.wake(true); post?.go(true); slow = 30000; if (group()?.due && !lines) tell(); else if (Date.now() - looked > 300000) look(); };
 /** Whoever has a group but does not share now sees the meeting point too: a look when the app is opened or comes back. */
 let looked = 0; const look = () => { if (!lines && group() && navigator.onLine) { looked = Date.now(); peek(); } };
 addEventListener('online', awake);
 
-/** until: the same evening at eight, or three hours for those who start late */
-function evening() { const m = rome().min; return Date.now() + (m >= 4 * 60 && m < EVENING - 60 ? EVENING - m : 180) * 60000; }
+/** Another end was chosen while sharing. */
+export function newEnd(until) { const g = group(); if (!g || !sharing()) return; keep({ ...g, until }); if (until > Date.now()) { show(); send(); } }
 /** again: after a restart of the app; hop: the group has a new code, everything else goes on */
 export async function begin({ again = false, hop = false } = {}) {
   const g = group(); if (!g || sharing()) return; const mine = ++turn; // a second tap in a hurry changes nothing
-  keep({ ...g, until: again || hop ? g.until : evening(), out: undefined, last: skiDay() }); peeking?.stop(); peeking = null; spoken = { key: '', at: 0 };
+  keep({ ...g, until: again || hop ? g.until : endOfDay(), out: undefined, last: skiDay() }); peeking?.stop(); peeking = null; spoken = { key: '', at: 0 };
   for (const l of closing) if (l.me === g.me + g.code) { l.stop(); closing.delete(l); } // the new note takes the place of the old one; another group keeps its own line until that is done
   before = again; friends.list.clear(); if (!hop) { seen.clear(); crew.clear(); } friends.sentAt = 0; sent = { time: 0, p: null }; told = Date.now(); friends.state = 'wait'; friends.since = Date.now(); startGps(); show();
   try {
@@ -233,13 +234,13 @@ async function onBoard(room, from, n, made) {
   const m = readMeet(n.m, Math.max(made, now()) + 1800), old = g.meet?.day === boardDay ? g.meet : null;
   if (m && newer(m, old)) {
     const before = meeting(), by = clean(n.n) || '?'; keep({ ...g, meet: { ...m, day: boardDay, by } }); const x = meeting(), words = x ? t('meetNew', { n: by, w: meetWhen(x), p: x.n }) : before && m.x ? t('meetOff', { n: by, p: before.n }) : '';
-    onTheWay(x, words);
-    if (words) { toast(words, 12000); navigator.vibrate?.([200, 100, 200]); if ($('pocket') && S.voice && S.nav?.to?.id !== 'meet') say(words); }
+    const told = onTheWay(x, words);
+    if (words) { toast(words, 12000); navigator.vibrate?.([200, 100, 200]); if ($('pocket') && S.voice && !told) say(words); }
   }
   show();
 }
 /** Whoever is being guided to the meeting point sees that it has moved or is off, also when they did it themselves. */
-function onTheWay(x, off) { if (S.nav?.to?.id !== 'meet') return; if (x) movedAway(metres(...S.nav.to.p, ...x.p) > 50 ? t('movedOn', { n: t('meetIt') }) : null); else if (off) movedAway(off, true); }
+function onTheWay(x, off) { if (S.nav?.to?.id !== 'meet') return false; return x ? movedAway(metres(...S.nav.to.p, ...x.p) > 50 ? t('movedOn', { n: t('meetIt') }) : null) : !!off && movedAway(off, true); }
 /** What this phone has to say on the board: its figures, if its owner takes part, and the meeting point if it was set here. Like a position it leaves only after the door has been read:
     the group may have a new code, and whoever was taken out still has the old one. Without signal it is said again later, also after a restart: what it says is kept, not the note. */
 async function tell() {
@@ -257,7 +258,7 @@ export function chalk(now = false) { const g = group(); if (!g?.rank || g.out ||
 /** Is there a group for a meeting point? */
 export const grouped = () => { const g = group(); return !!g && !g.out; };
 /** A place on the map becomes the meeting point: the time comes next. */
-export const meetAt = (i, back) => { const m = meeting(); meetTime = m ? (m.t === null ? '' : hm(m.t)) : hm(Math.min(Math.ceil((rome().min + 20) / 30) * 30, 23 * 60 + 30)); open('meet', { i, back }); };
+export const meetAt = (i, back) => { const m = meeting(); meetTime = m && (m.t === null || m.t >= rome().min) ? (m.t === null ? '' : hm(m.t)) : hm(Math.min(Math.ceil((rome().min + 20) / 30) * 30, 23 * 60 + 30)); open('meet', { i, back }); };
 /** For the dark screen. */
 export const meetLine = () => { const m = meeting(); return m ? `${meetWhen(m)}, ${m.n}` : ''; };
 let meetTime = '';
@@ -372,7 +373,7 @@ PAGES.friends = (arg = {}) => {
   const on = sharing(), m = meeting(), here = new Set([...friends.list.values()].map((f) => f.k)), late = g.late || {}, wait = now() - late.t < 7 * DAY ? late.n : [], rest = [...new Map([...Object.entries(g.crew || {}).filter(([, c]) => now() - c.t < 31 * DAY), ...crew])].filter(([k, c]) => !here.has(k) && !same(c.n, g.name) && ![...friends.list.values()].some((f) => same(f.name, c.n))).map(([, c]) => c.n).filter((n, i, l) => l.findIndex((x) => same(x, n)) === i), all = shown().sort((a, b) => (S.pos ? (a.p ? metres(S.pos.lon, S.pos.lat, ...a.p) : 1e9) - (b.p ? metres(S.pos.lon, S.pos.lat, ...b.p) : 1e9) : a.name.localeCompare(b.name)));
   const alone = on && !g.out && !all.length && !rest.length, asking = [head(t('inviteT')), h('div', { class: 'box code', id: 'groupCode' }, h('b', { class: 'coords' }, showCode(g.code))), btn(on && !all.length ? 'main' : '', t('invite'), () => invite(g.code), 'send', { id: 'invite' })]; // the first thing to do in a new group
   return { title: g.title || t('friends'), sub: t(g.adm ? 'youAreBoss' : 'youAre', { n: g.name }), back: arg.menu ? () => open('menu') : null, body: [
-    cells(toggle('shareOn', on, t('shareMine'), t('shareMineS'), (v) => (v ? begin() : stop()))), status(), phase() !== 'shareQuiet' && waits(),
+    cells(toggle('shareOn', on, t('shareMine'), t('shareMineS'), (v) => (v ? begin() : stop())), offRow(on && g.until)), status(), phase() !== 'shareQuiet' && waits(),
     on && (all.length ? cells(all.map((f) => row({ sign: badge(f), title: f.name, sub: [cap(f.p ? ago(f.time) : t('noPlace')), placed(f), f.k && f.k === g.boss && t('bossT')].filter(Boolean).join(', '), right: away(f), onclick: () => (f.p ? open('friend', { id: f.id, list: true }) : toast(cap(t('noPlace')))) }))) : !alone && quiet(t('nobody'))), alone && asking, on && rest.length > 0 && quiet(t('notSharing', { n: rest.sort((a, b) => a.localeCompare(b)).join(', ') })),
     on && S.map && all.some((f) => f.p) && btn('', t('seeAll'), seeAll, 'pin', { id: 'seeAll' }),
     !g.out && cells(row({ sign: plainSign('flag'), title: m ? m.n : t('meetSet'), sub: m ? `${meetWhen(m)}, ${meetFrom(m)}` : t('meetSetS'), right: m && away(m), attrs: { id: 'meet' }, onclick: () => (m ? open('meet') : pickMeet()) }), row({ sign: plainSign('cup'), title: t('rankT'), sub: rankLine(), attrs: { id: 'rank' }, onclick: () => open('rank') })),

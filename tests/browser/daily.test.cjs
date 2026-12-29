@@ -24,8 +24,8 @@ test('the dark pocket screen stays after an arrival while the position is shared
 
 test('the tracker goes on when the phone has thrown the page away, but not the next day', async () => {
   const day = { date: '2026-12-28', top: 15, topAt: 1, dist: 5000, down: 900, ski: 800, lifts: 2, runs: 3 };
-  await with_({ here: ANNA, prefs: { track: '2026-12-28', day } }, async (a, p) => { await p.waitForSelector('#trkStop'); assert.match(await a.until(() => text(a, '#trkOpen'), (x) => /54/.test(x)), /max 54/); await p.click('#trkStop'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.ok(!/11\.75|46\.53/.test(await p.evaluate(() => JSON.stringify({ ...localStorage })))); });
-  await with_({ here: ANNA, at: '2026-12-29T08:30Z', prefs: { track: '2026-12-28', day } }, async (a, p) => { await p.waitForSelector('#btnTrack'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.equal(await a.state((S) => S.gps), 'off'); });
+  const until = Date.parse('2026-12-28T16:00Z'); await with_({ here: ANNA, prefs: { track: { date: '2026-12-28', until }, day } }, async (a, p) => { await p.waitForSelector('#trkStop'); assert.match(await a.until(() => text(a, '#trkOpen'), (x) => /54/.test(x)), /max 54/); await p.click('#trkStop'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.ok(!/11\.75|46\.53/.test(await p.evaluate(() => JSON.stringify({ ...localStorage })))); });
+  await with_({ here: ANNA, at: '2026-12-29T08:30Z', prefs: { track: { date: '2026-12-28', until }, day } }, async (a, p) => { await p.waitForSelector('#btnTrack'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.track')), null); assert.equal(await a.state((S) => S.gps), 'off'); });
 });
 
 test('a night with the app open: yesterday\'s closed lift is not avoided, and nobody is told in the morning that sharing has ended', () => two(async (a) => {
@@ -41,8 +41,9 @@ test('unlocking the phone keeps the zoom', () => with_({ here: ANNA }, async (a,
 
 test('back from a place: the list stands where it stood, its chips too, and the keyboard stays away', () => with_({ here: ANNA }, async (a, p) => {
   await p.click('#btnGps'); for (const [tab, chips, row] of [['#tabEat', '#eatWhere', '#eatList li button'], ['#tabLifts', '#liftArea', '#liftList li button']]) {
-    await p.click(tab); await p.waitForSelector(row); await p.evaluate((c) => { document.querySelector('#sheet .body').scrollTop = 1200; document.querySelector(c).scrollLeft = 260; }, chips); await p.waitForTimeout(500); const was = await p.evaluate((c) => [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft], chips); assert.ok(was[0] > 1000 && was[1] > 200);
-    await p.locator(row).nth(20).click(); await p.click('#btnBack'); assert.deepEqual(await p.evaluate((c) => [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft], chips), was); await p.click('#btnClose');
+    await p.click(tab); await p.waitForSelector(row); await p.evaluate((c) => { document.querySelector('#sheet .body').scrollTop = 1200; document.querySelector(c).scrollLeft = 260; }, chips); await p.waitForTimeout(500);
+    // measured in the moment of the tap: to reach the row the test itself may scroll a little
+    await p.evaluate((c) => addEventListener('click', () => { window.was = [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft]; }, { capture: true, once: true }), chips); await p.locator(row).nth(20).click(); const was = await p.evaluate(() => window.was); assert.ok(was[0] > 600 && was[1] > 200, String(was)); await p.click('#btnBack'); assert.deepEqual(await p.evaluate((c) => [document.querySelector('#sheet .body').scrollTop, document.querySelector(c).scrollLeft], chips), was); await p.click('#btnClose');
   }
   await p.click('#btnSearch'); await p.fill('#q', 'dantercepies'); await p.waitForTimeout(200); const rows = await p.$$eval('#results li', (l) => l.map((e) => e.textContent.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))); assert.equal(new Set(rows).size, rows.length, 'every run once, also with an accent missing on one part');
   await p.click('#results li:first-child button'); await p.click('#btnBack'); assert.equal(await p.inputValue('#q'), 'dantercepies'); assert.notEqual(await p.evaluate(() => document.activeElement.id), 'q');
@@ -60,4 +61,19 @@ test('less to tap: a place leads straight to the way there, the way home is offe
 test('emergency page: one defibrillator, and those who treat people; lifts without a status: only their hours', () => with_({ here: SELVA }, async (a, p) => {
   await p.click('#btnGps'); await p.click('#tabSos'); await p.waitForSelector('#sosMed .item'); const med = await p.$$eval('#sosMed .item', (l) => l.map((e) => e.textContent)); assert.equal(med.length, 4); assert.ok(med.filter((x) => /AED|efibrillator/.test(x)).length === 1, med.join(' | '));
   await p.click('#btnClose'); await p.click('#tabLifts'); await p.waitForSelector('#statusNone'); assert.equal(await p.$('#liftState'), null); assert.ok(!/unknown/i.test(await text(a, '#liftList li:first-child'))); assert.ok(await p.$('#statusRefresh'));
+}));
+
+test('at five sharing, tracker and position switch themselves off, with one message; another hour can be chosen, also while they run', () => two(async (a, b) => {
+  const state = (x) => x.state('async (S) => [(await import(new URL("js/friends.js", document.baseURI).href)).sharing(), !!S.track, S.gps]'); assert.match(await text(a, '#shareOk'), /until 17:00/); assert.equal(await a.page.inputValue('#offAt'), '17:00'); await a.page.click('#btnClose'); await a.page.click('#btnTrack');
+  await clock(a, '2026-12-28T15:59:20Z'); await a.page.waitForTimeout(700); assert.deepEqual(await state(a), [true, true, 'on']); await clock(a, '2026-12-28T16:00:05Z'); assert.deepEqual(await a.until(() => state(a), (x) => !x[0]), [false, false, 'off']); assert.match(await text(a, '#toast'), /It is 17:00: tracker and sharing have switched themselves off/); await b.page.waitForSelector('.pal', { state: 'detached' });
+  assert.equal(await a.page.evaluate(() => localStorage.getItem('ski.track')), null); assert.ok(await a.page.evaluate(() => localStorage.getItem('ski.day')) !== undefined);
+  // Bruno chooses half past six while he shares, then an hour that is over
+  await b.page.fill('#offAt', '18:30'); await b.page.$eval('#offAt', (e) => e.blur()); assert.match(await b.until(() => text(b, '#shareOk'), (x) => /18:30/.test(x)), /until 18:30/); assert.equal(await b.page.evaluate(() => localStorage.getItem('ski.offAt')), '1110'); await clock(b, '2026-12-28T16:20Z'); await b.page.waitForTimeout(5500); assert.equal((await state(b))[0], true); await b.page.fill('#offAt', '16:00'); await b.page.$eval('#offAt', (e) => e.blur()); assert.equal((await b.until(() => state(b), (x) => !x[0]))[0], false);
+  // whoever starts later gets three hours, and is told until when
+  await b.page.click('#shareOn'); await b.page.waitForSelector('#shareOk'); assert.match(await text(b, '#shareOk'), /until 20:2\d/); assert.match(await text(b, '.offat'), /Today at 20:2\d/);
+}));
+
+test('the guidance goes on after five, only sharing and the tracker end', () => two(async (a) => {
+  await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Emilio Comici'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#goHere'); await a.page.waitForSelector('#startNav'); await a.start(); await clock(a, '2026-12-28T16:00:05Z');
+  await a.until(() => a.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), (x) => !x); assert.deepEqual(await a.state((S) => [!!S.nav, S.gps]), [true, 'on']); assert.match(await a.until(() => text(a, '#toast'), Boolean), /It is 17:00: your position is no longer shared/);
 }));

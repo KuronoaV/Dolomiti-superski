@@ -8,14 +8,14 @@ import { loadJson, photoIndex, warm } from './store.js';
 import { t, setLang, getLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
 import { open, close, redraw, toast, setDock, room, events, isOpen, announce } from './sheet.js';
-import { gps, startGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
+import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, checkRide, ringHome } from './plans.js';
 import { app, offline, openSearch, showItem, showRoute, find, sosMoved } from './pages.js';
 import { recheck, nav, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat } from './nav.js';
 import './eat.js';
 import { say } from './voice.js';
-import { friends, sharing, phase, again, chalk, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
-import { counted, keep as keepDay, topSpeed, day, track, trackOn, untrack, tracker, drawTrace } from './day.js';
+import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
+import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
 const RANK = { gardena: 1, badia: 1, arabba: 1, fassa: 1, kronplatz: 1, cortina: 1, dreizinnen: 2, civetta: 2, sanpellegrino: 2, fiemme: 1, sanmartino: 2, pusteria: 2 };
@@ -123,7 +123,7 @@ function resumeRoute() {
 
 // ---------------------------------------------------------------- wiring
 events.change = () => { if (S.net) render(); };
-day.changed = () => { if (!S.track) chalk(true); render(); };
+day.offChanged = (until) => newEnd(until); day.changed = () => { if (!S.track) chalk(true); render(); };
 gps.changed = () => { if (S.gps === 'off') untrack(true); render(); redraw('sos', 'menu', 'friends'); };
 gps.moved = (first) => {
   if (S.net) { checkRide(); counted(); shareMoved(); }
@@ -218,10 +218,12 @@ async function start() {
 }
 /** The app was open all night: a lift marked as closed yesterday is not avoided today. */
 function newDay() { const x = saved.get('shut'); if (!x || x.date === today()) return; S.shut.lifts.clear(); S.shut.pistes.clear(); saveShut(); app.shutChanged(); }
+/** Five in the afternoon, or the hour that was chosen: the position goes off too, unless somebody is being guided. Said once, not the next morning. */
+function ended(a, b) { if (!S.nav) stopGps(); if ([a, b].includes('now')) toast(t(a && b ? 'bothOver' : a ? 'shareOver' : 'trackOver', { t: hm(rome().min) }), 9000); render(); }
 let beat = 0;
 function tick() {
   if (document.hidden) return;
-  beat++; shareBeat(); pocketBeat();
+  beat++; const a = shareBeat(), b = trackBeat(); if (a || b) ended(a, b); pocketBeat();
   if (S.pos && stale()) drawPosition();
   if (S.nav) { navBeat(); if (!S.nav) return; if (beat % 4 === 0 || stale()) showNav(); return; }
   mid(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }

@@ -86,7 +86,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   It uses four free open [Nostr](https://github.com/nostr-protocol/nips) relays at the same time (nos.lol, relay.primal.net, offchain.pub, relay.nostr.net); one that works is enough.
   Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
   a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only.
-  It is off until switched on, sends every 20 seconds at most, ends at 20:00 (or after three hours for those who start later) and can be stopped at any time, which replaces the last note by an empty one.
+  It is off until switched on, sends every 20 seconds at most, ends at 17:00, or at the hour one chooses (after three hours for those who start later), and can be stopped at any time, which replaces the last note by an empty one.
   The empty note is written down on the phone before it goes out: without a signal, or when the phone stops the app at that moment, it goes out as soon as the app is open with a signal. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.
   The phone keeps the code and the name until the skier leaves the group, never a position.
 - **Ranking and meeting point** lie sealed in a third room that changes every day and is forgotten at four in the morning. Nobody is in the ranking unasked. A note there holds a name, four figures of the day and, from whoever set it,
@@ -99,7 +99,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Which phone is behind a throwaway sender is proven by a signature inside the sealed note, so nobody can pass for somebody else. A member with a changed app can still invent further members: a group is as trustworthy as those in it.
   The admin's key and the names of the members are only on the admin's phone. Groups from before this was added go on without an admin.
 - **Top speed** counts only when two readings in a row have it, it agrees with the way covered, was reached on a piste and not on a lift. It is an estimate: only the numbers of the day are kept, no places.
-  The line that the tracker draws stays in memory and is gone when the app is closed; it can also be taken off by hand.
+  The tracker ends at the same hour as sharing, and goes on by itself when the phone has closed the app in between.
+  The line that it draws stays in memory and is gone when the app is closed; it can also be taken off by hand.
 - **Opening hours and reviews from Google Maps** may not be copied into another app, and Google's interface needs a key with a bill. Every place therefore has a button that opens its page there.
   The hours shown in the app are the ones in OpenStreetMap, with the year somebody last changed or checked the place.
 

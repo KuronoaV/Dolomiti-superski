@@ -18,7 +18,9 @@ const fresh = () => ({ top: 0, topAt: 0, dist: 0, down: 0, ski: 0, lifts: 0, run
 
 export class Tally {
   /** old: figures of the same day from before the app was closed */
-  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = this.sat = this.seen = null; this.slow = false; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
+  constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; for (const k of ['rode', 'part', 'partAt']) this[k] = Number.isFinite(old?.[k]) ? old[k] : 0; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = this.sat = this.seen = null; this.slow = false; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
+  /** The figures and what is needed to count neither the present lift nor the present run twice after a restart: when it was last ridden, the metres done on the run and when. No place. */
+  kept() { const m = this.done.get(this.last); return { ...this.figures(), rode: this.sat?.seen || 0, part: m === Infinity ? 1e9 : Math.round(m || 0), partAt: m ? this.at?.time || 0 : 0 }; }
   figures() { return Object.fromEntries(Object.keys(fresh()).map((k) => [k, Math.round(this[k] * 10) / 10])); }
   /**
    * f: { p: [lon, lat], time, acc, speed (m/s or null) }; ride: the lift somebody sits on, or null; piste(was): what `under` says, was: the run one was on.
@@ -32,7 +34,7 @@ export class Tally {
     if (ride) {
       if (this.ride?.id !== ride.lift.id || ride.seen - this.ride.seen > 600000) this.ride = { id: ride.lift.id, from: ride.since, seen: ride.seen };
       this.ride.seen = ride.seen; if (this.sat && ride.seen - this.sat.seen > 600000) this.sat = null;
-      if (this.sat?.id === ride.lift.id) this.sat.seen = ride.seen; else if (ride.seen - this.ride.from > 30000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.lifts++; this.#again(); }
+      if (this.sat?.id === ride.lift.id) { this.sat.seen = ride.seen; this.low = Infinity; } else if (!this.sat && this.rode && Math.abs(ride.since - this.rode) < 120000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.rode = 0; } else if (ride.seen - this.ride.from > 30000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.lifts++; this.#again(); }
       this.wait = this.wait.filter((w) => w.time < ride.since - 60000); this.now = null; this.at = null; this.high = null; this.#settle(f.time); return;
     }
     const v = this.#held(); this.now = said ?? v;
@@ -52,6 +54,7 @@ export class Tally {
   /** A run is done when a good part of it was skied: 400 m, or less on a short one. Once between two lifts, so that a position that wanders to the run beside and back counts nothing twice. */
   #run(on, m) {
     if (on.ele > this.low + 60) { this.lifts++; this.#again(); } this.low = Math.min(this.low, on.ele); if (!on.run) return; // higher again: a lift that was not noticed
+    if (this.part) { if (Math.abs(this.at.time - this.partAt) < 180000) this.done.set(on.run, this.part >= 1e9 ? Infinity : this.part); this.part = 0; }
     const was = this.done.get(on.run) || 0, need = Math.max(120, Math.min(400, (on.len || 0) * 0.4)); if (was + m < need) this.done.set(on.run, was + m); else if (was !== Infinity) { this.done.set(on.run, Infinity); this.runs++; }
   }
   #again() { this.done.clear(); this.low = Infinity; this.last = null; }

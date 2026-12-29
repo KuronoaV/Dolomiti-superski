@@ -1,5 +1,13 @@
 // My day: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of today are kept.
 import { S, $, saved, skiDay, rome, hm, plainSign } from './core.js';
+// ---------------------------------------------------------------- sharing and the tracker end by themselves, at five in the afternoon or whenever one likes
+const FIVE = 17 * 60; export const offAt = () => { const x = saved.get('offAt'); return Number.isInteger(x) && x >= 0 && x < 1440 ? x : FIVE; };
+/** The end of what is switched on now; for those who start later, three hours. */
+export const endOfDay = () => { const m = rome().min, e = offAt(); return Math.floor(Date.now() / 60000) * 60000 + (m >= 240 && m < e ? e - m : 180) * 60000; };
+/** A time that is already over ends what is running at once. */
+function setOff(v) { const e = v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : FIVE; saved.set('offAt', e === FIVE ? null : e); const until = rome().min < e ? endOfDay() : Date.now(); if (S.track) { S.track.until = until; saved.set('track', { date: skiDay(), until }); } day.offChanged(until); redraw('day', 'friends'); }
+/** until: when it ends today, if something is running */
+export const offRow = (until) => h('label', { class: 'item offat' }, plainSign('clock'), h('span', { class: 't' }, h('b', {}, t('offAtT')), until && hm(rome(new Date(until)).min) !== hm(offAt()) && h('small', {}, t('offToday', { t: hm(rome(new Date(until)).min) }))), h('input', { type: 'time', id: 'offAt', value: hm(offAt()), 'aria-label': t('offAtT'), onchange: (e) => setOff(e.target.value) }));
 import { cabinDown } from './guide.js';
 import { t, getLang } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
@@ -12,8 +20,10 @@ let sure = 0, down = null, tally = null, date = null, wrote = 0, drew = 0;
 const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
 if (saved.get('day') && saved.get('day').date !== skiDay()) saved.set('day', null); // only today's
 function now() { if (!tally || date !== skiDay()) { if (tally) { trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
-/** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day is kept, no place. */
-export function trackOn() { const d = saved.get('track'); if (d === skiDay()) track(true); else if (d) saved.set('track', null); }
+/** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day and the end are kept, no place. */
+export function trackOn() { const x = saved.get('track'); if (x?.date === skiDay() && Date.now() < x.until) track(x.until); else if (x) saved.set('track', null); }
+/** Its time is over: 'now', or 'late' when the phone was locked then. */
+export function trackBeat() { if (!S.track || Date.now() < S.track.until) return ''; const late = Date.now() - S.track.until > 3600000; untrack(true); return late ? 'late' : 'now'; }
 export function counted() {
   if (!S.net || !S.pos) return;
   if (S.track && S.pos.accuracy > 1000 && !S.track.rough) { S.track.rough = true; toast(`${t('roughT')}. ${t('roughS')}`, 12000); }
@@ -24,15 +34,15 @@ export function counted() {
   if (Date.now() - wrote > 20000) keep();
   if (isOpen('day') && Date.now() - drew > 1500) { drew = Date.now(); redraw('day'); }
 }
-export function keep() { if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); saved.set('day', { date, ...tally.figures() }); }
+export function keep() { if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); saved.set('day', { date, ...tally.kept() }); }
 // ---------------------------------------------------------------- the tracker: position, speed and the way done, without a destination
-export const day = { changed() {} };
+export const day = { changed() {}, offChanged() {} };
 export function drawTrace(force = false) { if (!S.map || (!force && (Date.now() - drawn < 2500 || $('pocket')))) return; drawn = Date.now(); dirty = false; S.map.setTrace(trace.lines); }
-/** quiet: it goes on by itself, nothing new to say */
+/** quiet: when it ends, if it only goes on by itself: then there is nothing new to say */
 export function track(quiet = false) {
   if (S.track) return; mine = S.gps === 'off'; startGps(true); if (S.gps === 'off') return;
-  S.track = { since: Date.now() }; saved.set('track', skiDay()); trace.cut();
-  day.changed(); keepAwake(true).then((on) => { if (S.track && quiet !== true) toast(t(!on ? 'screenOffPlain' : $('trkPocket')?.offsetWidth ? 'trackOn' : 'trackOnSmall'), 8000); });
+  S.track = { since: Date.now(), until: typeof quiet === 'number' ? quiet : endOfDay() }; saved.set('track', { date: skiDay(), until: S.track.until }); trace.cut();
+  day.changed(); keepAwake(true).then((on) => { if (S.track && typeof quiet !== 'number') toast(t(!on ? 'screenOffPlain' : $('trkPocket')?.offsetWidth ? 'trackOn' : 'trackOnSmall'), 8000); });
 }
 /** still: somebody else needs the position (friends). */
 export function untrack(still = false) {
@@ -60,6 +70,7 @@ PAGES.day = (arg = {}) => {
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
     facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('runsT'), any ? String(x.runs) : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
+    cells(offRow(S.track?.until)),
     saved.get('group') && !saved.get('group').out && cells(row({ sign: plainSign('cup'), title: t('rankT'), sub: t('rankS'), attrs: { id: 'dayRank' }, onclick: () => open('rank', { day: true }) })),
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),

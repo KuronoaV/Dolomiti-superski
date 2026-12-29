@@ -110,3 +110,15 @@ test('the meeting point moves while somebody is on the way: a button for the new
     assert.match(await later.until(() => later.page.$$eval('.pal', (l) => l.map((e) => e.getAttribute('aria-label')).join()), Boolean), /Meet at 12:00, \S/); assert.equal(await later.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); await later.page.click('#btnTrack'); await later.page.click('#trkPocket'); assert.match(await text(later, '#pocket'), /Meet at 12:00, \S/); alive(...all);
   } finally { await end(all); }
 });
+
+test('the meeting point in the pocket and after lunch: a new time is said aloud, Start leads to where it is now, a past time is not taken over, "called off" stays after a new route', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno', { prefs: { voice: true } })])) && all, code = await found(a); await join(b, code); let minute = 36;
+    const set = async (place, time) => { await a.page.evaluate((x) => window.__clock(x), Date.parse(`2026-12-28T10:${minute++}Z`)); await to(a, '#meet'); if (await a.page.$('#meetChange')) { await to(a, '#meetChange'); if (place) await to(a, '#meetPlace'); } if (place) { await a.page.fill('#q', place); await a.page.waitForTimeout(200); await to(a, '#results li:first-child button'); } await a.page.fill('#meetTime', time); await to(a, '#meetTell'); await b.until(() => kept(b), (g) => g.meet && !g.meet.x && (!place || new RegExp(place.split(' ').at(-1)).test(g.meet.n)) && g.meet.t === +time.slice(0, 2) * 60 + +time.slice(3)); };
+    await set('Emilio Comici', '12:45'); await b.until(() => text(b, '#meet'), (x) => /12:45/.test(x)); await to(b, '#meet'); await to(b, '#goHere'); await b.page.waitForSelector('#startNav'); await set('Rifugio Fodom', '12:45'); await b.start(); assert.match(await b.state((S) => S.nav.to.name), /Fodom/, 'moved while the page of the route was open');
+    await to(b, '#navPocket'); await b.page.evaluate(() => window.__said.splice(0)); await set('', '12:15'); const said = await b.until(() => b.page.evaluate(() => window.__said.join('|')), (x) => /12:15/.test(x), 8000); assert.match(said, /Anna: Meet at 12:15/);
+    await a.page.evaluate((x) => window.__clock(x), Date.parse(`2026-12-28T10:${minute++}Z`)); await to(a, '#meet'); await to(a, '#meetCancel'); await b.until(() => b.state((S) => S.nav?.goneOff), Boolean); await b.state('async () => (await import(new URL("js/nav.js", document.baseURI).href)).reroute(true)'); assert.match(await b.state((S) => S.nav.gone), /called off/, 'still said on the new route');
+    // after lunch
+    await set('Emilio Comici', '12:30'); await a.page.evaluate((x) => window.__clock(x), Date.parse('2026-12-28T12:15Z')); await to(a, '#meet'); await to(a, '#meetChange'); assert.equal(await a.page.inputValue('#meetTime'), '14:00'); alive(a, b);
+  } finally { await end(all); }
+});
