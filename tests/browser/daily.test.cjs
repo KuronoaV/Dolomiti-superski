@@ -34,8 +34,9 @@ test('a night with the app open: yesterday\'s closed lift is not avoided, and no
 }));
 
 test('unlocking the phone keeps the zoom', () => with_({ here: ANNA }, async (a, p) => {
-  await a.ready(); await p.click('#btnGps'); await a.until(() => a.state((S) => S.map.map.getZoom()), (z) => z > 14); await p.click('#zoomOut'); await p.waitForTimeout(500); await p.click('#zoomOut'); await p.waitForTimeout(600); const z = await a.state((S) => S.map.map.getZoom()); assert.ok(z < 13.5, String(z));
-  await clock(a, '2026-12-28T10:50Z'); await wake(a); await p.waitForTimeout(1200); assert.ok(Math.abs(await a.state((S) => S.map.map.getZoom()) - z) < 0.05);
+  const zoom = () => a.state((S) => S.map.map.getZoom()), still = async () => { let was = -1; await a.until(async () => { const z = await zoom(), same = z === was && !await a.state((S) => S.map.map.isMoving()); was = z; return same; }, Boolean); }; // slow computers draw the movement for a while
+  await a.ready(); await p.click('#btnGps'); await a.until(zoom, (z) => z > 14); await still(); await p.click('#zoomOut'); await still(); await p.click('#zoomOut'); await still(); const z = await zoom(); assert.ok(z < 13.5, String(z));
+  await clock(a, '2026-12-28T10:50Z'); await wake(a); await a.until(() => a.state((S) => S.posAt), (x) => x >= Date.parse('2026-12-28T10:50Z')); await p.waitForTimeout(300); await still(); assert.ok(Math.abs(await zoom() - z) < 0.05, `${z} before, ${await zoom()} after`);
 }));
 
 test('back from a place: the list stands where it stood, its chips too, and the keyboard stays away', () => with_({ here: ANNA }, async (a, p) => {
