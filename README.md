@@ -39,10 +39,10 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
-  960 pistes are matched with 863 of the 957 active official records; where the two disagree, Dolomiti Superski's record (the one its own map and app show) decides on colour, number and name;
+  961 pistes are matched with 865 of the 957 active official records; where the two disagree, Dolomiti Superski's record (the one its own map and app show) decides on colour, number and name;
   the number of other maps stays on the page of the run and can be searched. Only a piece that the operator's printed map of this winter shows harder keeps the harder colour. Lifts carry the official number in the same way,
   except Cherz I and II at Arabba: the two records have each other's number there, against both printed maps.
-  The other 94 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
+  The other 92 were looked at one by one: second records or parts of runs that are on the map, fun parks, toboggan runs and internal connections, except the runs under Known gaps.
 - **The whole map was read a second time** (December 2026): every run, number, colour and joint of the twelve areas was compared with the operators' printed maps for 2026/27, the official records,
   the run register of South Tyrol, aerial photos and Sentinel-2 snow pictures, and each finding was checked by another reader; the finished map was then checked once more. About 180 corrections came out of it: lines that are not runs
   (among them the "skiweg Moena", never opened, and the road Saltria - Monte Pana, where a ski bus runs) are gone, runs that missed the groomed slope are drawn again,

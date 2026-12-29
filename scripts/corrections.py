@@ -287,11 +287,12 @@ TOUR = {"ccw": dict(add=[476055691, 48798843], drop=[331117757, 135176815])}
 run(part(30074474, 1), oneway="no"); run(30074434, 30074445, 30074446, 569108642, 799067932, ref="46", name="Colfosco 2", d=1, rec="3_215705"); run(923006225, 923054910, ref="14")
 run(209187049, d=1); run(30075933, 673429273, 673429274, ref="51")
 # printed harder than the one colour of the record: the harder one stays
-run(145024395, d=2); run(331286534, d=2); run(52460059, d=2); run(374172316, 374172317, 374172318, 374172319, d=2); run(198760127, d=3)  # upper Frara, Rutort, Variante Avoie, Auronzo 93, 94 and 96, upper Le Buse - Molino
+run(145024395, d=2, name="Frara II", rec="3_1760446385"); run(331286534, d=2); run(52460059, d=2); run(374172316, 374172317, 374172318, 374172319, d=2); run(198760127, d=3)  # upper Frara, Rutort, Variante Avoie, Auronzo 93, 94 and 96, upper Le Buse - Molino
 run(476055692, ref="5", name="Sourasass", d=3); run(1236092352, 31261451, d=2)  # Portados; the two links between Corno Nero and La Rocca
 run(117078704, ref="25", name="Forcella Pecol", d=1, rec="12_6550907"); run(part(677243159, 1), ref="26", name="Forcella Pecol 2", d=1, rec="12_6550906")
 run(76449322, rec="12_187057")  # Cristelin 1
 run(52331799, ref="65", name="Bamby - Euro", d=1, rec="4_216079")
+run(151422773, name="Sasso Levante", rec="4_612313")  # the northern of the two along the lift, Martinelli is the southern one (official app)
 # Seen in the official app (29 December 2026) and on the printed map: 8 runs north of the gondola Belvedere, 7 south of it
 run(47375296, 29550590, ref="8", name="Belvedere", rec="2_3284"); run(668347863, 466119422, ref="7", name="Belvedere", rec="2_3283")
 run(part(374180253, 1), ref="", name="Prati", d=1, rec="1_1703176754"); run(part(49358892, 1), 1151018991, ref="", name="Collegamento Pocol - Socrepes", d=1, rec="1_1673337769")
