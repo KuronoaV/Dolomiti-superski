@@ -67,6 +67,7 @@ CUT = {
     774597932: [(11.68407, 46.84629)], 199276091: [(11.80138, 46.35761)], 553528387: [(11.80564, 46.35317)], 1035806384: [(11.70137, 46.34256)],
     1189087341: [(11.77603, 46.28912)],
     209187035: [(11.76594, 46.54788)],  # Fungeia - Campo Freina
+    32146115: [(11.93672, 46.61430)],  # La Crusc 2: the variante leaves it below the station
 }
 CUT_OFF = {part(32200060, 1),  # Frara below: drawn over a meadow, the run is the way beside it
            1483774499,  # Cornia above: a forest road; the run shares the start of 42
@@ -151,6 +152,7 @@ run(684475121, 1225013106, d=2); run(part(1225013106, 1), d=1, sure=True)  # bel
 run(795230337, ref="30", name="Florian 1", d=2)
 run(1493964378, rec="4_216169"); run(245617426, rec="4_216135")
 # Alta Badia
+run(part(32146115, 1), ref="53b", name="La Crusc 2 variante", d=2, rec="3_1764579050")  # south of the wooded island: where the official app shows it
 run(919755858, 919755859, d=2)  # run 5 is red from Piz Arlara down to 4½
 run(48800393, ref="9A", rec="3_215736"); run(923054907, ref="9A", rec="3_609792"); run(1249133105, ref="9A")
 run(1365100229, oneway="no")  # flat link between Crep de Mont and Pralongià, 113 m
@@ -206,6 +208,7 @@ run(52083547, ref="33", name="Rara", rec="2_3339")
 run(106092268, 106092183, 106092244, ref="9", name="Furcia"); run(498824547, ref="12", name="Furcia"); run(143758043, 396518253, ref="")
 run(1319731601, ref="2D", name="Weiden", d=1, rec="2_1778593431")  # the record is not active yet: it counts as soon as it is
 # 3 Zinnen Dolomites
+run(1354998822, ref="26", name="Trenker", d=2)
 run(539304866, 777529479, ref="11", name="Kristlerhang")  # the red run 11, not the black 11a beside it
 run(part(773742064, 1), part(1231999987, 1), ref="7b", name="Verbindung Helmjet", d=1, sure=True, rec="7_301102")
 run(1147609542, ref="41a", name="Variante Family Drei Zinnen", d=1, rec="7_301103")
@@ -233,6 +236,7 @@ run(part(199276091, 1), ref="31a", name="Raccordo Zingari - Lago Cavia", d=2, re
 run(199070679, 1011504751, ref="31", name="Raccordo Pradazzo - Zingari", rec="11_186578")
 run(553528387, ref="21", name="Zingari", d=2, rec="11_1701938452")
 # San Martino, Passo Rolle
+run(665319651, name="Segantini", d=1, rec="9_216279"); run(202673297, name="Raccordo Ferrari", d=1, rec="9_2813810")  # as the official app shows them; the lower half of the second crosses the road of the pass, no groomed way is seen there
 run(1024634309, ref="6", name="Ferrari 1", d=1, rec="9_216266"); run(202673289, ref="7", name="Ferrari 2", d=1, rec="9_216267")
 run(part(1189087341, 1), ref="10", name="Paradiso II", rec="9_216270")
 run(60638438, ref="31", name="Col Verde", d=1, rec="9_216259")

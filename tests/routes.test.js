@@ -188,7 +188,7 @@ test('every hut, restaurant and bar beside a piste can be reached', () => {
 });
 
 test('runs that are often shut are used only with a report of the day that they are open', () => {
-  const only = net.pistes.filter((p) => p.onlyOpen), o = { max: 3, date: DAY, min: 570 }; assert.deepEqual(only.map((p) => p.official).sort(), ['1_215922', '1_76378592', '5_1772023882', '7_1764755370', '7_6839580']);
+  const only = net.pistes.filter((p) => p.onlyOpen), o = { max: 3, date: DAY, min: 570 }; assert.deepEqual(only.map((p) => p.official).sort(), ['1_215922', '1_76378592', '4_612312', '5_1772023882', '7_1764755370', '7_6839580']);
   const to = index.find((i) => i.name === 'Ristorante Patzenfeld'), from = index.find((i) => i.type === 'lift' && i.name === 'Signaue');
   const shut = planRoute(net, adj, from, to, o); assert.equal(shut.ok, false); assert.equal(shut.reason, 'closed');
   const open = planRoute(net, adj, from, to, { ...o, openPistes: new Set(only.map((p) => p.id)) }); connected(open, 3, 'Signaue → Patzenfeld'); assert.ok(open.legs.some((l) => l.e && net.pistes[l.e.piste].onlyOpen));
