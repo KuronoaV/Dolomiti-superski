@@ -223,13 +223,14 @@ function voice(p) {
 }
 
 /** Follow camera: the way ahead points up, closer when something is about to happen. */
-export function camera(ms = 1000) {
+/** tapped: asked for with the position button, so it always moves. */
+export function camera(ms = 1000, tapped = false) {
   const n = S.nav; if (!S.map || !S.pos || $('pocket') || !S.map.inArea(here())) return;
   const v = n.view, ahead = v.joined && !v.lost && !v.off && !n.on ? n.tracker.ahead : null, s = n.route.steps[n.step];
   const bearing = ahead && ahead.bearing !== null && s.k !== 'reach' ? ahead.bearing : S.pos.course;
   const zoom = Date.now() - n.userAt < 15000 ? null : s.k === 'lift' || n.on ? 14.6 : v.left < 350 ? 16.2 : 15.5; // zoomed with two fingers a moment ago: that stays
   const goal = s.k === 'reach' && !n.on ? walkTo() : null; if (goal && !aside()) S.map.setWalk([[here(), goal]]);
-  if (goal && metres(...here(), ...goal) > 25) { if (zoom !== null) S.map.frame([here(), goal], room(), 16.8, ms); return; } // on foot one has to see where to: both in the picture
+  if (goal && metres(...here(), ...goal) > 25) { if (zoom !== null || tapped) S.map.frame([here(), goal], room(), 16.8, ms); return; } // on foot one has to see where to: both in the picture
   S.map.track(here(), { bearing: bearing ?? null, zoom, ms, ...room() });
 }
 /** Where the walk of this step leads: to the first lift or piste, or to the door. */
@@ -446,7 +447,7 @@ export function pocket() {
 export function unpocket(seen = false) {
   // The finger that held the button is still on the glass: it is not meant for what lies below. Nothing is in the way when the screen opens by itself.
   const dark = $('pocket'), hold = $('pocketOff'); if (seen === true || !hold?.classList.contains('hold')) dark?.remove(); else { const veil = h('div', { style: 'position:fixed;inset:0;z-index:9' }), off = () => veil.remove(); dark.replaceWith(veil); setTimeout(off, 500); hold.addEventListener('touchend', () => setTimeout(off, 60), { once: true }); }
-  delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0);
+  delete document.documentElement.dataset.pocket; S.map?.hold(null); if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0);
 }
 
 /** The map was moved by hand: give it back after a while without touching. */

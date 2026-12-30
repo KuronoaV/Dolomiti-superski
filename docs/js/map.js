@@ -106,8 +106,8 @@ export class SkiMap {
     const key = set ? [...set].sort((a, b) => a - b).join() : ''; if (this.ready && key === this.offIs) return; if (this.ready) this.offIs = key;
     this.off = key ? set : null; this.#refresh(['lifts', 'liftNames', 'stations']); // a closed lift changes no run
   }
-  /** A finger is on a button: the camera stands still until the button has answered. */
-  hold(on) { clearTimeout(this.letting); if (on) { this.held = true; if (this.tracking && !this.flattening && this.map.isMoving()) this.map.stop(); } this.letting = setTimeout(() => { this.held = false; }, on ? 1500 : 250); }
+  /** A finger is on a button: the camera stands still until the button has answered. null: it answers now, and what it wants to show moves at once. */
+  hold(on) { clearTimeout(this.letting); if (on === null) { this.held = false; return; } if (on) { this.held = true; if (this.tracking && !this.flattening && this.map.isMoving()) this.map.stop(); } this.letting = setTimeout(() => { this.held = false; }, on ? 1500 : 250); }
 
   pick(pt) {
     const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], far = this.map.getZoom() < 10.5;

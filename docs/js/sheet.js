@@ -57,6 +57,9 @@ function keepPlace() { const el = $('sheet'); if (el && drawn === S.sheet.name) 
 /** Back, one page: what it shows stands where it stood. */
 const returns = (go) => () => { coming = true; try { go(); } finally { coming = false; } };
 
+/** The first row that is seen: when news changes what stands above it, it stays where it is, under the finger that is on its way. */
+const rowName = (b) => b.querySelector('b')?.textContent || b.id;
+function firstRow(body) { if (!body?.scrollTop) return null; const y = body.getBoundingClientRect().top, l = [...body.querySelectorAll('button')], b = l.find((x) => x.getBoundingClientRect().top >= y && rowName(x)); return b && { name: rowName(b), nth: l.filter((x) => rowName(x) === rowName(b)).indexOf(b), top: b.getBoundingClientRect().top }; }
 function draw(fresh) {
   if (!S.sheet) return;
   const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install', 'message'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
@@ -69,9 +72,10 @@ function draw(fresh) {
   // The keyboard covers the end of a list: it goes away with its own key and as soon as the list is moved.
   const away = () => { const a = document.activeElement; if (typing(a)) a.blur(); };
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter') away(); }); el.querySelector('.body').addEventListener('touchmove', away, { passive: true });
+  const seen = same ? firstRow(old.querySelector('.body')) : null;
   const like = (r) => [...r.querySelectorAll(kept.tagName)].filter((x) => (kept.id ? x.id === kept.id : x.textContent === kept.textContent)), nth = kept ? like(old).indexOf(kept) : -1;
   if (old) old.replaceWith(el); else $('ui').append(el);
-  if (top) el.querySelector('.body').scrollTop = top;
+  if (top) { const b = el.querySelector('.body'); b.scrollTop = top; const now = seen && [...b.querySelectorAll('button')].filter((x) => rowName(x) === seen.name)[seen.nth]; if (now) b.scrollTop += now.getBoundingClientRect().top - seen.top; }
   el.querySelectorAll('.chips').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });
   document.documentElement.dataset.sheet = part ? 'part' : 'tall'; drawn = name; setDock();
   if (fresh) aim(el.querySelector('#sheetTitle')); else if (nth >= 0) aim(like(el)[nth]);

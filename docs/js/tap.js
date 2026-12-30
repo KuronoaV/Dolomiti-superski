@@ -4,7 +4,7 @@
 import { $ } from './core.js';
 
 const BESIDE = 24, LIST = 10, SHORT = 20, AGAIN = 400, BOUNCE = 100, NEAR = 40, OTHER = 15;
-const down = new Set(), scrolled = new WeakMap(); let last = { at: -1e9, seen: -1e9, x: 0, y: 0, name: '', near: new Set() }, away = 0;
+const down = new Set(), scrolled = new WeakMap(); let last = { at: -1e9, seen: -1e9, x: 0, y: 0, name: '', near: new Set() }, away = 0; // away: how often the app has left the screen; a touch from before that means nothing any more
 addEventListener('scroll', (e) => { scrolled.set(e.target, performance.now()); }, { capture: true, passive: true });
 const name = (b) => b.id || b.getAttribute('aria-label') || b.textContent, bare = (s) => s.replace(/[\d.,:–]+/g, ''), far = (a, b) => Math.hypot(a.clientX - b.x, a.clientY - b.y);
 /** The part around a button that can move under the finger: a page, a row of chips, the card when it is long, the map under the marks of the friends. */
@@ -31,7 +31,7 @@ addEventListener('touchstart', (e) => {
   const now = e.timeStamp, seen = performance.now(); // when the finger did it, not when the page came round to it; the two clocks can differ after the phone has slept, so they are never compared with each other
   for (const c of e.changedTouches || []) {
     const on = c.target, b = on.closest?.('button'); if (!on.closest) continue;
-    const f = { b, x: c.clientX, y: c.clientY, at: now, seen, far: 0, busy: false }, stop = new AbortController(); for (const g of down) if (g.far > OTHER) f.busy = true; down.add(f); // every finger is watched: one that moves the map means none of the others is a tap
+    const f = { b, x: c.clientX, y: c.clientY, at: now, seen, far: 0, busy: false, away }, stop = new AbortController(); for (const g of down) if (g.far > OTHER) f.busy = true; down.add(f); // every finger is watched: one that moves the map means none of the others is a tap
     const mine = (x) => [...x.changedTouches].find((t) => t.identifier === c.identifier), slide = (x) => { const t = mine(x); if (t) { f.far = Math.max(f.far, far(t, f)); if (f.far > OTHER) for (const g of down) if (g !== f) g.busy = true; } return t; };
     const again = far(c, last) < NEAR ? now - last.at : 1e9;
     // The second contact of one tap is not meant for what has just opened or closed under the finger; a button that was there before is.
@@ -39,7 +39,7 @@ addEventListener('touchstart', (e) => {
     f.name = b ? name(b) : ''; const list = able ? rolls(b) : null, r = b?.getBoundingClientRect(), still = !list || seen - (scrolled.get(list) ?? -1e9) > 80; if (able && !ghost) light(b, true);
     const over = () => { stop.abort(); down.delete(f); light(b, false); };
     const up = (x) => {
-      const t = slide(x); if (!t) return; over(); if (ghost) { if (x.cancelable) x.preventDefault(); return; } if (!able) return;
+      const t = slide(x); if (!t) return; over(); if (f.away !== away) return; if (ghost) { if (x.cancelable) x.preventDefault(); return; } if (!able) return;
       if (f.busy && (f.far > LIST || x.timeStamp - now > 1000)) { if (x.cancelable) x.preventDefault(); return; } // part of a gesture with two fingers, or a thumb that rests
       // Where the button stood when the finger came down: a warning that pushes it aside meanwhile changes nothing.
       const beside = t.clientX > r.left - BESIDE && t.clientX < r.right + BESIDE && t.clientY > r.top - BESIDE && t.clientY < r.bottom + BESIDE;
@@ -47,7 +47,7 @@ addEventListener('touchstart', (e) => {
       if (fits) { if (x.cancelable) x.preventDefault(); press(f, x.timeStamp); }
     };
     // An iPhone ends a long touch by itself while the finger is still down. It does so too when the phone is locked or a call comes: then nothing was meant.
-    const cancel = (x) => { if (!mine(x)) return; over(); if (able && !ghost && !list && !f.busy && f.far <= LIST && x.timeStamp - now > 500 && !/^(trkStop|navEnd|navNext)$/.test(b.id)) { const was = away; setTimeout(() => { if (was === away && !document.hidden) press(f, x.timeStamp); }, 300); } };
+    const cancel = (x) => { if (!mine(x)) return; over(); if (able && !ghost && !list && !f.busy && f.far <= LIST && x.timeStamp - now > 500 && x.timeStamp - now < 3000 && !/^(trkStop|navEnd|navNext)$/.test(b.id)) setTimeout(() => { if (f.away === away && !document.hidden) press(f, x.timeStamp); }, 350); };
     // On the element itself: once it has left the page, its touch ends nowhere else.
     for (const [k, g] of [['touchmove', slide], ['touchend', up], ['touchcancel', cancel]]) on.addEventListener(k, g, { passive: k !== 'touchend', signal: stop.signal });
   }

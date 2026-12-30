@@ -113,7 +113,7 @@ function tapLocate() {
   S.follow = true; centre(); render();
 }
 /** zoom: 0 keeps the one the skier has chosen. */
-function centre(zoom = 14.6) { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500); else S.map.fly([S.pos.lon, S.pos.lat], zoom, room()); }
+function centre(zoom = 14.6) { if (!S.pos || !S.map?.inArea([S.pos.lon, S.pos.lat])) return; if (S.nav) camera(500, true); else S.map.fly([S.pos.lon, S.pos.lat], zoom, room()); }
 function resumeRoute() {
   const r = S.resume, gps = { type: 'gps' }; S.resume = null; S.when = null; S.fail = null; unlock(); startGps(true); startCompass(true); // sound, compass and position only in answer to the tap itself; go: the guidance goes on without another one
   if (!r.tour) { S.to = item(r.type, r.id); S.from = gps; open('directions'); find('route', 'directions', { from: gps, to: S.to, go: true }); } else {
@@ -141,6 +141,7 @@ status.changed = (home) => { redraw('lifts', 'place'); if (home === true) top();
 /** Once the answer to the tap is on the screen: what follows can take a slow phone a third of a second. */
 function later(fn) { if (document.hidden) fn(); else requestAnimationFrame(() => setTimeout(fn, 0)); }
 for (const [e, on] of [['touchstart', true], ['touchend', false], ['touchcancel', false]]) addEventListener(e, (x) => { if (!x.target.closest?.('#map')) S.map?.hold(on); }, { capture: true, passive: true });
+addEventListener('click', () => S.map?.hold(null), true);
 offline.changed = () => { if (offline.offer && offline.map.state !== 'unknown') { offline.offer = false; if (offline.map.state === 'partial' && !S.sheet && !S.nav && !S.route && !S.track) open('install'); } redraw('menu', 'install'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready' && S.gaps) { S.gaps = false; S.map?.retry(); } top(); };
 app.changed = () => render(); app.homeChanged = () => { S.homeInfo = null; later(() => { checkHome(true); top(); }); };
 app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
@@ -159,7 +160,7 @@ function applyPass() {
 function touched(ev) { if (S.nav) S.nav.userAt = Date.now(); if (S.follow && ev !== 'zoomstart') { S.follow = false; side(); } }
 
 /** Over to the new version that lies ready. Figures, sharing and the tracker go on by themselves after it. */
-function renew() { S.asked = true; keepDay(); if (S.reload) leave(); else { cover(); S.update.postMessage('update'); setTimeout(() => location.reload(), 8000); } }
+function renew() { S.asked = true; keepDay(); if (S.reload) leave(); else { cover(); S.update.postMessage('update'); setTimeout(() => location.reload(), 5000); } }
 /** The old page stays on the screen for a second or more: what is tapped there would be lost, so it says that the app is starting again. */
 const cover = () => { if (!$('again0')) ui.append(h('div', { id: 'again0', style: 'position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgb(232 240 248 / .86)' }, h('div', { class: 'glass note', role: 'status' }, svg('refresh', 28), h('span', { class: 'grow' }, t('loading'))))); };
 const leave = () => { cover(); location.reload(); }; // S.reload: another window of the app has already brought it in
@@ -173,7 +174,7 @@ const idle = () => !S.nav && !S.sheet && !S.route && !friends.spot && !linked() 
 function renewed() {
   const now = Date.now(); if (!idle() || Math.abs(now - (saved.get('renewed') || 0)) < 600000) return false;
   if (!saved.set('renewed', now)) return false; // what cannot be remembered would begin again and again
-  S.auto = true; cover(); setTimeout(() => $('again0')?.remove(), 8000); S.update.postMessage('update'); return true;
+  S.auto = true; S.update.postMessage('update'); return true; // covered only when the new version has really taken over: tiles still on their way can hold it back for long
 }
 let kept = false;
 /** The part that keeps the app on the phone starts after the first map: it must not take the line away from what the skier waits for. */
@@ -183,7 +184,7 @@ function keepOnPhone() {
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!had) { had = true; navigator.serviceWorker.controller?.postMessage({ keep: [...firstFiles] }); setTimeout(() => offline.check(), 3000); return; } // the very first start, not an update: what is on the screen stays on the phone
-      if (S.asked || (idle() && (S.auto ? !hand : !S.track))) leave(); else { S.reload = true; top(); } // never by itself in the middle of a descent, nor under a page that is open
+      if (S.asked || (idle() && (S.auto ? !hand : !S.track))) leave(); else { $('again0')?.remove(); S.reload = true; top(); } // never by itself in the middle of a descent, nor under a page that is open
     });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.update = reg.waiting; if (!early() || !renewed()) top(); } };
