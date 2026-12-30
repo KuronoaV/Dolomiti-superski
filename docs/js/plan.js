@@ -49,7 +49,7 @@ function ground(net, starts) { const x = starts[0]; if (!x || x.d > 250) return 
 /** A run that simply ends in the valley (from the Belvedere to Canazei), or at a practice lift of its own (Pozza): one skis to its end, and from there through the village to a lift. */
 function exits(net, starts, max) {
   const ends = runEnds(net), out = new Map();
-  for (const s of starts) if (s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max) { const { seen, low } = below(net, s.e.b, max), foot = below(net, s.e.b).low; for (const n of low === foot ? [...ends, low] : ends) if (seen.has(n) && !out.has(n)) { const a = net.nodes[n]; out.set(n, [...new Set(net.lifts.map((l) => l.a))].map((k) => ({ kind: 'exit', from: n, n: k, d: metres(a.lon, a.lat, net.nodes[k].lon, net.nodes[k].lat) })).filter((x) => x.d <= VALLEY && Math.abs(net.nodes[x.n].ele - a.ele) < 60)); } }
+  for (const s of starts) if (s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max) { const { seen, low } = below(net, s.e.b, max), foot = below(net, s.e.b).low; const there = (1 - s.t) * s.e.len < 50 ? s.e.b : -1; /* all but at its end: the walk begins here */ for (const n of low === foot ? [...ends, low] : ends) if (n !== there && seen.has(n) && !out.has(n)) { const a = net.nodes[n]; out.set(n, [...new Set(net.lifts.map((l) => l.a))].map((k) => ({ kind: 'exit', from: n, n: k, d: metres(a.lon, a.lat, net.nodes[k].lon, net.nodes[k].lat) })).filter((x) => x.d <= VALLEY && Math.abs(net.nodes[x.n].ele - a.ele) < 60)); } }
   return [...out.values()].flat();
 }
 /** Every lift one can walk to from here. around: also every run close by. */

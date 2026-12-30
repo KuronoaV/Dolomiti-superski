@@ -349,6 +349,7 @@ export function toSteps(net, legs) {
     gap = null;
   }
   void gap;
+  for (let i = steps.length - 1; i > 0; i--) { const a = steps[i - 1], b = steps[i]; if (a.k === 'reach' && b.k === 'reach') steps.splice(i - 1, 2, { ...a, len: a.len + b.len, t1: b.t1, legs: [...a.legs, ...b.legs] }); } // two walks in a row are one
   // A scrap of another piste between two parts of the same one is not worth an instruction.
   for (let i = steps.length - 3; i >= 0; i--) {
     const [a, b, c] = steps.slice(i, i + 3);

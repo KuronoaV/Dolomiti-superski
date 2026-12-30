@@ -1,6 +1,7 @@
 // This repository is public. These checks run with every test and stop anything private from getting in.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -38,6 +39,7 @@ test('pictures carry no camera, author or place details', () => {
 test('the app talks to named hosts only, stores no position, and sends one only where the skier shares it', () => {
   const src = files.filter((f) => /^docs\/js\/.*\.js$/.test(f)).map((f) => [f, read(f)]), all = src.map(([, s]) => s).join('\n'), html = read('docs/index.html');
   const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1], relays = [.../RELAYS = \[([^\]]+)\]/.exec(read('docs/js/relay.js'))[1].matchAll(/'(wss:\/\/[\w.]+)'/g)].map((m) => m[1]);
+  const inline = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`); assert.equal(inline.length, 1); assert.equal(/script-src ([^;]+);/.exec(csp)[1], ['\'self\'', ...inline].join(' '), 'only the lines that are written here run inside the page');
   assert.match(csp, /default-src 'none'/); assert.match(csp, /form-action 'none'/); assert.equal(/connect-src ([^;]+);/.exec(csp)[1], ["'self'", 'https://tourism.opendatahub.com', ...relays].join(' ')); assert.equal(relays.length, 4);
   assert.ok(!/sendBeacon|XMLHttpRequest|EventSource|document\.cookie|indexedDB|sessionStorage|google-analytics|gtag|plausible|matomo|sentry/i.test(all));
   // One door to the relays, used by one module, which seals every note before it goes out.

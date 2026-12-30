@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- This policy lets the page talk to these hosts only: the open-data service for reported lift status, and four open relays that carry encrypted notes while the skier shares the position with friends. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tourism.opendatahub.com wss://nos.lol wss://relay.primal.net wss://offchain.pub wss://relay.nostr.net; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-nSf5aTGuE+EiyMh5UzWJAq6/kTiqbSCQ4nRAWqtYaDI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tourism.opendatahub.com wss://nos.lol wss://relay.primal.net wss://offchain.pub wss://relay.nostr.net; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dolomiti Ski Map</title>
 <meta name="description" content="Free offline ski map of all 12 Dolomiti Superski areas: pistes, lifts, huts, 3D terrain, step-by-step directions with live position, and the Sellaronda.">
@@ -54,7 +54,16 @@
 <div id="map" role="application" aria-label="Map"></div>
 <div id="ui"><div id="boot"><b>Dolomiti Ski Map</b><span>Loading… / Carico…</span><p><a href="./">Try again / Riprova</a><a href="tel:112">SOS 112</a></p></div></div>
 <noscript>This map needs JavaScript.</noscript>
-<script src="js/boot.js" async></script>
 <script type="module" src="js/app.js"></script>
+<script>
+// Before the app itself, and here so that it is there whenever the page is: "Try again" loads the page once more as it is, with an invitation or a place in its address.
+// Safari keeps in mind that a script was cut off and does not ask for it again, however often the page is loaded: so all of them are asked for first.
+document.querySelector('#boot a').addEventListener('click', (e) => {
+  e.preventDefault(); const a = e.currentTarget; if (a.dataset.busy) return;
+  a.dataset.busy = 1; a.textContent = '…';
+  const files = [...document.querySelectorAll('link[rel=modulepreload], link[rel=stylesheet], script[src]')].map((x) => fetch(x.href || x.src, { cache: 'no-cache' }).then((r) => r.arrayBuffer()).catch(() => {}));
+  Promise.race([Promise.all(files), new Promise((ok) => setTimeout(ok, 20000))]).then(() => location.reload());
+});
+</script>
 </body>
 </html>

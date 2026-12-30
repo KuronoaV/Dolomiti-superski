@@ -163,5 +163,5 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
       await app.context.route('**/data/ski.json*', (r) => r.abort()); await p.goto(app.srv.url); await p.waitForSelector('.note.late', { timeout: 30000 }); await p.click('#tabSos'); await p.evaluate(() => { window.same = 1; dispatchEvent(new Event('online')); }); app.srv.state.down = true; await p.click('#btnClose'); await p.waitForTimeout(1500); assert.equal(await p.evaluate(() => window.same), 1); await p.click('#tabSos'); assert.ok(await p.isVisible('#call112'));
     } finally { await app.close(); }
   });
-  test('small files that never answer do not hold up the map', T, () => with_({ extra: (req, res, u) => /\/js\/boot\.js$|\/data\/photo\/index\.json$|\/data\/eat\.json$/.test(u.pathname) }, async (app, p) => { await p.goto(app.srv.url, { waitUntil: 'commit' }); await app.ready(); assert.equal(await p.locator('#boot').count(), 0); assert.ok(await p.isVisible('#btnSearch')); }));
+  test('small files that never answer do not hold up the map', T, () => with_({ extra: (req, res, u) => /\/data\/photo\/index\.json$|\/data\/eat\.json$/.test(u.pathname) }, async (app, p) => { await p.goto(app.srv.url, { waitUntil: 'commit' }); await app.ready(); assert.equal(await p.locator('#boot').count(), 0); assert.ok(await p.isVisible('#btnSearch')); }));
 });

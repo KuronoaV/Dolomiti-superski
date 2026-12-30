@@ -5,6 +5,9 @@ import { join, relative } from 'node:path';
 
 const root = new URL('../docs/', import.meta.url).pathname;
 const skip = new Set(['sw.js', 'files.json', '.nojekyll', 'fonts/OFL.txt', 'vendor/maplibre-LICENSE.txt', 'vendor/secp256k1-LICENSE.txt', 'data/LICENSE.md']);
+// The few lines inside the page are allowed by their hash, and nothing else is.
+const page = join(root, 'index.html'), html = readFileSync(page, 'utf8'), inline = /<script>([^]*?)<\/script>/.exec(html)[1];
+writeFileSync(page, html.replace(/'sha256-[^']*'/, `'sha256-${createHash('sha256').update(inline).digest('base64')}'`));
 const files = {};
 (function walk(dir) {
   for (const f of readdirSync(dir).sort()) {
