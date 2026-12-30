@@ -161,3 +161,9 @@ test('skiing back down along the lift just ridden is a wrong turn like any other
   }
   assert.ok(n > 40, String(n)); assert.ok(slow.length <= 1, slow.join('; '));
 });
+
+test('down a valley run and through the village to the gondola: led all the way, nobody is called lost on foot', () => {
+  const run = net.pistes.find((p) => p.name === 'Canazei' && p.area === 'fassa'), e = net.edges[run.edges[0]], from = { type: 'gps', p: e.line[Math.floor(e.line.length / 2)] }, to = T('Arabba'), r = plan(from, to, 2); assert.ok(r.ok, r.reason);
+  const i = r.steps.findIndex((s) => s.k === 'reach' && s.legs[0].mid); assert.ok(i > 0 && r.steps[i + 1].k === 'lift');
+  for (const [seed, noise] of [[1, 4], [2, 12]]) { const x = follow(r, to.p, from.p, { seed, noise }); assert.equal(x.lost, 0); assert.ok(x.v.arrived); assert.ok(x.worst <= 25, `wrong step for ${x.worst} s`); assert.ok(x.spoken.some((p) => p.step === i), 'the walk is said'); }
+});

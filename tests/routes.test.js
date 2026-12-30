@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda, startSets, wayHome } from '../docs/js/plan.js';
-import { checkRoute, findRoute, liftWindow, ridesDown, usable } from '../docs/js/router.js';
+import { VALLEY, checkRoute, findRoute, liftWindow, limitOf, ridesDown, usable } from '../docs/js/router.js';
 import { busStations, crossings, endsFor, findHomes, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
@@ -371,7 +371,7 @@ test('no direction ends on a summit or a rock tower', () => { for (const i of in
 test('at a mountain station with too low a limit: the reason, not a walk of a kilometre', () => {
   const top = (x) => { const l = net.lifts[x.id], n = net.nodes[l.b]; return G(n.lon, n.lat, n.ele); };
   for (const [from, to] of [[lift('Comici I'), lift('Senoner')], [lift('Lezuo'), lift('Arabba Fly')]]) { const r = go(top(from), to, { max: 1 }); assert.ok(r.ok ? foot(r) <= 300 : r.reason === 'difficulty', JSON.stringify([from.name, r.reason, r.ok && foot(r)])); }
-  let n = 0; for (const l of net.lifts) { const a = net.nodes[l.a], b = net.nodes[l.b]; if (b.ele - a.ele < 150) continue; const x = startSets(net, G(b.lon, b.lat, b.ele), 1); for (const s of x.sets.flat()) assert.ok((s.d || 0) <= 300 || b.ele - net.nodes[s.n].ele < 210, `${l.name}: ${s.d}`); n++; } // farther only where a blue run leads nearly there assert.ok(n > 200);
+  let n = 0; for (const l of net.lifts) { const a = net.nodes[l.a], b = net.nodes[l.b]; if (b.ele - a.ele < 150) continue; const x = startSets(net, G(b.lon, b.lat, b.ele), 1); for (const s of x.sets.flat()) assert.ok(s.kind === 'exit' ? s.d <= VALLEY && Math.abs(net.nodes[s.from].ele - net.nodes[s.n].ele) < 60 : (s.d || 0) <= 300, `${l.name}: ${s.d}`); n++; } assert.ok(n > 200);
 });
 test('a phone that does not say how high it is gets the same answer', () => {
   const l = net.lifts.find((x) => /Campanil/.test(x.name) && x.area === 'fiemme'), n = net.nodes[l.a], x = startSets(net, G(n.lon, n.lat)), y = startSets(net, G(n.lon, n.lat, n.ele)); assert.deepEqual(x.sets.map((s) => s.length), y.sets.map((s) => s.length));
@@ -410,4 +410,28 @@ test('the steps say what one needs: no metres at a station, one run under one nu
   }
   assert.ok(n > 30, String(n));
   const r = go(T('San Cassiano'), T('Corvara')), eight = r.steps.filter((s) => s.k === 'piste' && net.pistes[s.piste].ref === '8'); assert.ok(eight.length <= 2, `run 8 in ${eight.length} steps`); // two: half way down another run 8 goes off
+});
+/** Every so many metres along the runs with this name. */
+const along = (name, area, step = 60, max = 3) => net.pistes.filter((p) => p.name === name && p.area === area).flatMap((p) => p.edges.map((i) => net.edges[i])).filter((e) => limitOf(e) <= max).flatMap((e) => { const out = []; let acc = step / 2; for (let j = 1; j < e.line.length; j++) { const a = e.line[j - 1], b = e.line[j], d = metres(...a, ...b); while (acc < d) { out.push({ type: 'gps', p: [a[0] + (b[0] - a[0]) * acc / d, a[1] + (b[1] - a[1]) * acc / d] }); acc += step; } acc -= d; } return out; });
+const harder = (r, max) => (r.legs || []).filter((l) => l.k === 'piste' && limitOf(l.e) > max).reduce((m, l) => m + l.len, 0);
+test('the run from the Belvedere to Canazei ends in the village: down on skis, then on foot to the gondola, from every point', () => {
+  const all = along('Canazei', 'fassa'); assert.ok(all.length > 20);
+  for (const f of all) for (const to of ['Selva', 'Arabba']) { const r = go(f, T(to)); assert.ok(r.ok, `${f.p} ${to}: ${r.reason}`); assert.ok(foot(r) <= 300); assert.ok(wayHome(net, adj, f, T(to), { max: 2, date: DAY, min: 660 }).ok); const m = r.legs.filter((l) => l.mid); assert.ok(m.length <= 1 && m.every((l) => l.len <= VALLEY)); if (!foot(r)) assert.equal(m.length, 1); }
+  for (const f of along('Aloch GS', 'fassa')) assert.ok(go(f, T('Campitello'), { max: 3 }).ok); for (const f of along('Aloch Checene', 'fassa')) { const r = go(f, T('Campitello')); assert.deepEqual([r.reason, r.needs], ['difficulty', 3]); } // only the black run goes on
+});
+test('a walk through a village is only the way out of a valley run, never a stage between two lifts', () => {
+  const r = go(along('Canazei', 'fassa')[8], T('Arabba')), i = r.legs.findIndex((l) => l.mid); assert.ok(i > 0); assert.deepEqual(checkRoute(net, r, 2), []);
+  const k = r.legs.findIndex((l) => l.k === 'lift'), bad = [...r.legs.slice(0, k + 1), { ...r.legs[i], u: r.legs[k].v, v: r.legs[k].v }]; assert.ok(checkRoute(net, { legs: bad }, 2).some((x) => /walk of/.test(x)));
+});
+test('nobody on a run within the limit is sent onto the harder one beside it, and a harder one is left as soon as it can be', () => {
+  let r = go(G(11.95428, 46.74204), T('Riscone'), { max: 1 }); assert.deepEqual([r.reason, r.needs], ['difficulty', 2]); // on the red Lumen, beside the black Sylvester
+  r = go(G(11.79504, 46.55203), T('Selva'), { max: 1 }); assert.ok(!r.ok || !harder(r, 1)); r = go(G(11.95719, 46.74822), T('Riscone')); assert.ok(!r.ok || !harder(r, 2));
+  r = go(G(11.9557, 46.74165), T('Riscone')); assert.ok(r.ok); assert.ok(harder(r, 2) < 200, `${harder(r, 2)} m of black`); assert.ok(r.legs.some((l) => l.k === 'piste' && /Lumen/.test(net.pistes[l.piste].name)));
+  for (const [name, area, max] of [['Lumen', 'kronplatz', 2], ['Pramstall', 'kronplatz', 2], ['Dantercëpies', 'gardena', 1]]) { const all = along(name, area, 60, max); assert.ok(all.length > 5, name); for (const f of all) { const q = go(f, homes.map((h) => h.i).sort((a, b) => metres(...f.p, ...a.p) - metres(...f.p, ...b.p))[0], { max }); if (q.ok) assert.ok(harder(q, max) < 60, `${name} ${f.p}: ${harder(q, max)} m`); } }
+});
+test('a run is reached at any of the places where it begins at the top', () => {
+  const to = index.find((i) => i.type === 'piste' && i.name === 'Fernazza'); for (const max of [1, 2]) { const r = go(T('Alleghe'), to, { max, min: 600 }); assert.ok(r.ok, r.reason); assert.ok(r.arrive - 600 < 55, `${r.arrive - 600} min`); }
+});
+test('Cortina and San Martino: where only a harder run is needed the answer says so, not that there is no connection', () => {
+  for (const [f, to, max, needs] of [[G(12.08836, 46.5413), T('Cortina'), 2, 3], [G(12.08552, 46.54018), T('Cortina'), 1], [G(11.77119, 46.24092), T('San Martino di Castrozza'), 1]]) { const r = go(f, to, { max }); assert.equal(r.reason, 'difficulty', f.p.join()); if (needs) assert.equal(r.needs, needs); }
 });

@@ -44,7 +44,7 @@ const spotTime = (f) => (f.time ? niceStamp(f.time) : t('timeNot')), spotSub = (
 /** A note: v, n (name), t (when the position was measured), u (until when it may be shown), p (place, accuracy, height). An old position never becomes younger by being sent again. */
 async function heard(room, from, n, made) {
   const was = friends.list.get(from); if (!n || n.v !== 1 || made <= (over.get(from) || 0) || (was && was.made >= made)) return;
-  if (n.off) { if (over.size > 500) over.clear(); over.set(from, made); if (was) { if (!n.m) lost(was); friends.list.delete(from); show(); } return; }
+  if (n.off) { if (over.size > 500) over.clear(); over.set(from, made); if (was) { if (!n.m) lost(was); else setTimeout(() => lost(was, true), 40000); /* it comes back with the new code, unless it was taken out */ friends.list.delete(from); show(); } return; }
   if (!Number.isFinite(n.t)) return; const k = phoneOf.get(from) || await phoneIn(room, from, n); if (lines?.room !== room) return; if (k) { phoneOf.set(from, k); met(k, n.n, made); } // proven once for every sender of the day
   const time = Math.min(n.t * 1000, Date.now()), end = (num(n.u, 0, 1e11) || 1e11) * 1000;
   if (Date.now() - time > KEEP * 1000 || Date.now() >= end || (!was && friends.list.size >= MOST)) return;
@@ -58,14 +58,15 @@ async function heard(room, from, n, made) {
 }
 let twin = '';
 /** Somebody is being guided to this friend, who does not share any more: said, and the way leads to the last known place. */
-function lost(f) { const to = S.nav?.to; if (to?.type !== 'spot' || who(to.id)?.id !== f.id) return; if (f.p) { const at = { p: f.p, time: f.time }; S.nav.to = { ...to, ...at }; S.nav.own.routeTo = S.nav.to; if (S.route === S.nav.route) S.routeTo = S.nav.to; } movedAway(t('noMore', { n: f.name }), true); }
+function lost(f, later = false) { const to = S.nav?.to, x = to?.type === 'spot' && who(to.id); if (to?.type !== 'spot' || (later ? !!x || (to.id !== f.id && (!f.k || phoneOf.get(to.id) !== f.k)) : x?.id !== f.id)) return; // later: nobody has come back in the place of this one
+  if (f.p) { const at = { p: f.p, time: f.time }; S.nav.to = { ...to, ...at }; S.nav.own.routeTo = S.nav.to; if (S.route === S.nav.route) S.routeTo = S.nav.to; } movedAway(t('noMore', { n: f.name }), true); }
 const known = () => S.pos && !stale() && S.pos.accuracy <= 500;
 /** What the group gets from this phone now, as a word for the button, the page and the dark screen. */
 export const phase = () => (friends.state === 'off' ? '' : S.gps === 'off' ? 'gpsOff' : !known() ? (S.gps === 'wait' ? 'waitGps' : 'shareNoPos') : friends.state === 'on' && lines?.up && !lines.held ? 'shareOn' : friends.state === 'wait' || lines?.held ? 'shareWait' : 'shareQuiet');
 /** Another window of the app has left the group, or got its new code: these lines belong to something that is over. Nothing goes out through them any more. */
 function foreign() {
   const g = group(); if (!lines || (g && lines.me === g.me + g.code)) return false;
-  stop({ hop: true }); crew.clear(); board.clear(); spoken = { key: '', at: 0 }; if (g && g.until > Date.now()) begin({ again: true }); else show();
+  stop({ hop: true, left: !g || !lines.me.startsWith(g.me) }); crew.clear(); board.clear(); spoken = { key: '', at: 0 }; if (g && g.until > Date.now()) begin({ again: true }); else show();
   return true;
 }
 addEventListener('storage', (e) => { if (e.key === 'ski.group' && lines) foreign(); });
@@ -117,13 +118,13 @@ export async function begin({ again = false, hop = false } = {}) {
   } catch { if (mine !== turn) return; lines = null; friends.state = 'off'; toast(t('shareFail'), 7000); show(); }
 }
 /** The last position is replaced by an empty note on every relay. Without signal that is done as soon as there is some, while the app is open. */
-export async function stop({ hop = false } = {}) {
+export async function stop({ hop = false, left = false } = {}) {
   const g = group(), mine = lines, out = (sent.p || before) && !hop; turn++; lines = null; friends.state = 'off'; friends.list.clear(); if (g && !hop) { keep({ ...g, until: 0 }); tell(); } if (!hop) show();
   if (!mine) { if (before && g && !hop) enterRoom(g).then(async (r) => { if (!sharing()) mail([await gone(r, KEEP)]); }).catch(() => {}); return; } // switched off before the lines were open, but the relays still have a place from before the restart
   if (!mine.ready) { if (!before) { mine.stop(); return; } await mine.start(); } // nothing has gone out yet: no line is opened any more
   mine.note = () => {}; mine.held = false; closing.add(mine); let done = false;
   mine.took = (url, id) => post?.took(url, id); const end = () => { mine.stop(); closing.delete(mine); mail(); }, taken = () => { if (done) return; done = true; mine.wake(); setTimeout(end, 20000); }; // time for the relays that were out of reach
-  if (await mine.send({ v: 1, off: 1, ...(hop && { m: 1 }) }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
+  if (await mine.send({ v: 1, off: 1, ...(hop && !left && { m: 1 }) }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
 }
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
 export function resume() { const g = group(); if (g && !(g.until > Date.now())) setTimeout(look, 3000); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(group().until) }), 6000); } else keep({ ...g, until: 0 }); }
@@ -188,6 +189,7 @@ function follow(old, code) {
 }
 function hop(next) {
   const g = group(); next = { ...next, was: [...(g?.was || []), g?.code].filter((c) => c && c !== next.code).slice(-5) }; // an invitation from before still opens this group
+  const goal = S.nav?.to?.type === 'spot' && who(S.nav.to.id); if (goal) setTimeout(() => lost(goal, true), 40000); // taken out, or with an old app: it does not come along
   const on = sharing(); for (const f of friends.list.values()) if (f.k) seen.add(f.k); for (const k of crew.keys()) seen.add(k);
   if (on) stop({ hop: true }); crew.clear(); board.clear(); keep(next); spoken = { key: '', at: 0 }; if (on) begin({ hop: true }); else { peeking?.stop(); peeking = null; peek(); tell(); show(); } redraw(); // whoever was taken out is not in the ranking of the new room
 }
@@ -364,7 +366,7 @@ addEventListener('hashchange', () => { take(); if (S.net) readLink(); });
 let typedName = null, typedCode = '', typedTitle = '', sure = 0;
 const field = (id, label, value, attrs, set) => h('label', { class: 'find' }, svg(attrs.icon, 24), h('input', { type: 'text', id, value, 'aria-label': label, placeholder: label, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: attrs.max, autocapitalize: attrs.caps, onkeydown: (e) => { if (e.key === 'Enter') { e.target.blur(); attrs.enter?.(); } }, oninput: (e) => set(e.target.value) }));
 function need() { const n = clean(typedName ?? group()?.name); if (n) return n; toast(t('nameFirst')); $('myName')?.focus(); return null; }
-function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code || (old && !old.out && (old.was || []).includes(code))) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); board.clear(); keep({ code, me: random(16), name, until: 0, joined: now(), ...(old?.out && { was: [...(old.was || []), old.code].slice(-5) }), ...more }); open('friends'); begin(); }
+function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code || (old && !old.out && (old.was || []).includes(code))) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); board.clear(); keep({ code, me: random(16), name, until: endOfDay(), joined: now(), ...(old?.out && { was: [...(old.was || []), old.code].slice(-5) }), ...more }); open('friends'); begin(); }
 const create = () => { const name = clean(typedTitle, 24), code = readCode(typedCode); if (code) { enter(code); return; } if (need()) decide(async () => { const { code, adm } = await newGroup(); enter(code, { adm, title: name, r: now() }); }); };
 const invite = (code) => pass(`${t(group()?.title ? 'inviteNamed' : 'inviteText', { c: showCode(code), n: group()?.title })}\n${base()}#g=${code}`);
 const spotRow = () => row({ sign: plainSign('send'), title: t('spotSend'), sub: t('spotSendS'), more: false, attrs: { id: 'sendSpot' }, onclick: sendSpot });

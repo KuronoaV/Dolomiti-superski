@@ -175,7 +175,7 @@ export function ownStations(net, place) {
 
 const RUNS = new WeakMap();
 /** Where a piste simply ends, with no other one and no lift going on from there. */
-function runEnds(net) {
+export function runEnds(net) {
   if (!RUNS.has(net)) { const on = new Set([...net.edges.filter(usable).flatMap((e) => (e.both ? [e.a, e.b] : [e.a])), ...net.lifts.map((l) => l.a)]); RUNS.set(net, [...new Set(net.edges.filter((e) => usable(e) && !e.foot && !on.has(e.b)).map((e) => e.b))]); }
   return RUNS.get(net);
 }
@@ -191,8 +191,8 @@ export function topsOf(net, p) {
   const hi = Math.max(...tops.map((n) => net.nodes[n].ele));
   return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30);
 }
-/** Of a run mapped in several parts the highest one: to reach the run means its top, whichever part was chosen. */
-const highest = (net, p) => { const top = (x) => Math.max(...x.edges.map((i) => net.nodes[net.edges[i].a].ele)); return partsOf(net, p).sort((a, b) => top(b) - top(a))[0]; };
+/** Of a run mapped in several parts those that begin at its top: to reach the run means to get there, whichever part was chosen. */
+function highest(net, p) { const top = (x) => Math.max(...x.edges.map((i) => net.nodes[net.edges[i].a].ele)), all = partsOf(net, p), hi = Math.max(...all.map(top)); return all.filter((x) => top(x) > hi - 30); }
 /** Where one is on a piste with at least four fifths of its length and height still to come: one that joins just below the top has reached it as well. */
 function entriesOf(net, p) {
   const first = topsOf(net, p), out = new Map(), memo = new Map();
@@ -225,7 +225,7 @@ export function beyond(net, place) {
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
-  if (place.type === 'piste') return entriesOf(net, highest(net, net.pistes[place.id])).map((n) => ({ kind: 'node', n }));
+  if (place.type === 'piste') return [...new Set(highest(net, net.pistes[place.id]).flatMap((x) => entriesOf(net, x)))].map((n) => ({ kind: 'node', n }));
   const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
   if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
   // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.

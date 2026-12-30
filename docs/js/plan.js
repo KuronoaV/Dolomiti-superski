@@ -1,7 +1,7 @@
 // Turns "from here to there" into a route, or into an honest reason why there is none.
-import { findRoute, startsFrom, toSteps, checkRoute, liftWindow, ridesDown, usable, limitOf } from './router.js';
+import { findRoute, startsFrom, toSteps, checkRoute, liftWindow, ridesDown, usable, limitOf, VALLEY } from './router.js';
 import { metres } from './net.js';
-import { DEADLINE, beyond, busStations, endsFor, passCheck, planTour, restOfTour, topsOf, tourLifts } from './tour.js';
+import { DEADLINE, beyond, busStations, endsFor, passCheck, planTour, restOfTour, runEnds, topsOf, tourLifts } from './tour.js';
 
 /** Are lift hours usable for this date? In summer every lift is shut and hours only get in the way of looking at routes. */
 export const inSeason = (net, date) => net.lifts.filter((l) => liftWindow(l, date).open).length >= 5;
@@ -27,34 +27,35 @@ function finish(net, legs, extra, max) {
 const walkable = (net, from) => (x) => !(x.kind === 'node' && x.d > 250 && Number.isFinite(from.z) && Math.abs(net.nodes[x.n].ele - from.z) > 200);
 
 const LOW = new WeakMap();
-/** The lowest junction to which pistes within a limit lead from this one. */
-function lowest(net, from, max = 3) {
-  if (!LOW.has(net)) LOW.set(net, new Map()); const known = LOW.get(net), key = from * 4 + max; if (known.has(key)) return known.get(key);
-  const seen = new Set([from]), todo = [from], out = new Map(); for (const e of net.edges) if (usable(e) && !e.foot && limitOf(e) <= max) { if (!out.has(e.a)) out.set(e.a, []); out.get(e.a).push(e.b); }
-  let low = from; while (todo.length) for (const n of out.get(todo.pop()) || []) if (!seen.has(n)) { seen.add(n); todo.push(n); if (net.nodes[n].ele < net.nodes[low].ele) low = n; }
-  known.set(key, low); return low;
+/** Every junction to which pistes within a limit lead from this one, and the lowest of them. */
+function below(net, from, max = 3) {
+  if (!LOW.has(net)) LOW.set(net, { ways: [], known: new Map() }); const { ways, known } = LOW.get(net), key = from * 4 + max; if (known.has(key)) return known.get(key);
+  if (!ways[max]) { ways[max] = new Map(); for (const e of net.edges) if (usable(e) && !e.foot && limitOf(e) <= max) { if (!ways[max].has(e.a)) ways[max].set(e.a, []); ways[max].get(e.a).push(e.b); } }
+  const seen = new Set([from]), todo = [from]; let low = from; while (todo.length) for (const n of ways[max].get(todo.pop()) || []) if (!seen.has(n)) { seen.add(n); todo.push(n); if (net.nodes[n].ele < net.nodes[low].ele) low = n; }
+  known.set(key, { seen, low }); return known.get(key);
 }
 /** Up on the mountain: at the top station of a lift, or on a run that still goes down. From there a farther lift is reached on skis or not at all, never by a walk of a kilometre. */
 function high(net, starts) {
   return starts.some((x) => {
     if (x.d > 40 && x.kind === 'edge') return false; // beside it: on the road, or at a hotel at its foot
     if (x.kind === 'node') return x.d <= 90 && net.lifts.some((l) => l.b === x.n && net.nodes[l.b].ele - net.nodes[l.a].ele > 100);
-    const a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele, z = a + (b - a) * x.t; return z - net.nodes[lowest(net, x.e.b)].ele > 40;
+    const a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele, z = a + (b - a) * x.t; return z - net.nodes[below(net, x.e.b).low].ele > 40;
   });
 }
 const NEAR = 300; // metres on foot that anybody can do in ski boots
 /** The height of the slope or station beside a position: a phone does not always say how high it is. */
 function ground(net, starts) { const x = starts[0]; if (!x || x.d > 250) return undefined; if (x.kind === 'node') return net.nodes[x.n].ele; const a = net.nodes[x.e.a].ele; return a + (net.nodes[x.e.b].ele - a) * x.t; }
 
-/** Nearly down in the valley, on a run that leads to no lift: one skis to its end and walks or takes the bus. Tells whether a station stands at that end. */
-function foot(net, starts, max) {
-  const at = starts.filter((s) => s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max).map((s) => ({ z: net.nodes[s.e.a].ele + (net.nodes[s.e.b].ele - net.nodes[s.e.a].ele) * s.t, low: net.nodes[lowest(net, s.e.b, max)] })).filter((x) => x.z - x.low.ele < 150);
-  return (s) => s.kind === 'node' && s.l && s.n === s.l.a && at.some(({ low }) => Math.abs(net.nodes[s.n].ele - low.ele) < 60 && metres(low.lon, low.lat, net.nodes[s.n].lon, net.nodes[s.n].lat) < 1000);
+/** A run that simply ends in the valley (from the Belvedere to Canazei), or at a practice lift of its own (Pozza): one skis to its end, and from there through the village to a lift. */
+function exits(net, starts, max) {
+  const ends = runEnds(net), out = new Map();
+  for (const s of starts) if (s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max) { const { seen, low } = below(net, s.e.b, max), foot = below(net, s.e.b).low; for (const n of low === foot ? [...ends, low] : ends) if (seen.has(n) && !out.has(n)) { const a = net.nodes[n]; out.set(n, [...new Set(net.lifts.map((l) => l.a))].map((k) => ({ kind: 'exit', from: n, n: k, d: metres(a.lon, a.lat, net.nodes[k].lon, net.nodes[k].lat) })).filter((x) => x.d <= VALLEY && Math.abs(net.nodes[x.n].ele - a.ele) < 60)); } }
+  return [...out.values()].flat();
 }
 /** Every lift one can walk to from here. around: also every run close by. */
 function wider(net, from, strict, max, around = false) {
-  const ok = walkable(net, Number.isFinite(from.z) ? from : { ...from, z: ground(net, [...strict].sort((a, b) => a.d - b.d)) }), all = startsFrom(net, ...from.p, { wide: true, around }).starts; if (!high(net, strict)) return all.filter(ok);
-  const low = foot(net, strict, max); return all.filter((x) => low(x) || (x.d <= NEAR && ok(x)));
+  const ok = walkable(net, Number.isFinite(from.z) ? from : { ...from, z: ground(net, [...strict].sort((a, b) => a.d - b.d)) }), all = startsFrom(net, ...from.p, { wide: true, around }).starts, up = high(net, strict);
+  return [...all.filter((x) => ok(x) && (!up || x.d <= NEAR)), ...exits(net, strict, max)];
 }
 /** Whether a station may be the first one of the day in a village: its valley stations, also a little above or well below it; middle and top stations only at its own height. */
 const near = (net, z) => (x) => { if (x.kind !== 'node' || !Number.isFinite(z)) return true; const dz = net.nodes[x.n].ele - z; return x.l && x.n === x.l.a ? dz < 130 && dz > -350 : dz < 90 && dz > -160; };
@@ -62,8 +63,9 @@ const near = (net, z) => (x) => { if (x.kind !== 'node' || !Number.isFinite(z)) 
 export function startSets(net, from, max = 3) {
   if (from.type === 'gps') {
     const { starts, distance } = startsFrom(net, ...from.p), ok = walkable(net, Number.isFinite(from.z) ? from : { ...from, z: ground(net, [...starts].sort((a, b) => a.d - b.d)) });
-    // Only where nothing within the limit begins here: the run under the feet, also if it is harder. Not beside a station: there it can still be left alone, and the answer is that a harder run is needed.
-    const top = starts.some((s) => s.kind === 'node' && s.d <= 60), on = starts.filter((s) => !top && s.kind === 'edge' && s.d <= 30 && (s.t * s.e.len >= 20 || net.pistes[s.e.piste].edges.some((i) => net.edges[i].b === s.e.a))).map((s) => ({ ...s, kind: 'run', here: true }));
+    // Only where nothing within the limit begins here: the run under the feet, also if it is harder, and of several the easiest. Not beside a station: there it can still be left alone, and the answer is that a harder run is needed.
+    const under = starts.filter((s) => s.kind === 'edge' && s.d <= 30), easy = Math.min(...under.map((s) => limitOf(s.e))), other = starts.some((s) => s.kind === 'node' && s.d <= 60) || under.some((s) => limitOf(s.e) <= max && (1 - s.t) * s.e.len > 20);
+    const on = other ? [] : under.filter((s) => limitOf(s.e) === easy && (s.t * s.e.len >= 20 || net.pistes[s.e.piste].edges.some((i) => net.edges[i].b === s.e.a))).map((s) => ({ ...s, kind: 'run', here: true }));
     return { sets: [starts.filter(ok).map((x) => ({ ...x, here: true })), on, wider(net, from, starts, max)], distance };
   }
   const ok = walkable(net, from);
@@ -105,22 +107,23 @@ const EVERY = { has: () => true };
 export function planRoute(net, adj, from, to, opts) {
   if (from.type !== 'gps' && from.type === to.type && from.id !== undefined && from.id === to.id) return { ok: false, reason: 'same' };
   const { max = 3, date, min, closed = null, closedPistes = null, openPistes = null, pass = null, doubt = null, doubtPistes = null } = opts;
-  const { sets, distance } = startSets(net, from, max);
-  if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
+  const { sets: mine, distance } = startSets(net, from, max), byMax = new Map([[max, mine]]);
+  const sets = (m) => { if (!byMax.has(m)) byMax.set(m, startSets(net, from, m).sets); return byMax.get(m); }; // whoever may ski harder runs begins, and comes down, elsewhere
+  if (!mine.some((s) => s.length)) return { ok: false, reason: 'far', distance };
   const beside = endsFor(net, to), every = beside.length || to.type !== 'spot' ? beside : endsFor(net, to, true), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
   let way = [sets, ends];
-  const attempt = (o) => { for (const s of way[0]) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, ...o }); if (r.ok) return r; } return null; };
+  const attempt = (o) => { for (const s of way[0](o.max ?? max)) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, ...o }); if (r.ok) return r; } return null; };
   const anyhow = { max: 3, useHours: false, closed: null, closedPistes: null, openPistes: EVERY, pass: null };
   let r = skiFirst(net, attempt);
   if (!r && ends !== every && ends.length < every.length) { way = [sets, every]; r = skiFirst(net, attempt); if (!r) way = [sets, ends]; }
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
-    const s = from.type === 'lift' || from.type === 'piste' ? sets : [wider(net, from, startsFrom(net, ...from.p).starts, max, true)], e = to.type === 'poi' || to.type === 'spot' ? endsFor(net, to, true) : ends;
+    const s = from.type === 'lift' || from.type === 'piste' ? sets : (m) => [wider(net, from, startsFrom(net, ...from.p).starts, m, true)], e = to.type === 'poi' || to.type === 'spot' ? endsFor(net, to, true) : ends;
     const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
-    if (other) r = skiFirst(net, attempt); else way = [sets, ends];
-  }
+    if (other) r = skiFirst(net, attempt); else way = [sets, every];
+  } else if (!r) way = [sets, every]; // why not: with every way to arrive
   if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, byLift: opts.quiet ? null : whyDown(net, r, attempt, max) }, max);
   if (opts.quiet) return { ok: false, reason: 'none' };
   // Explain the failure instead of silently relaxing a limit: one limit at a time first, then all together.

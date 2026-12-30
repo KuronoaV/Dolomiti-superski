@@ -155,3 +155,16 @@ test('the administrator can open the own old invitation too; a change of code sa
     const fresh = (await kept(a)).code; await a.page.evaluate((x) => { location.hash = `#g=${x}`; }, code.replace(/-/g, '')); await a.page.waitForSelector('#shareOn'); assert.equal((await kept(a)).code, fresh); assert.ok((await kept(a)).adm, 'still the administrator'); assert.equal(await a.page.isVisible('#join'), false); alive(a, b);
   } finally { await end(all); }
 });
+test('guided to somebody who is taken out of the group: said, once it is clear that nobody comes back under the new code', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a, 'Ski'); await join(b, code); await join(c, code); await sees(b, 'Anna,Carla');
+    await to(b, '#btnClose'); await b.page.click('.pal:has(strong:text-is("Carla"))'); await b.page.click('#goHere'); if (await b.page.waitForSelector('#find, #startNav').then((e) => e.getAttribute('id')) === 'find') await b.page.click('#find'); await b.page.waitForSelector('#startNav'); await b.start(); await b.page.evaluate(() => { window.__said.splice(0); });
+    await to(a, '#manage'); await to(a, '[data-member=Carla]'); await to(a, '#doIt'); await b.until(() => kept(b), (g) => g.code !== code.replace(/-/g, '')); await sees(b, 'Anna'); const v = await b.until(() => b.page.evaluate(() => window.__said.join(' | ')), (x) => /Carla no longer shares/.test(x), 70000); assert.match(v, /Carla no longer shares/); assert.ok(await b.page.isVisible('#navCard')); alive(a, b);
+  } finally { await end(all); }
+});
+test('another group joined in a second window: the first one goes along', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a, 'Ski'), other = await found(c, 'Due'); await join(b, code); await sees(b, 'Anna');
+    const tab = await b.context.newPage(); await tab.goto(`${b.srv.url}#g=${other.replace(/-/g, '')}`); await tab.waitForSelector('#join'); await tab.click('#join'); await tab.waitForSelector('#shareOk'); await sees(b, 'Carla'); assert.equal((await kept(b)).code, other.replace(/-/g, '')); assert.ok(await b.page.isVisible('#shareOk')); await tab.close(); alive(a, b, c);
+  } finally { await end(all); }
+});

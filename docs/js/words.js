@@ -13,7 +13,7 @@ export function hardestOf(s) {
 const short = (name) => name.replace(/^pista (?:rossa |blu |nera )?/i, '');
 const liftWord = (l) => ownName(l) || (l.ref ? t('liftNo', { n: l.ref }) : '');
 
-const walkWords = (s) => (s.start ? (s.len > 700 ? 'walkFar' : 'walkTo') : s.len > 700 ? 'walkEndFar' : 'walkEnd');
+const walkWords = (s) => (s.legs?.[0]?.mid ? 'walkOn' : s.start ? (s.len > 700 ? 'walkFar' : 'walkTo') : s.len > 700 ? 'walkEndFar' : 'walkEnd');
 
 /** { sign, title, sub } for lists and cards. */
 export function stepText(s, size = '') {

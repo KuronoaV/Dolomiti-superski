@@ -147,4 +147,7 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await app.open(); await p.click('#tabRoute'); await p.fill('#time', '08:30'); await p.selectOption('#day', { index: 1 }); assert.equal(await p.inputValue('#time'), '17:10'); await p.selectOption('#day', { index: 2 }); assert.equal(await p.inputValue('#time'), '08:30'); await p.click('#btnClose');
     await show(app, 'Filler', 'piste'); await p.waitForFunction(() => /Reported open today/.test(document.getElementById('pisteStatus')?.textContent)); assert.equal(await p.locator('#pisteStatus.good').count(), 0);
   }));
+  test('down a valley run into a village: the walk to the gondola there is one of the steps', T, () => with_({ here: { lon: 11.78426, lat: 46.4873 }, at: '2026-12-28T10:00:00Z' }, async (app, p) => {
+    await app.open(); await p.click('#btnGps'); await app.home('Selva'); await p.waitForTimeout(800); assert.equal(await p.locator('#notes .late').count(), 0, 'no alarm: there is a way home'); await app.plan(null, 'Arabba'); assert.match(await p.textContent('#steps'), /piste Canazei.*Walk or ski bus, about [\d.]+ (m|km) to the next lift.*Canazei - Pecol/s); await app.start(); assert.equal(await p.isVisible('#navCard'), true);
+  }));
 });

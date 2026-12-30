@@ -167,7 +167,7 @@ export function moved() {
     n.weakAt = v.weak ? n.weakAt ?? Date.now() : null;
     if (v.step !== before) { n.since = rome().min; n.step = v.step; mapRoute(); }
     if (v.arrived) n.done = { p: here(), at: Date.now() };
-    if (n.quiet && slowly(n) === false) { n.quiet = false; n.said.delete(`go${n.step}`); if (n.unsaid) { n.unsaid = false; speak(t('sayNew')); } } // skiing again after the break: now the first words are welcome
+    if (n.quiet && slowly(n) === false) { n.quiet = false; n.said.clear(); if (n.unsaid) { n.unsaid = false; speak(t('sayNew')); } } // skiing again after the break: now the first words are welcome
     // During a break beside the piste the position wanders: only a real move is a reason for another route.
     if (v.lost) { if (!n.from || metres(...here(), ...n.from) > 60) reroute(); } else if (!v.joined && S.ride && S.ride.seen - S.ride.since > 10000 && !n.route.steps.some((s) => s.lift === S.ride.lift.id)) reroute('ride'); else { // planned from a place in the air: it is a lift after all
       n.no = null; // back on the way by oneself
