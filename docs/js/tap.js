@@ -43,7 +43,8 @@ addEventListener('touchstart', (e) => {
       if (f.busy && (f.far > LIST || x.timeStamp - now > 1000)) { if (x.cancelable) x.preventDefault(); return; } // part of a gesture with two fingers, or a thumb that rests
       // Where the button stood when the finger came down: a warning that pushes it aside meanwhile changes nothing.
       const beside = t.clientX > r.left - BESIDE && t.clientX < r.right + BESIDE && t.clientY > r.top - BESIDE && t.clientY < r.bottom + BESIDE;
-      const fits = !list ? beside : still && (scrolled.get(list) ?? -1e9) < seen && f.far <= (moving(list) ? LIST : SHORT) && (list.id !== 'map' || !x.touches.length);
+      // A list that moved without the finger (news above it) was not scrolled.
+      const fits = !list ? beside : still && ((scrolled.get(list) ?? -1e9) < seen || f.far <= 4) && f.far <= (moving(list) ? LIST : SHORT) && (list.id !== 'map' || !x.touches.length);
       if (fits) { if (x.cancelable) x.preventDefault(); press(f, x.timeStamp); }
     };
     // An iPhone ends a long touch by itself while the finger is still down. It does so too when the phone is locked or a call comes: then nothing was meant.
