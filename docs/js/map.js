@@ -105,7 +105,8 @@ export class SkiMap {
 
   pick(pt) {
     const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], far = this.map.getZoom() < 10.5;
-    if (far) { const a = this.map.queryRenderedFeatures(box, { layers: ['region-name'] })[0]; if (a) return { type: 'area', id: a.properties.id }; }
+    if (far) { const name = (where) => this.map.queryRenderedFeatures(where, { layers: ['region-name'] })[0], a = name([pt.x, pt.y]) || name(box); // the name under the finger, before one beside it
+      if (a) return { type: 'area', id: a.properties.id }; }
     const all = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) }), f = far ? all.filter((x) => !LINES.includes(x.layer.id)) : all;
     if (!f.length) return all.length ? { type: 'closer' } : null; // seen from so far a whole ski area lies under the finger
     const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type', ...NAMES].filter((l) => this.map.getLayer(l)) }).map((x) => x.layer.id + x.properties.id));

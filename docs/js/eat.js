@@ -82,15 +82,17 @@ const GROUPS = { all: null, hut: ['hut', 'self', 'apres'], restaurant: ['restaur
 /** The name counts too: Rifugio Comici is a restaurant and a hut. For pizza also the description. */
 const NAMED = { hut: /\b(rifugio|baita|malga|capanna)\b|h[uü]tte|[uü]tia|alm\b|schwaige/i, pizzeria: /pizz/i };
 const named = (kind, o, e) => !!NAMED[kind] && NAMED[kind].test([o.n, ...Object.values(o.nm || {}), ...(kind === 'pizzeria' ? [e.it, e.c] : [])].join(' '));
-export function eatList() {
+/** What was tapped counts for a word too. Only where nothing is left, a name is looked for everywhere. */
+export function eatList() { const all = listed(true); return all.length || !F.text ? all : listed(false); }
+function listed(chips) {
   const at = around(), q = fold(F.text), kinds = GROUPS[F.kinds], out = [], found = q ? search(S.index, F.text, { kinds: ['hut', 'food', 'bar'], limit: 9999 }) : [], hits = new Set(found.map((i) => i.id));
   for (const i of S.index) {
     if (i.type !== 'poi' || !['hut', 'food', 'bar'].includes(i.kind)) continue;
     const o = S.pois[i.id], e = eatOf(o); if (!e) continue;
-    if (!q && (F.where === 'piste' ? o.d > 250 : F.where === 'village' && o.d <= 250)) continue; // a name is looked for everywhere
-    if (!q && AREAS.includes(F.where) && o.a !== F.where) continue;
-    if (!q && kinds && !kinds.includes(e.t) && !named(F.kinds, o, e)) continue; // and whatever kind was tapped before
-    if (!q && F.award && !rated(e)) continue;
+    if (chips && (F.where === 'piste' ? o.d > 250 : F.where === 'village' && o.d <= 250)) continue;
+    if (chips && AREAS.includes(F.where) && o.a !== F.where) continue;
+    if (chips && kinds && !kinds.includes(e.t) && !named(F.kinds, o, e)) continue;
+    if (chips && F.award && !rated(e)) continue;
     const said = q && fold(about(e)).includes(q); if (q && !said && !hits.has(i.id)) continue;
     out.push({ i, o, e, m: metres(...at, ...i.p), shut: !!season(e)?.shut, like: !!found.like && !said });
   }

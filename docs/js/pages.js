@@ -109,7 +109,8 @@ PAGES.place = ({ i, back }) => {
     if (run.some((x) => x.uncontrolled)) body.push(box('caution', 'warn', '', t('uncontrolledS'), { id: 'uncontrolled' }));
     if (run.some((x) => x.onlyOpen && !runReport(x)?.open)) body.push(box('caution', 'info', '', t('onlyOpenNote'), { id: 'onlyOpen' }));
     const old = r && runInDoubt(rp, r); // of several parts the closed one counts
-    body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(r.changed) }))), { id: 'pisteStatus' }) : box('', 'info', t(status.state === 'loading' ? 'statusLoad' : 'repUnknown')),
+    const hour = rome().min; if (r?.open && (hour < 480 || hour > 1020)) body.push(box('', 'info', t('repOpenDay'), null, { id: 'pisteStatus' })); // no green tick when the groomers are out
+    else body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(r.changed) }))), { id: 'pisteStatus' }) : box('', 'info', t(status.state === 'loading' ? 'statusLoad' : 'repUnknown')),
       facts([[t('length'), dist(run.reduce((s, x) => s + x.len, 0))], [t('vertical'), `${Math.max(0, Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele))))} m`]]), official());
   } else {
     const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
@@ -135,9 +136,9 @@ const passRow = () => row({ sign: plainSign('ticket'), title: passName(), sub: t
 function whenPicker() {
   const w = when(), now = rome(), tm = nextDay(now.date);
   return group(t('leave'), h('div', { class: 'two' },
-    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { const d = e.target.value, set = S.when?.set ? S.when.min : null, m = rome().min; S.when = d === 'now' ? { ...rome(), now: true } : { date: d, min: d === now.date ? Math.max(m, set ?? m) : set ?? 540, now: false, ...(set !== null && { set: true }) }; redraw(); } },
+    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { const d = e.target.value, set = S.when?.set ?? null, m = rome().min; S.when = d === 'now' ? { ...rome(), now: true, set } : { date: d, min: d === now.date ? Math.max(m, set ?? m) : set ?? 540, now: false, set }; redraw(); } }, // the time set by hand is kept for another day
       h('option', { value: 'now', selected: !!w.now }, t('now')), h('option', { value: now.date, selected: !w.now && w.date === now.date }, t('today')), h('option', { value: tm, selected: !w.now && w.date === tm }, t('tomorrow'))),
-    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false, set: true }; document.getElementById('day').value = w.date; } } })));
+    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false, set: +m[1] * 60 + +m[2] }; document.getElementById('day').value = w.date; } } })));
 }
 /** Why there is no route, in words: { title, text }. now: for this moment, not for a chosen time. */
 export function failText(f, now = false) {
