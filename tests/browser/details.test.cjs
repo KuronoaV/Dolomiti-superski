@@ -84,8 +84,10 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
   test('the first tap before the data have come: the download is offered as soon as it can be', T, () => with_({ worker: true, prefs: null, init: 'Object.defineProperty(navigator, "standalone", { value: true });' }, async (app, p) => {
     let go; const wait = new Promise((ok) => { go = ok; }); await app.context.route('**/files.json*', async (r) => { await wait; await r.continue().catch(() => {}); }); await p.goto(app.srv.url); await p.click('#introOk'); go(); await p.waitForSelector('#download'); assert.match(await p.textContent('#sheet footer'), /Go to the map/);
   }));
+  /** The line is cut in the middle of the scripts, as in a tunnel: the server drops one of them. */
+  const torn = async (opts = {}) => { let cut = true; const app = await launch({ at, ...opts, extra: (req, res, u) => { if (!cut || !u.pathname.endsWith('/js/voice.js')) return false; req.socket.destroy(); return true; } }); app.mend = () => { cut = false; }; return app; };
   test('nothing loads: the name, and after a while a way out', T, async () => {
-    const app = await launch({ at }); try { await app.context.route('**/js/voice.js*', (r) => r.abort()); await app.page.goto(app.srv.url); assert.match(await app.page.textContent('#boot'), /Dolomiti Ski Map/); assert.equal(await app.page.isVisible('#boot a'), false); await app.page.waitForSelector('#boot a:visible', { timeout: 20000 }); assert.equal(await app.page.getAttribute('#boot a + a', 'href'), 'tel:112'); await app.context.unroute('**/js/voice.js*'); await app.page.click('#boot a'); await app.page.waitForSelector('#introOk', { timeout: 30000 }).catch(async (e) => { console.log(app.page.url(), await app.page.textContent('body'), app.errors, app.requests.slice(-8)); throw e; }); assert.equal(await app.page.isVisible('#boot'), false); } finally { await app.close(); }
+    const app = await torn(), p = app.page; try { await p.goto(app.srv.url); assert.match(await p.textContent('#boot'), /Dolomiti Ski Map/); assert.equal(await p.isVisible('#boot a'), false); await p.waitForSelector('#boot a:visible', { timeout: 20000 }); assert.equal(await p.getAttribute('#boot a + a', 'href'), 'tel:112'); app.mend(); await p.click('#boot a'); await p.waitForSelector('#introOk'); assert.equal(await p.locator('#boot').count(), 0); } finally { await app.close(); }
   });
   test('the installed app: one tap on the note fetches the map; without a signal it says so and goes on by itself', T, () => with_({ worker: true, expect: /Load failed|Dolomiti-superski\/data\//, init: 'Object.defineProperty(navigator, "standalone", { value: true });' }, async (app, p) => {
     await app.open(); await p.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 60000 }); app.srv.state.down = true; await app.state('(S) => S.map.map.jumpTo({ center: [12.13, 46.54], zoom: 12.6 })'); await p.waitForSelector('#notes .caution', { timeout: 30000 }); await p.click('#notes .caution');
@@ -123,10 +125,14 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await app.context.route('**/data/basemap/**', async (r) => { await new Promise((ok) => setTimeout(ok, r.request().url().includes('again') ? 0 : app.quick ? 0 : 14000)); await r.continue().catch(() => {}); }); await p.goto(app.srv.url); await p.waitForFunction(() => /not saved/.test(document.getElementById('notes')?.textContent), null, { timeout: 40000 }); await app.ready(); app.quick = true; await p.evaluate(() => dispatchEvent(new Event('online')));
     assert.ok(await app.until(() => app.state('(S) => S.map.map.areTilesLoaded()'), Boolean, 30000)); await p.waitForFunction(() => !/not saved/.test(document.getElementById('notes').textContent));
   }));
-  test('the page for an emergency stays when the signal comes back; "Try again" keeps the link of a friend', T, async () => {
+  test('the page for an emergency stays when the signal comes back', T, async () => {
     const app = await launch({ at, prefs }), p = app.page; try {
       await app.context.route('**/data/ski.json*', (r) => r.abort()); await p.goto(app.srv.url); await p.waitForSelector('.note.late', { timeout: 30000 }); await p.click('#tabSos'); await app.context.unroute('**/data/ski.json*'); await p.evaluate(() => { window.same = 1; dispatchEvent(new Event('online')); }); await p.waitForTimeout(1500); assert.ok(await p.isVisible('#call112')); assert.equal(await p.evaluate(() => window.same), 1); await p.click('#btnClose'); await app.ready();
-      await app.context.route('**/js/voice.js*', (r) => r.abort()); await p.goto('about:blank'); await p.goto(`${app.srv.url}#p=46.55,11.78,${Date.parse(at) / 1000 - 60},Bruno`); await p.waitForSelector('#boot a:visible', { timeout: 20000 }); await app.context.unroute('**/js/voice.js*'); await p.click('#boot a'); await p.waitForFunction(() => /Bruno/.test(document.getElementById('sheetTitle')?.textContent), null, { timeout: 40000 });
+    } finally { await app.close(); }
+  });
+  test('"Try again" keeps the link of a friend', T, async () => {
+    const app = await torn({ prefs }), p = app.page; try {
+      await p.goto(`${app.srv.url}#p=46.55,11.78,${Date.parse(at) / 1000 - 60},Bruno`); await p.waitForSelector('#boot a:visible', { timeout: 20000 }); app.mend(); await p.click('#boot a'); await p.waitForFunction(() => /Bruno/.test(document.getElementById('sheetTitle')?.textContent), null, { timeout: 40000 });
     } finally { await app.close(); }
   });
 });
