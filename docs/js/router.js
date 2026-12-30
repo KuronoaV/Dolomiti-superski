@@ -180,7 +180,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const allowed = (e) => limitOf(e) <= max && !(closedPistes && closedPistes.has(e.piste)) && (!net.pistes[e.piste].onlyOpen || on.has(e.piste) || !!(openPistes && openPistes.has(e.piste)));
   for (const s of starts) {
     if (s.kind === 'node') add(S, { k: 's', to: s.n, d: s.d || 0 });
-    else if (s.kind === 'exit') add(s.from, { k: 's', to: s.n, d: s.d });
+    else if (s.kind === 'exit') { if (s.n !== s.from) add(s.from, { k: 's', to: s.n, d: s.d, mid: true }); }
     else if (s.kind === 'run') { if (!(closedPistes && closedPistes.has(s.e.piste))) for (const x of onward(net, s, ends, T)) add(S, { ...x, max }); }
     else if (allowed(s.e)) {
       add(S, { k: 'p', to: s.e.b, e: s.e, from: s.t, till: 1, before: s.d || 0 });
@@ -202,6 +202,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   cost[S] = 0; time[S] = depart;
   const q = new Heap(); q.push(0, S);
   const blocked = new Set();
+  const skied = (v) => { for (; v !== S; v = prev[v].u) if (prev[v].x.k !== 'p' && !(prev[v].x.k === 'w' && prev[v].x.w.len <= LINK_SILENT)) return false; return true; }; // straight down from the start, no lift and no walk before
   while (q.size) {
     const [c, u] = q.pop();
     if (done[u]) continue;
@@ -210,6 +211,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
     const list = u < N ? (extra.has(u) ? adj[u].concat(extra.get(u)) : adj[u]) : extra.get(u) || [];
     for (const x of list) {
       if (x.to < N && done[x.to]) continue;
+      if (x.mid && !skied(u)) continue;
       let dt, pen = 0;
       if (x.k === 'r') { // above the limit: as little of it as possible, also where a lift down then follows
         dt = walk(x.after || 0); let m = 0; for (const p of x.parts) { dt += pisteMinutes(p.e, p.e.len * (p.till - p.from)); m += p.e.len * (p.till - p.from); } pen = m * 2;
@@ -308,7 +310,7 @@ function legOf(net, { x, t0, t1, u, v }) {
     return { k: 'lift', l: x.l, rev: !!x.rev, len: lineLen(line), line, t0, t1, ride: x.ride, u, v };
   }
   if (x.k === 'w') return { k: 'walk', why: x.w.why, limit: x.w.limit, len: x.w.len, line: [P(x.w.a), P(x.w.b)], t0, t1, u, v };
-  return x.d > LINK_SILENT ? { k: 'reach', len: x.d, line: null, t0, t1, u, v, start: u >= net.nodes.length, ...(u < net.nodes.length && v < net.nodes.length && { mid: true }) } : null;
+  return x.d > LINK_SILENT || x.mid ? { k: 'reach', len: x.d, line: null, t0, t1, u, v, start: u >= net.nodes.length, ...(x.mid && { mid: true }) } : null;
 }
 const lineLen = (l) => { let s = 0; for (let i = 1; i < l.length; i++) s += metres(l[i - 1][0], l[i - 1][1], l[i][0], l[i][1]); return s; };
 
@@ -407,7 +409,7 @@ export function checkRoute(net, route, max = 3) {
     if (leg.k !== 'piste' && !(leg.k === 'reach' && leg.start)) on = false;
     if (leg.k === 'lift' && leg.rev && !leg.l.two) bad.push(`lift ${leg.l.name} against direction`);
     if (leg.k === 'walk' && (leg.len > (GAP[leg.why] || GAP.other) || leg.limit > max)) bad.push(`walk of ${leg.len} m`);
-    if (leg.k === 'reach') { end = null; if (leg.mid && (leg.len > VALLEY || route.legs.slice(0, i).some((l) => l.k === 'lift'))) bad.push(`walk of ${leg.len.toFixed()} m on the way`); }
+    if (leg.k === 'reach') { end = null; if (leg.mid && (leg.len > VALLEY || route.legs.slice(0, i).some((l, j) => l.k !== 'piste' && !(l.k === 'walk' && l.len <= LINK_SILENT) && !(l.k === 'reach' && l.start && !j)))) bad.push(`walk of ${leg.len.toFixed()} m on the way`); }
     if (leg.line && leg.line.length) {
       if (end) { const g = metres(end[0], end[1], leg.line[0][0], leg.line[0][1]); if (g > 3) bad.push(`gap of ${g.toFixed()} m before ${leg.k}`); }
       end = leg.line[leg.line.length - 1];

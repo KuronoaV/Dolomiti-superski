@@ -225,7 +225,9 @@ export function beyond(net, place) {
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
-  if (place.type === 'piste') return [...new Set(highest(net, net.pistes[place.id]).flatMap((x) => entriesOf(net, x)))].map((n) => ({ kind: 'node', n }));
+  if (place.type === 'piste') { // its top; where that cannot be reached, the part that was chosen
+    const p = net.pistes[place.id], top = new Set(highest(net, p).flatMap((x) => entriesOf(net, x))); return [...[...top].map((n) => ({ kind: 'node', n })), ...entriesOf(net, p).filter((n) => !top.has(n)).map((n) => ({ kind: 'node', n, spare: true }))];
+  }
   const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
   if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
   // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.

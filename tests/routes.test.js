@@ -439,3 +439,21 @@ test('a run is reached at any of the places where it begins at the top', () => {
 test('Cortina and San Martino: where only a harder run is needed the answer says so, not that there is no connection', () => {
   for (const [f, to, max, needs] of [[G(12.08836, 46.5413), T('Cortina'), 2, 3], [G(12.08552, 46.54018), T('Cortina'), 1], [G(11.77119, 46.24092), T('San Martino di Castrozza'), 1]]) { const r = go(f, to, { max }); assert.equal(r.reason, 'difficulty', f.p.join()); if (needs) assert.equal(r.needs, needs); }
 });
+test('the walk through a village only straight after the first descent: no way is found and then rejected', () => {
+  const run = (name, area) => new Set(net.pistes.filter((p) => p.name === name && p.area === area).map((p) => p.id)), home = (n) => T(n);
+  for (const [f, to, max, closed] of [[G(11.79762, 46.26386), index.find((i) => /Punta Ces/.test(i.name) && i.type === 'poi'), 2], [G(11.79762, 46.26386), L('Colbricon Express'), 1], [G(11.85785, 46.48789), home('San Cassiano'), 2, run('Salere', 'arabba')], [G(11.803097, 46.482763), home('Alba'), 2, run('Sass Becè', 'fassa')], [G(11.77709, 46.26876), home('San Martino di Castrozza'), 2, run('Malga Ces', 'sanmartino')], [G(12.08737, 46.37784), home('Alleghe'), 2, run('Lendina', 'civetta')]]) {
+    assert.ok(to, f.p.join()); const r = go(f, to, { max, closedPistes: closed || null }); assert.notEqual(r.reason, 'unsafe', `${f.p} ${to.name}`); if (r.ok) r.legs.forEach((l, i) => assert.ok(!l.mid || r.legs.slice(0, i).every((x) => x.k === 'piste' || x.start || (x.k === 'walk' && x.len < 26)))); }
+  // with one run closed after the other, from the middle of the runs around it
+  let n = 0; for (const p of net.pistes.filter((x) => ['fassa', 'arabba', 'sanmartino', 'civetta', 'gardena', 'badia', 'cortina', 'kronplatz'].includes(x.area) && x.len > 600 && !x.freeride)) { const e = net.edges[p.edges[0]]; if (!usable(e)) continue; for (const x of net.edges.filter((y) => y.b === e.a && usable(y) && y.len > 60).slice(0, 3)) { const q = x.line[Math.floor(x.line.length / 2)], f = G(...q), r = go(f, homes.map((h) => h.i).sort((a, b) => metres(...q, ...a.p) - metres(...q, ...b.p))[1], { max: 3, closedPistes: new Set([p.id]), quiet: true }); n++; assert.notEqual(r.reason, 'unsafe', `${q} without ${p.name}`); } } assert.ok(n > 150, String(n));
+});
+test('with the blue limit a gondola down and a short walk are a way', () => {
+  for (const [l, a, name] of [['Piz la Ila', 'badia', 'B-Side Alpine Hi-Fi Listening Bar'], ['Pozza - Buffaure', 'fassa', 'Ufficio skipass Pozza'], ['Helmjet Sexten', 'dreizinnen', 'Ristorante Hotel Willy']]) { const x = net.lifts.find((y) => y.name === l && y.area === a), q = net.nodes[x.b], to = index.find((i) => i.name === name); assert.ok(to, name); const r = go(G(q.lon, q.lat, q.ele), to, { max: 1 }); assert.ok(r.ok, `${name}: ${r.reason}`); }
+});
+test('a run in several parts: its top, but not down the run itself and round again, and with too low a limit the part that can be reached', () => {
+  const from = (l) => { const x = net.lifts.find((y) => y.name === l), q = net.nodes[x.a]; return G(q.lon, q.lat, q.ele); };
+  for (const [l, name, part, max, most] of [['Pioda', 'Pian dei Sec', (p) => p.len < 600, 1, 30], ['Pioda', 'Pian dei Sec', (p) => p.len < 600, 2, 30], ['Steger Dellai', 'Bamby - Euro', (p) => p.len > 700, 1, 20]]) { const all = index.filter((i) => i.type === 'piste' && i.name === name && part(net.pistes[i.id])); assert.ok(all.length, name); for (const i of all) { const r = go(from(l), i, { max }); assert.ok(r.ok, `${name}: ${r.reason}`); assert.ok(r.arrive - 660 <= most, `${name}: ${r.arrive - 660} min`); } }
+});
+test('the Sellaronda from a run that goes on only as a black one: the limit is the reason, not the time', () => {
+  const r = planSellaronda(net, adj, 'cw', G(11.69551, 46.42176), T('Selva'), { max: 2, date: DAY, min: 660, rest: true }); assert.deepEqual([r.ok, r.reason, r.needs], [false, 'difficulty', 3]);
+});
+test('up at a pass nobody walks 900 metres', () => { const l = net.lifts.find((x) => x.name === 'Val Setus' && x.area === 'gardena') || net.lifts.find((x) => x.name === 'Val Setus'), q = net.nodes[l.b], r = go(G(q.lon, q.lat, q.ele), T('Selva'), { max: 1 }); assert.ok(r.ok ? r.legs.every((x) => !x.mid || x.len <= 300) : r.reason === 'difficulty', r.reason); });

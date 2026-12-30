@@ -1,6 +1,7 @@
 // Turns "from here to there" into a route, or into an honest reason why there is none.
 import { findRoute, startsFrom, toSteps, checkRoute, liftWindow, ridesDown, usable, limitOf, VALLEY } from './router.js';
 import { metres } from './net.js';
+import { partsOf } from './search.js';
 import { DEADLINE, beyond, busStations, endsFor, passCheck, planTour, restOfTour, runEnds, topsOf, tourLifts } from './tour.js';
 
 /** Are lift hours usable for this date? In summer every lift is shut and hours only get in the way of looking at routes. */
@@ -42,14 +43,14 @@ function high(net, starts) {
     const a = net.nodes[x.e.a].ele, b = net.nodes[x.e.b].ele, z = a + (b - a) * x.t; return z - net.nodes[below(net, x.e.b).low].ele > 40;
   });
 }
-const NEAR = 300; // metres on foot that anybody can do in ski boots
+const NEAR = 300, HIGH = 1950; // metres on foot that anybody can do in ski boots; and the height above which there are no villages, only passes
 /** The height of the slope or station beside a position: a phone does not always say how high it is. */
 function ground(net, starts) { const x = starts[0]; if (!x || x.d > 250) return undefined; if (x.kind === 'node') return net.nodes[x.n].ele; const a = net.nodes[x.e.a].ele; return a + (net.nodes[x.e.b].ele - a) * x.t; }
 
 /** A run that simply ends in the valley (from the Belvedere to Canazei), or at a practice lift of its own (Pozza): one skis to its end, and from there through the village to a lift. */
 function exits(net, starts, max) {
   const ends = runEnds(net), out = new Map();
-  for (const s of starts) if (s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max) { const { seen, low } = below(net, s.e.b, max), foot = below(net, s.e.b).low; const there = (1 - s.t) * s.e.len < 50 ? s.e.b : -1; /* all but at its end: the walk begins here */ for (const n of low === foot ? [...ends, low] : ends) if (n !== there && seen.has(n) && !out.has(n)) { const a = net.nodes[n]; out.set(n, [...new Set(net.lifts.map((l) => l.a))].map((k) => ({ kind: 'exit', from: n, n: k, d: metres(a.lon, a.lat, net.nodes[k].lon, net.nodes[k].lat) })).filter((x) => x.d <= VALLEY && Math.abs(net.nodes[x.n].ele - a.ele) < 60)); } }
+  for (const s of starts) if (s.kind === 'edge' && s.d <= 40 && limitOf(s.e) <= max) { const { seen, low } = below(net, s.e.b, max), foot = below(net, s.e.b).low; const there = (1 - s.t) * s.e.len < 50 ? s.e.b : -1; /* all but at its end: the walk begins here */ for (const n of low === foot ? [...ends, low] : ends) if (n !== there && seen.has(n) && !out.has(n)) { const a = net.nodes[n]; out.set(n, [...new Set(net.lifts.map((l) => l.a))].map((k) => ({ kind: 'exit', from: n, n: k, d: metres(a.lon, a.lat, net.nodes[k].lon, net.nodes[k].lat) })).filter((x) => x.d <= (a.ele > HIGH ? NEAR : VALLEY) && Math.abs(net.nodes[x.n].ele - a.ele) < 60)); } }
   return [...out.values()].flat();
 }
 /** Every lift one can walk to from here. around: also every run close by. */
@@ -114,9 +115,12 @@ export function planRoute(net, adj, from, to, opts) {
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
   let way = [sets, ends];
-  const attempt = (o) => { for (const s of way[0](o.max ?? max)) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, ...o }); if (r.ok) return r; } return null; };
-  const anyhow = { max: 3, useHours: false, closed: null, closedPistes: null, openPistes: EVERY, pass: null };
+  const attempt = (o) => { for (const s of way[0](o.from ?? o.max ?? max)) if (s.length) { const r = findRoute(net, adj, s, way[1], { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, ...o }); if (r.ok) return r; } return null; };
+  const anyhow = { from: max, max: 3, useHours: false, closed: null, closedPistes: null, openPistes: EVERY, pass: null };
   let r = skiFirst(net, attempt);
+  if (r && to.type === 'piste' && ends !== every) { // to the top of a run in several parts, but not down that very run first and round again: then the part that was chosen
+    const own = new Set(partsOf(net, net.pistes[to.id]).map((p) => p.id)); if (r.legs.reduce((m, l) => m + (l.k === 'piste' && own.has(l.piste) ? l.len : 0), 0) > 100) { way = [sets, every]; const q = skiFirst(net, attempt); if (q && q.arrive < r.arrive) r = q; else way = [sets, ends]; }
+  }
   if (!r && ends !== every && ends.length < every.length) { way = [sets, every]; r = skiFirst(net, attempt); if (!r) way = [sets, ends]; }
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
@@ -171,6 +175,7 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
     last = last && last.reason !== 'start' ? last : r;
   }
   if (straight) return straight;
+  if (!opts.quiet && (!last || last.reason === 'start')) for (let m = max + 1; m <= 3; m++) if (planSellaronda(net, adj, dir, from, home, { ...opts, max: m, quiet: true }).ok) return { ok: false, reason: 'difficulty', needs: m }; // not the time is the reason
   return { ok: false, reason: 'tour', detail: last ? last.reason : 'start', at: last && last.at ? last.at.id : null, time: last ? last.time : null };
 }
 
