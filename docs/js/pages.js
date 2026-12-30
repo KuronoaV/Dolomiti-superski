@@ -10,7 +10,7 @@ import { iconUrl } from './style.js';
 import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
 import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
-import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome, checkHome } from './plans.js';
+import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome } from './plans.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks, reviewsUrl } from './eat.js';

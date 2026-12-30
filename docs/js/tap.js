@@ -25,19 +25,19 @@ function press(f, at) {
 }
 const light = (b, on) => { if (!b) return; if (on) b.classList.add('down'); else setTimeout(() => b.classList.remove('down'), 140); }; // seen also when the touch was short, or the glove covers the button
 addEventListener('touchstart', (e) => {
-  const now = e.timeStamp; // when the finger did it, not when the page came round to it
+  const now = e.timeStamp, seen = performance.now(); // when the finger did it, not when the page came round to it; the two clocks can differ after the phone has slept, so they are never compared with each other
   for (const c of e.changedTouches || []) {
     const on = c.target, b = on.closest?.('button'); if (!on.closest || on.closest('#pocket')) continue; // the dark screen has its own way of holding
     // The second contact of one tap is not meant for what has just opened or closed under the finger.
     const again = Math.hypot(c.clientX - last.x, c.clientY - last.y) < NEAR ? now - last.at : 1e9, ghost = (again < AGAIN && (!b || name(b) !== last.name)) || again < BOUNCE;
     if (!ghost && (!b || b.disabled)) continue;
-    const r = b?.getBoundingClientRect(), f = { b, name: b ? name(b) : '', x: c.clientX, y: c.clientY, at: now, list: !!b && moves(b), still: now - moved > 80, far: 0 }, stop = new AbortController(); if (!ghost) light(b, true);
+    const r = b?.getBoundingClientRect(), f = { b, name: b ? name(b) : '', x: c.clientX, y: c.clientY, at: now, seen, list: !!b && moves(b), still: seen - moved > 80, far: 0 }, stop = new AbortController(); if (!ghost) light(b, true);
     const mine = (x) => [...x.changedTouches].find((t) => t.identifier === c.identifier), slide = (x) => { const t = mine(x); if (t) f.far = Math.max(f.far, Math.hypot(t.clientX - f.x, t.clientY - f.y)); return t; }, over = () => { stop.abort(); light(b, false); };
     const up = (x) => {
       const t = slide(x); if (!t) return; over(); if (ghost) { if (x.cancelable) x.preventDefault(); return; }
       // Where the button stood when the finger came down: a warning that pushes it aside meanwhile changes nothing.
       const beside = t.clientX > r.left - BESIDE && t.clientX < r.right + BESIDE && t.clientY > r.top - BESIDE && t.clientY < r.bottom + BESIDE;
-      if (f.list ? f.still && moved < f.at && f.far <= LIST && (!on.closest('#map') || !x.touches.length) : beside) { if (x.cancelable) x.preventDefault(); press(f, x.timeStamp); }
+      if (f.list ? f.still && moved < f.seen && f.far <= LIST && (!on.closest('#map') || !x.touches.length) : beside) { if (x.cancelable) x.preventDefault(); press(f, x.timeStamp); }
     };
     const cancel = (x) => { if (!mine(x)) return; over(); if (!ghost && !f.list && f.far <= LIST && x.timeStamp - f.at > 500) press(f, x.timeStamp); }; // an iPhone ends a long touch by itself while the finger is still down
     // On the element itself: once it has left the page, its touch ends nowhere else.

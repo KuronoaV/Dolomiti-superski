@@ -160,7 +160,7 @@ test('a rescue station is there once, not once more without its name', () => {
 
 test('the first page asks for every part of the app at once, not one level after the other', () => {
   const read = (f) => readFileSync(new URL(`../docs/${f}`, import.meta.url), 'utf8'), need = new Set();
-  const walk = (m) => { if (need.has(m)) return; need.add(m); for (const [, r] of read(`js/${m}`).matchAll(/^import .*?from '\.\/([a-z0-9]+\.js)';/gm)) walk(r); };
+  const walk = (m) => { if (need.has(m)) return; need.add(m); for (const [, r] of read(`js/${m}`).matchAll(/^import (?:.*?from )?'\.\/([a-z0-9]+\.js)';/gm)) walk(r); };
   walk('app.js');
   assert.deepEqual([...read('index.html').matchAll(/rel="modulepreload" href="js\/([a-z0-9]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
 });

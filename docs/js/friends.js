@@ -394,10 +394,13 @@ function status() {
 }
 /** Two taps, so that a glove leaves no group. */
 const leaveRow = (g) => row({ sign: plainSign('close'), title: t(Date.now() - sure < 5000 ? 'leaveSure' : 'leave2'), sub: t(g.adm ? 'leaveBoss' : 'leave2S'), more: false, attrs: { id: 'leaveGroup' }, onclick: () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('friends'), 5100); return; } sure = 0; stop(); typedName = g.name; keep(null); depart(g); redraw(); } });
+let order = []; // who stands where: set when the page opens, so that nobody changes places under a finger that is on its way
+const placeOfFriend = (f) => { const i = order.indexOf(f.id); return i < 0 ? order.push(f.id) - 1 : i; };
 PAGES.friends = (arg = {}) => {
   const g = group(); if (!g || arg.code || arg.other) return joinPage(arg.code, arg.menu, arg.other);
   if (g.out) return { title: g.title || t('friends'), sub: t('youAre', { n: g.name }), back: arg.menu ? () => open('menu') : null, body: [status(), btn('main', t('newCodeHere'), () => open('friends', { other: true, menu: arg.menu }), 'pocket', { id: 'newCodeHere' }), cells(spotRow(), leaveRow(g))] }; // only what still works
   const on = sharing(), m = meeting(), here = new Set([...friends.list.values()].map((f) => f.k)), late = g.late || {}, wait = now() - late.t < 7 * DAY ? late.n : [], rest = [...new Map([...Object.entries(g.crew || {}).filter(([, c]) => now() - c.t < 31 * DAY), ...crew])].filter(([k, c]) => !here.has(k) && !same(c.n, g.name) && ![...friends.list.values()].some((f) => same(f.name, c.n))).map(([, c]) => c.n).filter((n, i, l) => l.findIndex((x) => same(x, n)) === i), all = shown().sort((a, b) => (S.pos ? (a.p ? metres(S.pos.lon, S.pos.lat, ...a.p) : 1e9) - (b.p ? metres(S.pos.lon, S.pos.lat, ...b.p) : 1e9) : a.name.localeCompare(b.name)));
+  if (!$('shareOn')) order = []; all.sort((a, b) => placeOfFriend(a) - placeOfFriend(b));
   const alone = on && !all.length && !rest.length, asking = [head(t('inviteT')), h('div', { class: 'box code', id: 'groupCode' }, h('b', { class: 'coords' }, showCode(g.code))), btn(on && !all.length ? 'main' : '', t('invite'), () => invite(g.code), 'send', { id: 'invite' })]; // the first thing to do in a new group
   return { title: g.title || t('friends'), sub: t(g.adm ? 'youAreBoss' : 'youAre', { n: g.name }), back: arg.menu ? () => open('menu') : null, body: [
     cells(toggle('shareOn', on, t('shareMine'), phase() === 'shareOn' ? h('span', { id: 'shareOk' }, t('shareOnS', { t: clock(g.until) })) : t('shareMineS'), (v) => (v ? begin() : stop())), offRow(on && g.until)), status(), phase() !== 'shareQuiet' && waits(),

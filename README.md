@@ -149,6 +149,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening, ranking, meeting point; and by hand through the four real relays with made-up places.
 - **Top speed and tracker:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
+- **Buttons:** the end of the touch presses the button it began on (`docs/js/tap.js`). An iPhone drops its own click after a press of 0.75 s, with a second finger or the palm
+  on the glass, and when another button appears during the touch (WebKit bugs 271790 and 324286): with gloves and a map that changes all the time that happened often.
 - **Testers:** on 29 December eight testers used the whole app from different sides (first visit, routes, guidance, friends, offline, looks, code, contents) and reported about 100 faults. They were reproduced and corrected, most with a test of their own (`tests/browser/details.test.cjs`, `tests/routes.test.js`), and the corrections were read by six other reviewers.
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on simulated iPhones with iOS 18.6 and 26.2), every word on it
   has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.
