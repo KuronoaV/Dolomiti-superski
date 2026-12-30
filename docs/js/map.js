@@ -199,7 +199,7 @@ export class SkiMap {
   setPosition(pos) {
     if (!pos) { this.marker?.remove(); this.marker = null; this.ring = ''; this.#set('accuracy', fc()); return; }
     if (!this.marker) {
-      const el = document.createElement('div'); el.className = 'me'; el.innerHTML = `<b></b><svg viewBox="0 0 40 58">${SKI.replace('X', '13')}${SKI.replace('X', '27')}</svg>`;
+      const el = document.createElement('div'); el.className = 'me'; el.innerHTML = `<div><b></b><svg viewBox="0 0 40 58">${SKI.replace('X', '13')}${SKI.replace('X', '27')}</svg></div>`; this.turn = 0;
       this.marker = new ml.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' }).setLngLat([pos.lon, pos.lat]).addTo(this.map);
     }
     const el = this.marker.getElement();
@@ -207,7 +207,7 @@ export class SkiMap {
     el.classList.toggle('stale', !!pos.stale);
     const turned = pos.heading !== null && pos.heading !== undefined;
     el.classList.toggle('heading', turned);
-    if (turned) this.marker.setRotation(pos.heading);
+    if (turned) { this.turn += (pos.heading - this.turn % 360 + 540) % 360 - 180; el.firstChild.style.transform = `rotate(${this.turn.toFixed(1)}deg)`; } // the short way round, also across north
     // The arrow turns several times a second: the ring goes to the map only when it has changed.
     const key = pos.accuracy > 12 ? [pos.lon, pos.lat, pos.accuracy].join() : ''; if (key === this.ring || document.documentElement.dataset.pocket !== undefined) return; this.ring = key; // nothing is drawn behind the dark screen
     const ring = [], kx = 111320 * Math.cos(pos.lat * Math.PI / 180), r = Math.min(pos.accuracy, 2000);

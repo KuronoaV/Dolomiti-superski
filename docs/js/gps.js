@@ -21,7 +21,7 @@ export function startGps(follow = false, again = false) {
 export function stopGps() {
   if (S.watch !== null) navigator.geolocation.clearWatch(S.watch);
   S.watch = null; S.gps = 'off'; S.follow = false; S.pos = null; S.trail = []; S.ride = null; S.homeInfo = null;
-  if (S.compass && S.compass.fn) removeEventListener(S.compass.ev, S.compass.fn);
+  if (S.compass?.fn) for (const k of EVENTS) removeEventListener(k, S.compass.fn);
   S.compass = null; S.map?.setPosition(null); gps.changed();
 }
 function got({ coords: c, timestamp }) {
@@ -46,23 +46,27 @@ export async function needPosition() {
 export const unsure = () => S.gps === 'on' && S.pos?.speed > 1 && S.trail.length > 0 && S.posAt - S.trail[0].time < 6000;
 export async function settle() { for (let i = 0; i < 28 && unsure(); i++) await new Promise((r) => setTimeout(r, 250)); }
 
+const EVENTS = ['deviceorientationabsolute', 'deviceorientation']; let asking = false;
+/** Where the phone points, from north: iPhones say it themselves, others only in an event that is measured from north. */
+function pointing(e) { const v = Number.isFinite(e.webkitCompassHeading) ? (e.webkitCompassHeading >= 0 ? e.webkitCompassHeading : null) : e.absolute && Number.isFinite(e.alpha) ? 360 - e.alpha : null; return v === null ? null : (v + (screen.orientation?.angle || 0) + 360) % 360; }
 /** iPhones ask for the compass separately, and only on a tap. */
 export function startCompass(quiet) {
-  if (S.compass) return;
+  if (S.compass || asking) return;
   const go = () => {
-    const ev = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
     let last = 0;
     const fn = (e) => {
-      const v = Number.isFinite(e.webkitCompassHeading) ? e.webkitCompassHeading : e.absolute && e.alpha !== null ? 360 - e.alpha : null;
-      if (v === null || Date.now() - last < 120 || !S.compass) return;
-      last = Date.now(); S.compass.value = (v + (screen.orientation?.angle || 0)) % 360; draw();
+      const v = pointing(e), old = S.compass?.value; if (v === null || !S.compass || Date.now() - last < 100 || document.documentElement.dataset.pocket !== undefined) return; // nothing is drawn behind the dark screen
+      if (old !== null && Math.abs((v - old + 540) % 360 - 180) < 1.5) return; // held still: nothing to draw
+      last = Date.now(); S.compass.value = v; draw();
     };
-    S.compass = { ev, fn, value: null }; addEventListener(ev, fn); if (!quiet) toast(t('compass'), 2000);
+    S.compass = { fn, value: null }; for (const k of EVENTS) addEventListener(k, fn); if (!quiet) toast(t('compass'), 2000);
   };
   const ask = window.DeviceOrientationEvent?.requestPermission;
   if (!ask) { go(); return; }
-  ask.call(window.DeviceOrientationEvent).then((r) => { if (r === 'granted') go(); else S.compass = { value: null }; }).catch(() => { S.compass = null; }); // refused only because the iPhone did not take the press for a tap: asked again with the next one
+  asking = true; ask.call(window.DeviceOrientationEvent).then((r) => { asking = false; if (S.gps === 'off') return; if (r === 'granted') go(); else S.compass = { value: null }; }).catch(() => { asking = false; }); // refused only because the iPhone did not take the press for a tap: asked again with the next one
 }
+// However the position was switched on, the skis show where one looks: the compass comes with the same tap, or with the next.
+addEventListener('click', () => { if (S.gps !== 'off' && !S.compass) startCompass(true); });
 
 /** iOS pauses positioning in the background: start again, so that an old position is not taken for a new one. */
 export function restartGps() {

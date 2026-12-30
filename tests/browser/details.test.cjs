@@ -166,9 +166,16 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
     } finally { await app.close(); }
   });
   test('small files that never answer do not hold up the map', T, () => with_({ extra: (req, res, u) => /\/data\/photo\/index\.json$|\/data\/eat\.json$/.test(u.pathname) }, async (app, p) => { await p.goto(app.srv.url, { waitUntil: 'commit' }); await app.ready(); assert.equal(await p.locator('#boot').count(), 0); assert.ok(await p.isVisible('#btnSearch')); }));
-  test('my position is a pair of skis: they point where I go, grey when the position is old', T, () => with_({ here: SELVA }, async (app, p) => {
-    await app.open(); await p.click('#btnGps'); await p.waitForSelector('.me svg'); assert.equal(await p.locator('.me svg g').count(), 2); const turn = () => p.evaluate(() => +(/rotateZ\((-?[\d.]+)deg\)/.exec(document.querySelector('.me').style.transform)?.[1] ?? 0));
-    await p.evaluate((h) => window.__fix({ ...h, speed: 9, heading: 90 }), SELVA); await p.waitForSelector('.me.heading'); assert.ok(Math.abs(await app.until(turn, (d) => Math.abs(d - 90) < 2, 5000) - 90) < 2); assert.ok(await p.isVisible('.me b'));
+  const turn = (p) => p.evaluate(() => +(/rotate\((-?[\d.]+)deg\)/.exec(document.querySelector('.me > div').style.transform)?.[1] ?? NaN));
+  test('my position is a pair of small skis: on the move they point where I go, grey when the position is old', T, () => with_({ here: SELVA }, async (app, p) => {
+    await app.open(); await p.click('#btnGps'); await p.waitForSelector('.me svg'); assert.equal(await p.locator('.me svg g').count(), 2); assert.ok(await p.evaluate(() => document.querySelector('.me').offsetHeight) <= 36);
+    await p.evaluate((h) => window.__fix({ ...h, speed: 9, heading: 90 }), SELVA); await p.waitForSelector('.me.heading'); assert.equal(await turn(p), 90); assert.ok(await p.isVisible('.me b'));
     await app.state('(S) => S.map.setPosition({ ...S.pos, heading: null, stale: true })'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.me path')).fill), 'rgb(102, 112, 133)'); assert.equal(await p.isVisible('.me b'), false);
+  }));
+  test('standing still the skis turn with the phone: an iPhone is asked with the very first tap, and again when it did not take it for one', T, () => with_({ here: SELVA, init: "window.__asked = 0; window.__no = 1; DeviceOrientationEvent.requestPermission = async () => { window.__asked++; if (window.__no-- > 0) throw new DOMException('no gesture', 'NotAllowedError'); return 'granted'; };" }, async (app, p) => {
+    const point = async (v) => { await p.evaluate((x) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = x; dispatchEvent(e); }, v); await p.waitForTimeout(130); }; await app.open(); assert.equal(await p.evaluate(() => window.__asked), 0, 'nothing is asked before the position is wanted');
+    await p.click('#btnGps'); await p.waitForSelector('.me svg'); assert.equal(await p.evaluate(() => window.__asked), 1); await point(50); assert.ok(Number.isNaN(await turn(p))); await p.click('#zoomIn'); await p.waitForTimeout(50); assert.equal(await p.evaluate(() => window.__asked), 2);
+    const seen = []; for (const v of [50, 140, 355, 15, -1]) { await point(v); seen.push(await turn(p)); } assert.deepEqual(seen, [50, 140, -5, 15, 15], 'the short way across north; an invalid value changes nothing'); await p.click('#zoomIn'); assert.equal(await p.evaluate(() => window.__asked), 2, 'asked once');
+    await p.click('#btnMenu'); await p.click('#gpsUse'); await p.click('#btnClose'); assert.equal(await app.state('(S) => S.compass'), null);
   }));
 });
