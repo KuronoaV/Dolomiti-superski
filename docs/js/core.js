@@ -123,7 +123,7 @@ export function setHome(i) { S.home = i ? { t: i.type, k: i.kind, a: i.area, n: 
 
 // ---------------------------------------------------------------- ski pass
 export const passOf = () => (S.pass && S.passes ? S.passes.passes.find((p) => p.id === S.pass) || null : null);
-export const passName = (p = passOf()) => (p ? p[getLang()] : 'Dolomiti Superski');
+export const passName = (p = passOf()) => (p ? p[getLang()] : S.pass && !S.passes ? t('passWait') : 'Dolomiti Superski');
 let coverKey, cover = null;
 /** Set of lifts the chosen pass covers, or null for all of them. */
 export function covered() { const p = passOf(), k = p ? p.id : ''; if (k !== coverKey) { coverKey = k; cover = p ? new Set(p.lifts) : null; } return cover; }

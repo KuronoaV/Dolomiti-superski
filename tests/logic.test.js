@@ -148,3 +148,12 @@ test('what is really called that comes first; other titles find it too', () => {
   is('resciesa', 'lift', /Rasch|Resci|Rasci/); is('arabba', 'town', /Arabba/); is('ciampinoi', 'lift', /Ciampinoi/); is('gran paradiso - sotsaslong', 'piste', /Gran Paradiso/); assert.ok(!search(index, 'palmschoss').some((i) => /Jochtal/.test(i.name)));
 });
 test('an invitation that lost its last sign is not another code', () => { let n = 0; for (let k = 0; k < 400; k++) { const c = spell(Uint8Array.from({ length: 11 }, (_, i) => (k * 7 + i * 13 + (k >> 3)) % 32)); if (readCode(`#g=${c.slice(0, 11)}`)) n++; assert.equal(readCode(`https://x.y/z/#g=${c}`), c); } assert.equal(n, 0); });
+test('loading: a slow line that goes on delivering has all its time, a silent one counts as lost', async () => {
+  const { createServer } = await import('node:http'), { read, loadJson } = await import('../docs/js/store.js'); let n = 0;
+  const srv = createServer((q, r) => { if (q.url === '/silent') return; if (q.url === '/once' && !n++) { r.writeHead(503); r.end(); return; } if (q.url === '/once') { r.end('{"a":"è"}'); return; } r.writeHead(200, { 'content-type': 'x/y' }); r.write('ab'); if (q.url === '/stops') return; let i = 0; const go = setInterval(() => { r.write('c'); if (++i === 12) { clearInterval(go); r.end('d'); } }, 200); });
+  await new Promise((ok) => srv.listen(0, ok)); const base = `http://127.0.0.1:${srv.address().port}`, real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, ms / 20, ...a); // 20 s are one
+  try {
+    const { buf, type } = await read(`${base}/slow`); assert.equal(new TextDecoder().decode(buf), `ab${'c'.repeat(12)}d`); assert.equal(type, 'x/y'); // 2.4 s in all, never more than 0.2 s of silence
+    await assert.rejects(read(`${base}/stops`), /slow$/); await assert.rejects(read(`${base}/silent`), /slow$/); assert.deepEqual(await loadJson(`${base}/once`), { a: 'è' }); await assert.rejects(loadJson(`${base}/silent`, 2), /slow$/);
+  } finally { globalThis.setTimeout = real; srv.closeAllConnections(); srv.close(); }
+});

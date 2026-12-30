@@ -4,21 +4,23 @@ import { gunzip } from './gunzip.js';
 const packs = new Map();
 /** What was loaded before the part that keeps the app on the phone was there: it is told afterwards. */
 export const early = new Set();
-/** Bars on the display but nothing gets through: a request without an answer after 12 seconds counts as lost, so that the map can say so. A slow line that does answer has its time. */
-export async function loadBuffer(path) {
-  const c = new AbortController(); let timer = setTimeout(() => c.abort(), 12000);
+/** Bars on the display but nothing gets through: a request without an answer after 12 seconds, or without another piece for 20, counts as lost, so that the app can say so and try again. A slow line that goes on delivering has all its time. */
+export async function read(path, opts = {}) {
+  const c = new AbortController(); let timer; const wait = (ms) => { clearTimeout(timer); timer = setTimeout(() => c.abort(), ms); };
+  wait(12000);
   try {
-    const r = await fetch(path, { signal: c.signal }); clearTimeout(timer); timer = setTimeout(() => c.abort(), 90000);
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    const buf = await r.arrayBuffer(); if (!navigator.serviceWorker?.controller) early.add(path);
-    return buf;
-  } catch (e) { throw e.name === 'AbortError' ? new Error(`${path}: slow`) : e; // the map takes an "AbortError" for its own doing and would wait for the tile for ever
+    const r = await fetch(path, { ...opts, signal: c.signal }); wait(20000); if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    const type = r.headers.get('content-type'), from = r.body?.getReader?.(); if (!from) return { type, buf: await r.arrayBuffer() };
+    const parts = []; let n = 0; for (;;) { const { done, value } = await from.read(); if (done) break; parts.push(value); n += value.length; wait(20000); }
+    const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return { type, buf: all.buffer };
+  } catch (e) { throw c.signal.aborted ? new Error(`${path}: slow`) : e; // the map takes an "AbortError" for its own doing and would wait for the tile for ever
   } finally { clearTimeout(timer); }
 }
+export async function loadBuffer(path) { const { buf } = await read(path); if (!navigator.serviceWorker?.controller) early.add(path); return buf; }
 /** One lost answer is no reason to give up: tried three times. */
 export async function loadJson(path, times = 3) {
   for (let i = 0; ; i++) {
-    try { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return await r.json(); } catch (e) { if (i >= times - 1) throw e; await new Promise((ok) => { setTimeout(ok, i ? 3000 : 1000); }); }
+    try { return JSON.parse(new TextDecoder().decode((await read(path)).buf)); } catch (e) { if (i >= times - 1) throw e; await new Promise((ok) => { setTimeout(ok, i ? 3000 : 1000); }); }
   }
 }
 
@@ -66,8 +68,10 @@ export async function terrainTile(z, x, y) {
 }
 
 let photo = null;
+/** The closest zoom of the satellite pictures, as in their index: the map is not kept waiting for that list, which is read with the first picture. */
+export const PHOTO_MAX = 13;
 /** Satellite pictures (optional download): the index lists the tiles that exist, everything else stays with the coarser one. */
-export const photoIndex = () => { photo ||= loadJson('data/photo/index.json', 1).then((i) => ({ ...i, set: new Set(i.fine) })); photo.catch(() => { photo = null; }); return photo; };
+const photoIndex = () => { photo ||= loadJson('data/photo/index.json', 2).then((i) => ({ ...i, set: new Set(i.fine) })); photo.catch(() => { photo = null; }); return photo; };
 export async function photoTile(z, x, y) {
   const i = await photoIndex();
   if (+z > i.full && !i.set.has(`${z}/${x}/${y}`)) return null;

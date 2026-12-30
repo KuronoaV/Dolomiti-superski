@@ -203,6 +203,7 @@ PAGES.route = () => {
       S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
       r.legs.some((l) => l.over) && box('caution', 'warn', '', t('overLimitS'), { id: 'overLimit' }),
+      S.pass && !S.passes && box('caution', 'ticket', '', t('passLost'), { id: 'passLost' }),
       passBox(r.pass),
       doubts.length ? box('caution', 'warn', '', t('doubtRoute', { n: doubts.join(', ') }), { id: 'doubt' }) : null,
       r.byLift && box(r.byLift.why === 'time' ? 'caution' : '', LIFT_ICON[downLifts(r)[0].type] || 'chair', '', t({ time: 'downTime', harder: 'downHarder', none: 'downNone' }[r.byLift.why], { n: downLifts(r).map(liftName).join(', '), c: r.byLift.needs && t(`d${r.byLift.needs}`) }), { id: 'byLift' }),

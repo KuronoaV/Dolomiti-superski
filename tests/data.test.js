@@ -119,6 +119,7 @@ test('the kind of lift is not said twice, and two languages do not look like a r
   assert.ok(net.lifts.some((l) => l.name === 'Pescul - Fertazza')); assert.ok(net.lifts.some((l) => l.name === 'Raschötz / Rasciesa')); // from one place to another stays
 });
 
+test('the closest zoom of the satellite pictures is the one the map is built with', async () => { const { PHOTO_MAX } = await import('../docs/js/store.js'); assert.equal(JSON.parse(readFileSync(new URL('../docs/data/photo/index.json', import.meta.url))).max, PHOTO_MAX); });
 test('the Italian name is a real one, on its own: the app shows it as the title', () => {
   const named = [...net.lifts, ...net.pistes].filter((x) => x.names.it);
   assert.ok(named.length > 50, String(named.length));
