@@ -133,16 +133,17 @@ export function spots(coords, step = 300) {
 
 const MINOR = new Set(['magic_carpet', 'rope_tow']);
 /** view: { covered: Set of lift ids of the chosen ski pass or null, usable: Set of the pistes one can reach with it, off: Set of lifts not to use } */
-export function skiFeatures(net, { covered = null, usable = null, off = null } = {}) {
+export function skiFeatures(net, { covered = null, usable = null, off = null, lang = 'en' } = {}) {
+  const own = (x) => (lang === 'it' && x.it) || x.name || ''; // the name on the map is the one on the page
   const pistes = [], numbers = [], fields = [], lifts = [], liftNames = [], stations = [];
   for (const p of net.pistes) {
     if (!p.edges.length) continue;
     const out = !!usable && !usable.has(p.id), longest = p.edges.reduce((a, b) => (net.edges[b].len > net.edges[a].len ? b : a));
     // a run without a number (most of Val Gardena) has its name on the sign instead
-    const nr = p.ref || (p.len >= 500 && p.name && p.name.length < 17 ? p.name : ''), later = p.ref || p.len >= 1500 ? 0 : 1;
+    const called = own(p), nr = p.ref || (p.len >= 500 && called && called.length < 17 ? called : ''), later = p.ref || p.len >= 1500 ? 0 : 1;
     for (const i of p.edges) {
       const e = net.edges[i], kind = e.freeride ? 'free' : e.foot ? 'foot' : p.connection ? 'conn' : 'piste';
-      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: p.name || '', nr, s: p.len < 250 ? 1 : 0, out }));
+      pistes.push(line(e.line, { t: 'piste', id: p.id, d: p.d, kind, both: e.both, name: called, nr, s: p.len < 250 ? 1 : 0, out }));
       if (!nr || kind !== 'piste' || out) continue;
       for (const [at, d] of spots(e.line)) numbers.push(point(at, { t: 'piste', id: p.id, d: p.d, nr, r: later + (i === longest && !d ? (p.len < 250 ? 1 : 0) : !d && e.len > 450 ? 1 : d % 900 === 0 && d ? 2 : 3), k: Math.round(1e4 - Math.min(p.len, 9999)) + (p.ref ? 0 : 9999) }));
     }
@@ -151,7 +152,7 @@ export function skiFeatures(net, { covered = null, usable = null, off = null } =
   for (const l of net.lifts) {
     const o = { t: 'lift', id: l.id, minor: MINOR.has(l.type), two: !!l.two, off: !!off && off.has(l.id), out: !!covered && !covered.has(l.id) };
     lifts.push(line(l.line, o));
-    const name = l.name || '';
+    const name = own(l);
     for (const [at, d] of spots(l.line, 350)) liftNames.push(point(at, { ...o, name, nr: l.ref || '', g: `g-${liftKind(l.type)}`, r: d ? (d % 700 === 0 ? 2 : 3) : o.minor || l.len < 500 ? 2 : l.len < 1100 ? 1 : 0, k: Math.round(1e4 - Math.min(l.len, 9999)) }));
     const [a, b] = [l.a, l.b].map((n) => [net.nodes[n].lon, net.nodes[n].lat]);
     stations.push(point(a, { ...o, s: `s-${liftKind(l.type)}`, low: 1 }), point(b, { ...o, s: `s-${liftKind(l.type)}`, low: l.two ? 1 : 0 }));
@@ -188,8 +189,8 @@ const NO_STAR = ['!=', ['get', 'icon'], 'star'];
 /** The two directions of the Sellaronda run beside the slope or lift, each on its own right hand side. */
 const LOOP_SIDE = zoomed(8, 1, 10, 1.7, 12, 3.2, 13.2, 7.3, 14, 8.6, 16, 12.7, 18, 18.5);
 
-export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
-  const f = skiFeatures(net), geo = (data, o = {}) => ({ type: 'geojson', data, tolerance: 0.2, ...o });
+export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
+  const f = skiFeatures(net, { lang }), geo = (data, o = {}) => ({ type: 'geojson', data, tolerance: 0.2, ...o });
   const dem = () => ({ type: 'raster-dem', tiles: ['pack://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 7, maxzoom: 12, bounds: AROUND });
   const land = (id, k, paint) => ({ id, type: 'fill', source: 'base', 'source-layer': 'landuse', filter: ['==', ['get', 'k'], k], paint });
   const text = (id, source, { size, color, halo = 1.8, layout = {}, paint = {}, ...rest }) => ({ id, type: 'symbol', source, ...rest, layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': size, ...layout }, paint: { 'text-color': color, 'text-halo-color': HALO, 'text-halo-width': halo, ...paint } });

@@ -133,7 +133,8 @@ test('the search understands how people write', () => {
 test('a run mapped in several parts is one run, and scraps of a few metres are none', () => {
   const b = net.pistes.find((p) => p.name === 'Bellunese'), all = partsOf(net, b), ele = (k) => all.flatMap((p) => p.edges.map((i) => net.nodes[net.edges[i][k]].ele)); assert.ok(all.length >= 3); assert.ok(all.reduce((s, p) => s + p.len, 0) > 4500); assert.ok(Math.max(...ele('a')) > 3200 && Math.min(...ele('b')) < 2050);
   for (const p of net.pistes.filter((x) => x.name)) for (const q of partsOf(net, p)) assert.ok(q.area === p.area && q.d === p.d, p.name);
-  for (const i of index.filter((x) => x.kind === 'piste' && x.len < 120)) assert.ok(!net.pistes.some((p) => p.id !== i.id && p.area === i.area && p.len > 400 && !p.freeride && !p.foot && i.ref && p.ref === i.ref), `${i.name} (${i.ref}) ${i.len} m`);
+  const ends = (p) => p.edges.flatMap((i) => [net.nodes[net.edges[i].a], net.nodes[net.edges[i].b]]), beside = (p, q) => ends(p).some((a) => ends(q).some((b) => metres(a.lon, a.lat, b.lon, b.lat) < 250));
+  for (const i of index.filter((x) => x.kind === 'piste' && x.len < 120)) assert.ok(!net.pistes.some((p) => p.id !== i.id && p.area === i.area && p.len > 400 && !p.freeride && !p.foot && !p.connection && i.ref && p.ref === i.ref && beside(p, net.pistes[i.id])), `${i.name} (${i.ref}) ${i.len} m`);
   assert.ok(search(index, 'Olimpia III')[0].len > 1000);
 });
 test('the same place twice is no journey', () => { const s = find('town', 'Selva'); assert.equal(planRoute(net, adj, s, { ...s }, { max: 2, date: DAY, min: 600 }).reason, 'same'); });
@@ -141,3 +142,9 @@ test('names go into a sentence as they are, a code is read with any separator', 
   assert.equal(t('youAre', { n: 'Ka$$i $&' }), 'You are Ka$$i $&'); const c = spell(new Uint8Array(11).fill(5)), [a, b, d] = c.match(/.{4}/g);
   for (const sep of ['', '-', ' ', '.', '–', '/', '_', ' · ']) assert.equal(readCode(`${a}${sep}${b}${sep}${d}`), c, sep); assert.equal(readCode(`${a}.${b}.${d.slice(0, 3)}${d[3] === '1' ? '2' : '1'}`), null, 'the last sign still finds a mistake');
 });
+test('what is really called that comes first; other titles find it too', () => {
+  const first = (q) => search(index, q, { near: [11.8, 46.53] })[0], is = (q, kind, name) => { const i = first(q); assert.ok(i, q); assert.equal(i.kind, kind, `${q}: ${i.name}`); assert.match(i.name, name, q); };
+  is('Plose 2', 'piste', /Plose 2/); is('Rolle 2', 'piste', /Rolle 2/); is('Kronplatz 2', 'lift', /Kronplatz II/); is('Plan de Corones 1', 'lift', /Plan de Corones I\b/); is('Sellajoch', 'pass', /Sella/); is('Tires', 'town', /Tires|Tiers/); is('Monte Elmo', 'peak', /Elmo|Helm/);
+  is('resciesa', 'lift', /Rasch|Resci|Rasci/); is('arabba', 'town', /Arabba/); is('ciampinoi', 'lift', /Ciampinoi/); is('gran paradiso - sotsaslong', 'piste', /Gran Paradiso/); assert.ok(!search(index, 'palmschoss').some((i) => /Jochtal/.test(i.name)));
+});
+test('an invitation that lost its last sign is not another code', () => { let n = 0; for (let k = 0; k < 400; k++) { const c = spell(Uint8Array.from({ length: 11 }, (_, i) => (k * 7 + i * 13 + (k >> 3)) % 32)); if (readCode(`#g=${c.slice(0, 11)}`)) n++; assert.equal(readCode(`https://x.y/z/#g=${c}`), c); } assert.equal(n, 0); });

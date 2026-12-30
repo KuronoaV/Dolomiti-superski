@@ -35,8 +35,8 @@ const ago = (time) => { const n = Math.floor((Date.now() - time) / 60000); retur
 const old = (f) => Date.now() - f.time > 10 * 60000;
 /** Whoever joined with the browser and then again with the installed app is one person: the entry that fell silent before the other one began is not shown any more. Two people with one name both share: they both stay, also when one of them has the phone locked. */
 const same = (a, b) => a.toLowerCase() === (b || '').toLowerCase();
-const shown = () => { const all = [...friends.list.values()], me = group()?.name; return all.filter((f) => !old(f) || !((same(f.name, me) && f.made < (group()?.said?.t || 0)) || all.some((x) => x !== f && same(f.name, x.name) && f.made < (came.get(x.k) || 0)))); };
-const came = new Map(); // phone -> when it last said hello to the group: on joining, then once a day
+const shown = () => { const all = [...friends.list.values()], me = group()?.name; return all.filter((f) => !old(f) || !((same(f.name, me) && f.made < (group()?.joined || 0)) || all.some((x) => x !== f && same(f.name, x.name) && f.made < (came.get(x.k) || 0)))); };
+const came = new Map(); // phone -> when it came into the group, as its hello says
 const placed = (f) => (f.p ? placeWords(...f.p, f.lift ?? null) : '');
 const spotTime = (f) => (f.time ? niceStamp(f.time) : t('timeNot')), spotSub = (f) => (f.name === t('spotT') ? spotTime(f) : `${t('spotT')}, ${spotTime(f)}`);
 
@@ -44,7 +44,7 @@ const spotTime = (f) => (f.time ? niceStamp(f.time) : t('timeNot')), spotSub = (
 /** A note: v, n (name), t (when the position was measured), u (until when it may be shown), p (place, accuracy, height). An old position never becomes younger by being sent again. */
 async function heard(room, from, n, made) {
   const was = friends.list.get(from); if (!n || n.v !== 1 || made <= (over.get(from) || 0) || (was && was.made >= made)) return;
-  if (n.off) { if (over.size > 500) over.clear(); over.set(from, made); if (was) { lost(was); friends.list.delete(from); show(); } return; }
+  if (n.off) { if (over.size > 500) over.clear(); over.set(from, made); if (was) { if (!n.m) lost(was); friends.list.delete(from); show(); } return; }
   if (!Number.isFinite(n.t)) return; const k = phoneOf.get(from) || await phoneIn(room, from, n); if (lines?.room !== room) return; if (k) { phoneOf.set(from, k); met(k, n.n, made); } // proven once for every sender of the day
   const time = Math.min(n.t * 1000, Date.now()), end = (num(n.u, 0, 1e11) || 1e11) * 1000;
   if (Date.now() - time > KEEP * 1000 || Date.now() >= end || (!was && friends.list.size >= MOST)) return;
@@ -65,7 +65,7 @@ export const phase = () => (friends.state === 'off' ? '' : S.gps === 'off' ? 'gp
 /** Another window of the app has left the group, or got its new code: these lines belong to something that is over. Nothing goes out through them any more. */
 function foreign() {
   const g = group(); if (!lines || (g && lines.me === g.me + g.code)) return false;
-  stop({ hop: true }); if (g && g.until > Date.now()) begin({ again: true }); else show();
+  stop({ hop: true }); crew.clear(); board.clear(); spoken = { key: '', at: 0 }; if (g && g.until > Date.now()) begin({ again: true }); else show();
   return true;
 }
 addEventListener('storage', (e) => { if (e.key === 'ski.group' && lines) foreign(); });
@@ -123,7 +123,7 @@ export async function stop({ hop = false } = {}) {
   if (!mine.ready) { if (!before) { mine.stop(); return; } await mine.start(); } // nothing has gone out yet: no line is opened any more
   mine.note = () => {}; mine.held = false; closing.add(mine); let done = false;
   mine.took = (url, id) => post?.took(url, id); const end = () => { mine.stop(); closing.delete(mine); mail(); }, taken = () => { if (done) return; done = true; mine.wake(); setTimeout(end, 20000); }; // time for the relays that were out of reach
-  if (await mine.send({ v: 1, off: 1 }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
+  if (await mine.send({ v: 1, off: 1, ...(hop && { m: 1 }) }, KEEP, mine.up ? 4000 : 600, (e) => mail([e], true))) taken(); else if (closing.has(mine)) { if (out) toast(t('stopLater'), 9000); if (mine.newest) mail([mine.newest]); mine.got = taken; setTimeout(end, KEEP * 1000); } // it lies in the mail from the first moment, until every relay has it: the phone may stop the app at any time, and in a tunnel the lines look open for a while
 }
 /** On opening the app: whoever was sharing goes on until the time that was said, and is told so. */
 export function resume() { const g = group(); if (g && !(g.until > Date.now())) setTimeout(look, 3000); if (!g?.until) return; if (Date.now() < g.until) { begin({ again: true }); toast(t('shareGoes', { t: clock(group().until) }), 6000); } else keep({ ...g, until: 0 }); }
@@ -153,7 +153,7 @@ const holds = (g, room) => ({ r: g.r, g: g.title || '', k: room.id });
 async function greet(room) {
   for (;;) {
     const g = group(); if (!g || g.code !== room.code) return; const out = [];
-    if (g.said?.n !== g.name || now() - g.said.t > DAY) out.push(await hello(room, g.name));
+    if (g.said?.n !== g.name || now() - g.said.t > DAY) out.push(await hello(room, g.name, g.joined));
     if (g.adm && !(now() - g.told < DAY)) out.push(await charter(room, g.adm, holds(g, room)));
     const x = group(); if (!out.length || x?.code !== room.code) return;
     if (x.name !== g.name || (g.adm && (x.title !== g.title || x.r !== g.r))) continue; // changed while the note was being made: once more, with what holds now
@@ -165,7 +165,7 @@ async function atDoor(room, from, n, made) {
   let g = group(); if (!n || n.v !== 1 || g?.code !== room.code) return;
   if (n.h !== undefined) { // somebody has come or left
     const k = await phoneIn(room.door, from, n); g = group(); if (!k || k === room.id || g?.code !== room.code || now() - made > 31 * DAY) return;
-    if (n.h) { came.set(k, Math.max(made, came.get(k) || 0)); met(k, n.n, made); } else if (!(crew.get(k)?.t > made)) { parted.set(k, made); crew.delete(k); board.delete(k); if (g.crew?.[k]) { const c = { ...g.crew }; delete c[k]; keep({ ...g, crew: c }); } }
+    if (n.h) { if (num(n.j, 1, 1e11)) came.set(k, Math.min(n.j, made)); met(k, n.n, made); } else if (!(crew.get(k)?.t > made)) { parted.set(k, made); crew.delete(k); board.delete(k); if (g.crew?.[k]) { const c = { ...g.crew }; delete c[k]; keep({ ...g, crew: c }); } }
     show(); return;
   }
   if (g.adm) return; // whoever is the administrator does not take orders
@@ -184,9 +184,10 @@ async function atDoor(room, from, n, made) {
 /** The administrator has changed the code, and this phone has got the new one. */
 function follow(old, code) {
   const g = group(); if (g?.code !== old) return;
-  hop({ ...g, code, was: [...(g.was || []), old].slice(-5), r: 0, a: undefined, chair: undefined, said: undefined, out: undefined }); toast(t('codeNew'), 7000);
+  hop({ ...g, code, r: 0, a: undefined, chair: undefined, said: undefined, out: undefined }); toast(t('codeNew'), 7000);
 }
 function hop(next) {
+  const g = group(); next = { ...next, was: [...(g?.was || []), g?.code].filter((c) => c && c !== next.code).slice(-5) }; // an invitation from before still opens this group
   const on = sharing(); for (const f of friends.list.values()) if (f.k) seen.add(f.k); for (const k of crew.keys()) seen.add(k);
   if (on) stop({ hop: true }); crew.clear(); board.clear(); keep(next); spoken = { key: '', at: 0 }; if (on) begin({ hop: true }); else { peeking?.stop(); peeking = null; peek(); tell(); show(); } redraw(); // whoever was taken out is not in the ranking of the new room
 }
@@ -283,7 +284,7 @@ function setMeet(x) { const g = group(), at = Math.max(now(), (g.meet?.at || 0) 
 PAGES.meet = ({ i, back } = {}) => {
   const g = group(), m = meeting(), home = () => open('friends'); if (!g) return { title: t('friends'), back: home, body: [quiet(t('nobody'))] };
   if (i) {
-    const z = i.poi?.z ?? i.z, save = async () => { const v = document.getElementById('meetTime')?.value || '', p = i.p.map((c) => +c.toFixed(5)), at = v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : null; if (!stands({ day: skiDay(), t: at }, skiDay(), rome().min)) { toast(t('meetPast'), 7000); return; } open('friends'); await setMeet({ n: clean(meetName(i), 40), p, z: Number.isFinite(z) ? Math.round(z) : null, t: at }); confirmed(t('meetSent')); };
+    const z = i.poi?.z ?? i.z, save = async () => { const v = document.getElementById('meetTime')?.value || '', p = i.p.map((c) => +c.toFixed(5)), at = v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : null; if (!stands({ day: skiDay(), t: at }, skiDay(), rome().min)) { toast(t('meetPast'), 7000); return; } open('friends'); await setMeet({ n: clean(meetName(i), 72), p, z: Number.isFinite(z) ? Math.round(z) : null, t: at }); confirmed(t('meetSent')); };
     return { title: t('meetT'), sub: g.title || null, back: back || home, body: [cells(row({ sign: kindIcon(i), title: meetName(i), sub: itemSub(i), right: t('meetNewT'), attrs: { id: 'meetPlace' }, onclick: () => pickMeet({ i, back }) })), part(t('meetTime'), h('input', { type: 'time', id: 'meetTime', value: meetTime, 'aria-label': t('meetTime'), onchange: (e) => { meetTime = e.target.value; } }))], foot: btn('main', t('meetTell'), save, 'send', { id: 'meetTell' }) };
   }
   if (!m) return { title: t('meetT'), part: true, back: home, body: [quiet(t('meetGone'))] };
@@ -297,7 +298,7 @@ PAGES.meet = ({ i, back } = {}) => {
 const pickMeet = (from) => openSearch({ title: t('meetWhere'), back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
 let rankBy = 'top';
 const rankValue = (k, v) => (!v ? '–' : k === 'top' ? `${v} km/h` : k === 'runs' ? String(v) : k === 'dist' ? dist(v) : `${Math.round(v)} m`);
-function rows() { const g = group(), since = (x) => (x.me ? g.said?.t : came.get(x.k)) || 0, f = g.rank ? readFigures(pack(figures())) : null, all = [...(g.rank ? [{ k: 'me', me: true, n: g.name, f, made: now() }] : []), ...[...others().values()].filter((x) => x.f)]; return all.filter((r) => !all.some((x) => x !== r && same(x.n, r.n) && x.made > r.made + 600 && r.made < since(x) && (x.f?.dist || 0) >= (r.f?.dist || 0))); }
+function rows() { const g = group(), since = (x) => (x.me ? g.joined : came.get(x.k)) || 0, f = g.rank ? readFigures(pack(figures())) : null, all = [...(g.rank ? [{ k: 'me', me: true, n: g.name, f, made: now() }] : []), ...[...others().values()].filter((x) => x.f)]; return all.filter((r) => !all.some((x) => x !== r && same(x.n, r.n) && x.made > r.made + 600 && r.made < since(x) && (x.f?.dist || 0) >= (r.f?.dist || 0))); }
 PAGES.rank = ({ day } = {}) => {
   const g = group(), back = () => open(day ? 'day' : 'friends'); if (!g) return { title: t('rankT'), back, body: [quiet(t('nobody'))] };
   const all = ranked(rows(), rankBy);
@@ -363,7 +364,7 @@ addEventListener('hashchange', () => { take(); if (S.net) readLink(); });
 let typedName = null, typedCode = '', typedTitle = '', sure = 0;
 const field = (id, label, value, attrs, set) => h('label', { class: 'find' }, svg(attrs.icon, 24), h('input', { type: 'text', id, value, 'aria-label': label, placeholder: label, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: attrs.max, autocapitalize: attrs.caps, onkeydown: (e) => { if (e.key === 'Enter') { e.target.blur(); attrs.enter?.(); } }, oninput: (e) => set(e.target.value) }));
 function need() { const n = clean(typedName ?? group()?.name); if (n) return n; toast(t('nameFirst')); $('myName')?.focus(); return null; }
-function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code || (old && !old.out && (old.was || []).includes(code))) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); board.clear(); keep({ code, me: random(16), name, until: 0, ...more }); open('friends'); begin(); }
+function enter(code, more) { const name = need(), old = group(); if (!name) return; if (!code) { toast(t('codeWrong'), 7000); return; } if (old?.code === code || (old && !old.out && (old.was || []).includes(code))) { typedCode = ''; setName(name); open('friends'); begin(); return; } typedCode = typedTitle = ''; if (sharing()) stop(); if (old && old.code !== code) depart(old); crew.clear(); board.clear(); keep({ code, me: random(16), name, until: 0, joined: now(), ...(old?.out && { was: [...(old.was || []), old.code].slice(-5) }), ...more }); open('friends'); begin(); }
 const create = () => { const name = clean(typedTitle, 24), code = readCode(typedCode); if (code) { enter(code); return; } if (need()) decide(async () => { const { code, adm } = await newGroup(); enter(code, { adm, title: name, r: now() }); }); };
 const invite = (code) => pass(`${t(group()?.title ? 'inviteNamed' : 'inviteText', { c: showCode(code), n: group()?.title })}\n${base()}#g=${code}`);
 const spotRow = () => row({ sign: plainSign('send'), title: t('spotSend'), sub: t('spotSendS'), more: false, attrs: { id: 'sendSpot' }, onclick: sendSpot });

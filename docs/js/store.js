@@ -12,12 +12,13 @@ export async function loadBuffer(path) {
     if (!r.ok) throw new Error(`${path}: ${r.status}`);
     const buf = await r.arrayBuffer(); if (!navigator.serviceWorker?.controller) early.add(path);
     return buf;
+  } catch (e) { throw e.name === 'AbortError' ? new Error(`${path}: slow`) : e; // the map takes an "AbortError" for its own doing and would wait for the tile for ever
   } finally { clearTimeout(timer); }
 }
 /** One lost answer is no reason to give up: tried three times. */
-export async function loadJson(path) {
+export async function loadJson(path, times = 3) {
   for (let i = 0; ; i++) {
-    try { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return await r.json(); } catch (e) { if (i > 1) throw e; await new Promise((ok) => { setTimeout(ok, i ? 3000 : 1000); }); }
+    try { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return await r.json(); } catch (e) { if (i >= times - 1) throw e; await new Promise((ok) => { setTimeout(ok, i ? 3000 : 1000); }); }
   }
 }
 
@@ -66,7 +67,7 @@ export async function terrainTile(z, x, y) {
 
 let photo = null;
 /** Satellite pictures (optional download): the index lists the tiles that exist, everything else stays with the coarser one. */
-export const photoIndex = () => { photo ||= loadJson('data/photo/index.json').then((i) => ({ ...i, set: new Set(i.fine) })); photo.catch(() => { photo = null; }); return photo; };
+export const photoIndex = () => { photo ||= loadJson('data/photo/index.json', 1).then((i) => ({ ...i, set: new Set(i.fine) })); photo.catch(() => { photo = null; }); return photo; };
 export async function photoTile(z, x, y) {
   const i = await photoIndex();
   if (+z > i.full && !i.set.has(`${z}/${x}/${y}`)) return null;

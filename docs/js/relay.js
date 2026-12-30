@@ -15,7 +15,7 @@ export function spell(bytes) { const v = [...bytes.slice(0, 11)].map((x) => x % 
 /** The code in what somebody typed or pasted: the code itself, a link or a whole message. null if there is none. */
 export function readCode(text) {
   const all = String(text || '').slice(0, 2000).toUpperCase(), tries = [/#G=([0-9A-Z-]{12,16})/.exec(all)?.[1], ...(all.match(/\b[0-9A-Z]{4}[\s-]?[0-9A-Z]{4}[\s-]?[0-9A-Z]{4}\b/g) || []), all];
-  for (const x of [...tries, all.replace(/[^0-9A-Z]/g, '')]) { // written with dots, dashes or slashes: the last sign still finds a mistake
+  for (const x of [...tries, all.replace(/^[^]*#G=/, '').replace(/[^0-9A-Z]/g, '')]) { // written with dots, dashes or slashes: the last sign still finds a mistake
     const s = (x || '').replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0'), v = [...s].map((c) => ABC.indexOf(c));
     if (v.length === 12 && !v.includes(-1) && check(v.slice(0, 11)) === v[11]) return s;
   }
@@ -76,7 +76,8 @@ const own = async (adm, what) => derive(await raw(unhex(adm), 'HKDF'), what, 32)
 /** The last position is taken back: an empty note in its place. */
 export const gone = (room, seconds) => signed(room, room.secret, { v: 1, off: 1 }, seconds);
 /** Somebody is in the group (name), or has left it (null). */
-export const hello = async (room, name) => signed(room.door, room.greeter, { v: 1, ...(name === null ? { h: 0 } : { h: 1, n: name }), ...await proof(room.door, room.greeter, room) }, MONTH);
+/** joined: when this phone came into the group: of two with one name it tells whether one is the other's successor */
+export const hello = async (room, name, joined) => signed(room.door, room.greeter, { v: 1, ...(name === null ? { h: 0 } : { h: 1, n: name, ...(joined && { j: joined }) }), ...await proof(room.door, room.greeter, room) }, MONTH);
 /** What this phone adds to the day of the group: n (name), f (its figures, if its owner takes part in the ranking), m (the meeting point, if it was set here). Never where anybody is. */
 export const notice = async (room, note, seconds) => signed(room.board, room.scribe, { v: 1, ...note, ...await proof(room.board, room.scribe, room) }, seconds);
 const terms = (door, from, { r, g, k, x }) => sha(`dolomiti-ski-map charter 1 ${JSON.stringify([door.room, from, r, g, k, x])}`);

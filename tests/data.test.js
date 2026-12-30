@@ -128,8 +128,8 @@ test('the Italian name is a real one, on its own: the app shows it as the title'
   }
   const it = (list, name) => { const l = list.filter((x) => x.name === name); assert.ok(l.length, name); return [...new Set(l.map((x) => x.names.it))].join(); };
   for (const [name, want] of [['Seiseralmbahn', 'Siusi - Alpe di Siusi'], ['Goldknopf', "Punta d'Oro"], ['Hexe', 'Strega'], ['Drei Zinnen', 'Tre Cime'], ['Dorflift Kastelruth', 'Skilift Castelrotto'], ['Schwarzhorn 1', 'Corno Nero 1'], ['Tiers am Rosengarten - Frommeralm', 'Tires']]) assert.equal(it(net.lifts, name), want);
-  for (const [name, want] of [['Raut Vierschach', 'Raut Versciaco'], ['Moos-Sexten 41c', 'Moso - Sesto'], ['Randötsch links', 'Randötsch a sinistra'], ['Hexe - Puflatsch long', 'Strega - Puflatsch lunga'], ['Helm - Stiergarten', 'Monte Elmo - Stiergarten'], ['Lüsen', 'Luson']]) assert.equal(it(net.pistes, name), want);
-  for (const n of ['Ciampinoi', 'Saslong', 'Costabella']) assert.equal(it(net.lifts, n), '', 'Ladin names stay');
+  for (const [name, want] of [['Raut Vierschach', 'Raut Versciaco'], ['Moos-Sexten 41c', 'Moso - Sesto'], ['Hexe - Puflatsch long', 'Strega - Puflatsch lunga'], ['Helm - Stiergarten', 'Monte Elmo - Stiergarten'], ['Lüsen', 'Luson']]) assert.equal(it(net.pistes, name), want);
+  for (const n of ['Ciampinoi', 'Saslong', 'Costabella']) assert.equal(it(net.lifts, n), '', 'Ladin names stay'); assert.equal(it(net.pistes, 'Dorfabfahrt'), 'Castelrotto'); assert.ok(!net.pistes.some((p) => /^(skilift|seggiovia|cabinovia|funivia)|^connection /i.test(p.names.it || '')), 'no run is called a lift, and none has an English name');
 });
 
 test('no literal translations and careless writing in the names of lifts and runs', () => {

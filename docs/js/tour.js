@@ -1,6 +1,6 @@
 // Sellaronda tours, pass crossings and the 15:30 rule. Pure functions.
 import { metres } from './net.js';
-import { fold } from './search.js';
+import { fold, partsOf } from './search.js';
 import { UNKNOWN_HOURS, findRoute, liftWindow, boardTime, startsFrom, locate, waitMinutes, project, usable } from './router.js';
 
 export const DEADLINE = 15 * 60 + 30, CAUTION = 15 * 60;
@@ -191,6 +191,8 @@ export function topsOf(net, p) {
   const hi = Math.max(...tops.map((n) => net.nodes[n].ele));
   return [...new Set(tops)].filter((n) => net.nodes[n].ele > hi - 30);
 }
+/** Of a run mapped in several parts the highest one: to reach the run means its top, whichever part was chosen. */
+const highest = (net, p) => { const top = (x) => Math.max(...x.edges.map((i) => net.nodes[net.edges[i].a].ele)); return partsOf(net, p).sort((a, b) => top(b) - top(a))[0]; };
 /** Where one is on a piste with at least four fifths of its length and height still to come: one that joins just below the top has reached it as well. */
 function entriesOf(net, p) {
   const first = topsOf(net, p), out = new Map(), memo = new Map();
@@ -213,9 +215,9 @@ export function busStations(net, place) {
   return st.slice(0, 8).map((x) => (x.d <= st[0].d + 600 ? x : { ...x, spare: true })); // spare: counts only where the nearest ones lead nowhere (a practice lift on its own)
 }
 const WALKED = 700;
-/** Many huts and passes stand a few minutes on foot from the closest run: that run or station, if it is at about the same height. */
+/** Many huts, and some passes with a road, stand a few minutes on foot from the closest run: that run or station, if it is at about the same height. */
 export function beyond(net, place) {
-  if (!['hut', 'pass', 'peak'].includes(place.kind)) return [];
+  if (place.kind !== 'hut' && !(place.kind === 'pass' && place.poi?.road)) return []; // a pass with a road; never a summit or a notch in the rocks
   const x = locate(net, ...place.p, { reach: WALKED, liftReach: WALKED }), z = place.z, up = (e, t) => net.nodes[e.a].ele + (net.nodes[e.b].ele - net.nodes[e.a].ele) * t;
   const all = [...x.edges.filter((y) => z === undefined || Math.abs(up(y.e, y.t) - z) < 130), ...x.stations.filter((y) => z === undefined || Math.abs(net.nodes[y.n].ele - z) < 130)].sort((a, b) => a.d - b.d);
   return all.filter((y) => y.d <= all[0].d + 150).slice(0, 25); // the closest one may be a run that is often shut
@@ -223,7 +225,7 @@ export function beyond(net, place) {
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
-  if (place.type === 'piste') return entriesOf(net, net.pistes[place.id]).map((n) => ({ kind: 'node', n }));
+  if (place.type === 'piste') return entriesOf(net, highest(net, net.pistes[place.id])).map((n) => ({ kind: 'node', n }));
   const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
   if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
   // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.

@@ -61,7 +61,7 @@ function linesOf(i) { return i.type === 'lift' ? [liftOf(i.id).line] : i.type ==
 export function showItem(i, { fly = true, back = null } = {}) {
   open('place', { i, back }); S.follow = false; app.changed();
   if (!S.map) return;
-  const lines = linesOf(i), village = i.kind === 'town' || i.kind === 'hamlet'; S.map.setPicked(lines, village ? null : i.p);
+  const lines = linesOf(i), village = i.kind === 'town' || i.kind === 'hamlet'; S.map.setPicked(lines, lines || village ? null : i.p);
   if (!fly) return;
   if (lines) S.map.fit(lines.flat(), room()); else S.map.fly(i.p, village ? 13.4 : 15.7, room(), village);
 }
@@ -94,21 +94,21 @@ PAGES.place = ({ i, back }) => {
   const body = [];
   let names = [], sub = itemSub(i);
   if (i.type === 'lift') {
-    const l = liftOf(i.id), st = statusOf(l); names = spoken(l);
+    const l = liftOf(i.id), st = statusOf(l); names = [l.name, ...spoken(l)];
     if (S.shut.lifts.has(l.id)) body.push(box('late', 'avoid', t('avoidingLift')));
     body.push(goTiles(i, avoidTile('lifts', l.id)),
       box({ closed: 'late', doubt: 'caution', open: 'good' }[st.k] || '', { closed: 'warn', doubt: 'warn', open: 'check' }[st.k] || 'info', st.label, st.r ? h('span', { class: 'small' }, st.k === 'doubt' ? t('repDoubtS', { t: niceStamp(st.r.changed) }) : st.r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(st.r.changed) }))) : '', { id: 'liftStatus' }),
       l.otherRef && quiet(t('otherRef', { n: l.otherRef })), passLine(l), cells(officeOf(l)), facts([[oldHours([l]) ? t('hoursOf', { d: niceDate(S.net.hoursDate) }) : t('hours'), hoursText(l)], [t('rideTime'), `${l.estimated ? '~' : ''}${Math.round(l.min)} ${t('min')}`], [t('length'), dist(l.len)], [t('vertical'), `${Math.abs(Math.round(l.dz))} m`], [t('whichWay'), t(l.two ? 'bothWays' : 'upOnly')]]), official());
   } else if (i.type === 'piste') {
-    const p = pisteOf(i.id), run = wholeRun(p.id), r = runReport(p) || run.map((x) => runReport(x)).find(Boolean) || null, es = run.flatMap((x) => x.edges.map((e) => S.net.edges[e])); names = run.flatMap(spoken);
+    const p = pisteOf(i.id), run = wholeRun(p.id), all = run.map((x) => [x, runReport(x)]).filter(([, q]) => q), [rp, r] = all.find(([, q]) => !q.open) || all.find(([x]) => x === p) || all[0] || [p, null], es = run.flatMap((x) => x.edges.map((e) => S.net.edges[e])); names = [p.name, ...run.flatMap(spoken)];
     sub = itemSub({ ...i, d: p.d, area: p.area });
     if (S.shut.pistes.has(p.id)) body.push(box('late', 'avoid', t('avoidingPiste')));
     if (p.freeride) body.push(box('late', 'warn', t('freerideNote'))); else if (p.drawn) body.push(box('', 'info', '', t('drawnNote'), { id: 'drawnOnly' })); else body.push(goTiles(run[0].id === p.id ? i : item('piste', run[0].id), avoidTile('pistes', p.id))); // the way there leads to its top
     if (!p.d) body.push(box('caution', 'warn', t('diffUnknown')));
     if (p.otherRef) body.push(quiet(t('otherRef', { n: p.otherRef })));
-    if (p.uncontrolled) body.push(box('caution', 'warn', '', t('uncontrolledS'), { id: 'uncontrolled' }));
-    if (p.onlyOpen && !(r && r.open)) body.push(box('caution', 'info', '', t('onlyOpenNote'), { id: 'onlyOpen' }));
-    const old = r && runInDoubt(p, r);
+    if (run.some((x) => x.uncontrolled)) body.push(box('caution', 'warn', '', t('uncontrolledS'), { id: 'uncontrolled' }));
+    if (run.some((x) => x.onlyOpen && !runReport(x)?.open)) body.push(box('caution', 'info', '', t('onlyOpenNote'), { id: 'onlyOpen' }));
+    const old = r && runInDoubt(rp, r); // of several parts the closed one counts
     body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(r.changed) }))), { id: 'pisteStatus' }) : box('', 'info', t(status.state === 'loading' ? 'statusLoad' : 'repUnknown')),
       facts([[t('length'), dist(run.reduce((s, x) => s + x.len, 0))], [t('vertical'), `${Math.max(0, Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele))))} m`]]), official());
   } else {
@@ -135,9 +135,9 @@ const passRow = () => row({ sign: plainSign('ticket'), title: passName(), sub: t
 function whenPicker() {
   const w = when(), now = rome(), tm = nextDay(now.date);
   return group(t('leave'), h('div', { class: 'two' },
-    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { const d = e.target.value; S.when = d === 'now' ? { ...rome(), now: true } : { date: d, min: d === now.date || (!when().now && when().date === d) ? when().min : 540, now: false }; redraw(); } },
+    h('select', { id: 'day', 'aria-label': t('leave'), onchange: (e) => { const d = e.target.value, set = S.when?.set ? S.when.min : null, m = rome().min; S.when = d === 'now' ? { ...rome(), now: true } : { date: d, min: d === now.date ? Math.max(m, set ?? m) : set ?? 540, now: false, ...(set !== null && { set: true }) }; redraw(); } },
       h('option', { value: 'now', selected: !!w.now }, t('now')), h('option', { value: now.date, selected: !w.now && w.date === now.date }, t('today')), h('option', { value: tm, selected: !w.now && w.date === tm }, t('tomorrow'))),
-    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false }; document.getElementById('day').value = w.date; } } })));
+    h('input', { type: 'time', id: 'time', 'aria-label': t('time'), value: hm(w.now ? now.min : w.min), onchange: (e) => { const m = /^(\d\d):(\d\d)/.exec(e.target.value); if (m) { S.when = { date: w.date, min: +m[1] * 60 + +m[2], now: false, set: true }; document.getElementById('day').value = w.date; } } })));
 }
 /** Why there is no route, in words: { title, text }. now: for this moment, not for a chosen time. */
 export function failText(f, now = false) {
@@ -147,7 +147,7 @@ export function failText(f, now = false) {
   return { title: ['needGps', 'near', 'same'].includes(f.reason) ? '' : t('noRoute'), text };
 }
 /** Asked from home, far from the pistes: nothing is wrong, only the start has to be chosen. */
-const farHere = () => S.fail?.reason === 'far' && S.from.type === 'gps';
+const farHere = () => S.fail?.reason === 'far' && S.fail.from === 'gps';
 const failBox = (f) => { if (farHere()) return box('caution', 'start', '', t('farFrom'), { id: 'noRoute' }); const x = failText(f, !!when().now); if (f.reason === 'hours' && sameItem(S.to, homeItem())) x.text += ` ${t('homeNoText')}`; return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' || f.reason === 'same' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
 let busy = false;
 export async function find(kind, page, job) {
@@ -157,7 +157,7 @@ export async function find(kind, page, job) {
   await new Promise((r) => setTimeout(r, 30));
   const at = S.sheet, here = () => (S.sheet === at || S.sheet?.name === page) && (kind === 'tour' || S.to === job.to); // whoever has left the page, or chosen something else on it, is not pulled back
   const r = await plan(kind, { ...job, wanted: here }).catch(() => (S.fail = { ok: false, reason: 'unsafe' }));
-  busy = false;
+  busy = false; if (S.fail) S.fail.from = job.from.type;
   if (kind === 'tour' && r.reason === 'far' && job.from.type === 'gps') { await find(kind, page, { ...job, from: job.to }); return; } // at home: the circuit from where the day ends
   if (r.ok) { showRoute(); if (job.go) startNav(); return; }
   if (r.reason === 'old') { redraw(page); return; }
@@ -194,13 +194,14 @@ function passBox(p, label = 'lastPass') {
 const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
 PAGES.route = () => {
   const r = S.route; if (!r) return { title: '', body: [] };
-  const c = closedNow(r.date), avoided = S.shut.lifts.size + S.shut.pistes.size, a = S.homeAfter, doubts = [...new Set(r.legs.filter((l) => (l.k === 'lift' && c.doubt.has(l.l.id)) || (l.k === 'piste' && c.doubtPistes.has(l.piste) && (l.len > 100 || r.steps.some((s) => s.piste === l.piste)))).map((l) => (l.k === 'lift' ? liftName(l.l) : pisteName(pisteOf(l.piste)))))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste' && !s.legs.every((l) => l.e && level(l.e))).map((s) => s.d));
+  const c = closedNow(r.date), avoided = S.shut.lifts.size + new Set([...S.shut.pistes].map((id) => wholeRun(id)[0].id)).size, a = S.homeAfter, doubts = [...new Set(r.legs.filter((l) => (l.k === 'lift' && c.doubt.has(l.l.id)) || (l.k === 'piste' && c.doubtPistes.has(l.piste) && (l.len > 100 || r.steps.some((s) => s.piste === l.piste)))).map((l) => (l.k === 'lift' ? liftName(l.l) : pisteName(pisteOf(l.piste)))))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste' && !s.legs.every((l) => l.e && level(l.e))).map((s) => s.d));
   const mins = Math.round(r.arrive - r.depart), long = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} ${t('min')}`;
   return {
     title: r.tour ? `${t('sellaronda')} ${t(r.tour)}` : itemName(S.routeTo), sub: t('planFor', { d: niceDate(r.date), t: hm(r.depart) }), part: true, back: () => open(r.tour ? 'sellaronda' : 'directions'), close: () => { close(); if (S.route === r && !S.nav) requestAnimationFrame(() => requestAnimationFrame(() => { if (S.route === r && !S.sheet) fitRoute(); })); }, body: [ // whoever closes the page wants to see the way on the map
       S.startFail && (S.startFail.early ? box('', 'clock', '', S.startFail.head, { id: 'startFail' }) : box('late', 'warn', S.startFail.head, S.startFail.text, { id: 'startFail' })),
       S.routeRide && r.depart > rome().min - 10 && box('', LIFT_ICON[S.routeRide.lift.type] || 'chair', '', t('fromLift', { l: liftName(S.routeRide.lift) }), { id: 'fromLift' }),
       facts([[t('timeT'), long], [t('arriveT'), hm(r.arrive)], [t('liftsT'), r.lifts], [t('skiT'), dist(r.ski)], [t('downT'), `${Math.round(r.down)} m`]]),
+      r.legs.some((l) => l.over) && box('caution', 'warn', '', t('overLimitS'), { id: 'overLimit' }),
       passBox(r.pass),
       doubts.length ? box('caution', 'warn', '', t('doubtRoute', { n: doubts.join(', ') }), { id: 'doubt' }) : null,
       r.byLift && box(r.byLift.why === 'time' ? 'caution' : '', LIFT_ICON[downLifts(r)[0].type] || 'chair', '', t({ time: 'downTime', harder: 'downHarder', none: 'downNone' }[r.byLift.why], { n: downLifts(r).map(liftName).join(', '), c: r.byLift.needs && t(`d${r.byLift.needs}`) }), { id: 'byLift' }),
@@ -255,7 +256,7 @@ PAGES.pass = (arg = {}) => {
 // ---------------------------------------------------------------- lifts
 const L = { area: 'near', state: 'all', text: '', limit: 60 };
 PAGES.lifts = () => {
-  const cur = status.current, at = around(), body = [], night = !!cur && S.net.lifts.filter((l) => statusOf(l).k === 'outside').length > S.net.lifts.filter((l) => statusOf(l).k === 'open').length;
+  const cur = status.current, at = around(), body = [], night = !!cur && !S.net.lifts.some((l) => statusOf(l).k === 'open'); // night: not one runs any more, or not yet
   const again = h('button', { class: 'round', id: 'statusRefresh', 'aria-label': t('refresh'), onclick: () => status.refresh(true) }, svg('refresh', 24));
   if (status.state === 'loading') body.push(box('', 'refresh', t('statusLoad')));
   else if (cur) { const known = S.net.lifts.filter((l) => status.of(l.official)), openN = known.filter((l) => statusOf(l).k === 'open').length; body.push(h('div', { class: 'box', id: 'statusTimes' }, h('div', {}, night ? h('b', {}, t('statusShut', { m: known.filter((l) => status.of(l.official).open).length, n: known.length })) : h('b', {}, h('span', { class: 'big' }, String(openN)), ` ${t('statusOpen', { n: known.length })}`), h('span', { class: 'small' }, `${t('statusChecked', { t: niceStamp(cur.at) })}. ${t('statusFrom')}`)), again)); } else { const none = box('caution', 'warn', t({ stale: 'statusStale', silent: 'statusSilent' }[status.state] || 'statusNo'), S.net.lifts.some((l) => l.day === today()) ? '' : oldHours(S.net.lifts), { id: 'statusNone' }); none.append(again); body.push(none); }
@@ -301,7 +302,7 @@ function sosPlace() {
 }
 function sosMed() {
   const near = S.pos && [S.pos.lon, S.pos.lat], of = (kinds, limit) => search(S.index, '', { near, kinds, limit }), med = []; // those who treat people first; at most one ambulance station, a defibrillator only within reach, and nobody twice
-  if (near && S.index) for (const [list, most] of [[of(['clinic', 'firstaid'], 12), 2], [of(['rescue'], 30).filter((i) => i.poi.s === 'ambulance_station'), 1], [of(['aed'], 3).filter((i) => i.dist < 1000), 1]]) { let n = 0; for (const i of list) if (n < most && !med.some((x) => metres(...x.p, ...i.p) < 60)) { med.push(i); n++; } }
+  if (near && S.index) for (const [list, most] of [[of(['clinic', 'firstaid'], 12), 2], [of(['rescue'], 30).filter((i) => i.poi.s === 'ambulance_station'), 1], [of(['aed'], 3).filter((i) => i.dist < 1000), 1]]) { let n = 0; for (const i of list) if (n < most && !med.some((x) => metres(...x.p, ...i.p) < 60 || (i.name && x.name === i.name))) { med.push(i); n++; } }
   med.sort((a, b) => a.dist - b.dist);
   return med.length ? [head(t('nearestMed')), cells(med.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: dist(i.dist), onclick: () => showItem(i, { back: () => open('sos') }) }))), quiet(t('firstAidNote'))] : [];
 }

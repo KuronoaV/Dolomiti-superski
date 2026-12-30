@@ -12,7 +12,8 @@ export const $ = (id) => document.getElementById(id);
 const spare = new Map(); // where the browser refuses to store anything, or is full: kept until the app is closed
 export const saved = {
   get(k) { if (spare.has(k)) return JSON.parse(spare.get(k)); try { return JSON.parse(localStorage.getItem(`ski.${k}`)); } catch { return null; } },
-  set(k, v) { try { if (v === null) localStorage.removeItem(`ski.${k}`); else localStorage.setItem(`ski.${k}`, JSON.stringify(v)); spare.delete(k); } catch { spare.set(k, JSON.stringify(v)); } },
+  /** false: only remembered until the app is closed */
+  set(k, v) { try { if (v === null) localStorage.removeItem(`ski.${k}`); else localStorage.setItem(`ski.${k}`, JSON.stringify(v)); spare.delete(k); return true; } catch { spare.set(k, JSON.stringify(v)); return false; } },
 };
 export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

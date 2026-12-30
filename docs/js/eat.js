@@ -88,7 +88,7 @@ export function eatList() {
     if (i.type !== 'poi' || !['hut', 'food', 'bar'].includes(i.kind)) continue;
     const o = S.pois[i.id], e = eatOf(o); if (!e) continue;
     if (!q && (F.where === 'piste' ? o.d > 250 : F.where === 'village' && o.d <= 250)) continue; // a name is looked for everywhere
-    if (AREAS.includes(F.where) && o.a !== F.where) continue;
+    if (!q && AREAS.includes(F.where) && o.a !== F.where) continue;
     if (!q && kinds && !kinds.includes(e.t) && !named(F.kinds, o, e)) continue; // and whatever kind was tapped before
     if (!q && F.award && !rated(e)) continue;
     const said = q && fold(about(e)).includes(q); if (q && !said && !hits.has(i.id)) continue;

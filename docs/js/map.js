@@ -22,16 +22,16 @@ ml.addProtocol('pack', async ({ url }) => {
 });
 
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
-const LINES = ['lift', 'piste', 'conn', 'free'];
+const LINES = ['lift', 'piste', 'conn', 'free'], NAMES = ['towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 // Where the mark of a friend may stand, the nearest first: beside, below and above the place.
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
   constructor(el, { net, pois, loops, lang, regions, towns, photo = 0, start = null, light = false, onPick, onMode, onMoveByUser, onStyle = () => {}, onReady, onLost = () => {}, onGap = () => {} }) {
-    Object.assign(this, { net, pois, regions, towns, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
+    Object.assign(this, { net, pois, regions, towns, lang, onMode, is3d: false, photo: false, pass: null, off: null, home: null });
     const map = this.map = new ml.Map({
-      container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, satellite: photo }),
+      container: el, style: mapStyle({ net, places: placeFeatures(pois, lang, towns), loops, regions, lang, satellite: photo }),
       bounds: start || [[11.45, 46.22], [12.46, 46.84]], fitBoundsOptions: { padding: { top: 96, bottom: 120, left: 26, right: 92 } },
       minZoom: 7.4, maxZoom: 18, maxPitch: 72, maxBounds: [[10.7, 45.75], [13.2, 47.35]], attributionControl: false, pixelRatio: light ? 1 : Math.min(window.devicePixelRatio || 1, 2),
       touchPitch: true, cooperativeGestures: false, dragRotate: true, fadeDuration: 150, maxTileCacheZoomLevels: light ? 1 : 3, localIdeographFontFamily: false, renderWorldCopies: false,
@@ -65,7 +65,7 @@ export class SkiMap {
   #refresh() {
     if (!this.ready || (!this.pass && !this.off && !this.dirty)) return;
     this.dirty = !!(this.pass || this.off);
-    const f = skiFeatures(this.net, { covered: this.pass?.covered, usable: this.pass?.pistes, off: this.off });
+    const f = skiFeatures(this.net, { covered: this.pass?.covered, usable: this.pass?.pistes, off: this.off, lang: this.lang });
     for (const k of ['pistes', 'numbers', 'lifts', 'liftNames', 'stations']) this.#set(k, f[k]);
   }
 
@@ -108,10 +108,10 @@ export class SkiMap {
     if (far) { const a = this.map.queryRenderedFeatures(box, { layers: ['region-name'] })[0]; if (a) return { type: 'area', id: a.properties.id }; }
     const all = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) }), f = far ? all.filter((x) => !LINES.includes(x.layer.id)) : all;
     if (!f.length) return all.length ? { type: 'closer' } : null; // seen from so far a whole ski area lies under the finger
-    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
+    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type', ...NAMES].filter((l) => this.map.getLayer(l)) }).map((x) => x.layer.id + x.properties.id));
     // Of several lines the one under the finger, otherwise the nearest one.
     const away = (x) => { if (!LINES.includes(x.layer.id)) return 0; let m = r * 2; const g = x.geometry, all = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : []; for (const l of all) for (let i = 1, a = l.length && this.map.project(l[0]); i < l.length; i++) { const b = this.map.project(l[i]), dx = b.x - a.x, dy = b.y - a.y, q = dx * dx + dy * dy, k = q ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / q)) : 0; m = Math.min(m, Math.hypot(pt.x - a.x - k * dx, pt.y - a.y - k * dy)); a = b; } return Math.max(0, m - 3); };
-    const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : 100) + LABELS.indexOf(x.layer.id) + away(x) * 100;
+    const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : NAMES.includes(x.layer.id) ? 3000 : 100) + LABELS.indexOf(x.layer.id) + away(x) * 100; // the name of a village beside the finger counts less than a lift or run beside it
     f.sort((a, b) => order(a) - order(b));
     return { type: f[0].properties.t, id: f[0].properties.id };
   }
@@ -142,6 +142,7 @@ export class SkiMap {
   /** What was chosen: the lines of a lift or run, or a ring around a place among its neighbours. */
   setPicked(lines, at = null) { this.#set('picked', fc([...(lines || []).map((l) => line(l)), ...(at ? [point(at)] : [])])); }
   setLang(lang, regions) {
+    if (lang !== this.lang) { this.lang = lang; this.dirty = true; this.#refresh(); }
     this.#set('places', placeFeatures(this.pois, lang, this.towns));
     if (regions) this.#set('regionNames', fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank }))));
   }

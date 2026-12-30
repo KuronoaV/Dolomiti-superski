@@ -5,7 +5,7 @@ const FIVE = 17 * 60; export const offAt = () => { const x = saved.get('offAt');
 /** The end of what is switched on now; for those who start later, three hours. */
 /** Half past midnight is the coming night. */
 const until = (e, m) => (e < 240 && m >= 240 ? e + 1440 : e);
-export const endOfDay = () => { const m = rome().min, e = until(offAt(), m); return Math.floor(Date.now() / 60000) * 60000 + (m >= 240 && m < e ? e - m : 180) * 60000; };
+export const endOfDay = () => { const m = rome().min, e = until(offAt(), m); return Math.floor(Date.now() / 60000) * 60000 + (m < e && (m >= 240 || e < 240) ? e - m : 180) * 60000; };
 /** A time that is already over ends what is running at once. */
 const minutes = (v) => (v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : FIVE), over = (e) => rome().min >= until(e, rome().min);
 function setOff(v) { const e = minutes(v); saved.set('offAt', e === FIVE ? null : e); const end = over(e) ? Date.now() : endOfDay(); if (S.track) { S.track.until = end; saved.set('track', { date: skiDay(), until: end }); } day.offChanged(end); redraw('day', 'friends'); }

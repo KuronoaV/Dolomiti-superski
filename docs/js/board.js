@@ -14,7 +14,7 @@ export function ranked(rows, key) {
 /** Where to meet, from a note: the name of a place on the map, its position, the time in minutes of the day or null, and when that was decided. x: it was called off. */
 export function readMeet(m, made) {
   const at = num(m?.a, 1.6e9, made); if (at === null) return null; if (m.x) return { x: 1, at };
-  const lon = num(m.p?.[0], -180, 180), lat = num(m.p?.[1], -90, 90), n = text(m.n, 40); if (lon === null || lat === null || !n) return null;
+  const lon = num(m.p?.[0], -180, 180), lat = num(m.p?.[1], -90, 90), n = text(m.n, 72); if (lon === null || lat === null || !n) return null;
   return { at, n, p: [lon, lat], z: num(m.z, -500, 9000), t: Number.isInteger(m.t) ? num(m.t, 0, 1439) : null };
 }
 /** It holds until an hour after its time, or until the end of the day. min: minutes of the day now */

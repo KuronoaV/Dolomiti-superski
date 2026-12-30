@@ -383,11 +383,11 @@ NAMES = {
 }
 # German names shown on the map and what the official record calls the same lift or run in Italian (Open Data Hub, titles read one by one on 2026-12-29); never our own translation
 ITALIAN = {
-    "Seiseralmbahn": "Siusi - Alpe di Siusi", "Tiers am Rosengarten - Frommeralm": "Tires", "Dorflift Kastelruth": "Skilift Castelrotto", "Dorfabfahrt": "Skilift Castelrotto", "Welschnofen - Frommer Alm": "Nova Levante - Malga Frommer",
+    "Seiseralmbahn": "Siusi - Alpe di Siusi", "Tiers am Rosengarten - Frommeralm": "Tires", "Dorflift Kastelruth": "Skilift Castelrotto", "Dorfabfahrt": "Castelrotto", "Welschnofen - Frommer Alm": "Nova Levante - Malga Frommer",
     "Welschnofen Talabfahrt / Nova Levante": "Nova Levante", "König Laurin": "Re Laurino", "Verbindung Tschein": "Variante Tschein", "Skiweg Messnerjoch": "Pista di collegamento Messnerjoch",
     "Verbindungspiste - Sella Brunech": "Pista di collegamento - Sella Brunech", "Dantercepies-Verbindung": "Dantercepies - collegamento", "Hexe - Puflatsch long": "Strega - Puflatsch lunga",
-    "Randötsch links": "Randötsch a sinistra", "Lüsen": "Luson", "Hasenköpfl": None, "Collegamento Ronc - Furdenan": None,  # None: "Elmo" and "Verbindung Pilat - Furdenan" in OpenStreetMap are not the Italian names
+    "Randötsch links": None, "Lüsen": "Luson", "Hasenköpfl": None, "Collegamento Ronc - Furdenan": None,  # None: "Elmo" and "Verbindung Pilat - Furdenan" in OpenStreetMap are not the Italian names
     "Helm - Stiergarten": "Monte Elmo - Stiergarten", "Stiergarten - Sexten": "Stiergarten - Sesto", "Kristlerhang": "Kristlerhang - Sesto", "Hahnspieleck Var.": "Hahnspieleck - Sesto", "Raut Vierschach": "Raut Versciaco",
-    "Verbindung Helmjet": "Connection Helmjet", "Moos-Sexten 41c": "Moso - Sesto", "Variante Family Drei Zinnen": "Variante Family Tre Cime",
+    "Verbindung Helmjet": "Collegamento Helmjet", "Moos-Sexten 41c": "Moso - Sesto", "Variante Family Drei Zinnen": "Variante Family Tre Cime",
 }
 used = set()  # filled by names.py: an entry that fits nothing any more stops the build

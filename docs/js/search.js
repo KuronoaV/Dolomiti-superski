@@ -12,27 +12,31 @@ const KINDS = [[/^(wc|(public )?toilets?|toilettes?|bagn[oi]( pubblic[oi])?|serv
   [/^((ufficio|uffici|cassa|casse|biglietteria) )?(ski ?pass(es)?|skipasse|biglietteri[ae]|biglietti|cass[ae]|tickets?|ticket (office|desk|shop|machine)s?|ski ?pass (office|desk|machine)s?|kassen?|skipassburo)$/, ['tickets']]];
 const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3, tickets: 4 };
 
-/** A few metres of a run that has a longer part elsewhere are not a run of their own. */
-const scrap = (net, p) => p.len < 120 && net.pistes.some((x) => x !== p && x.len > Math.max(300, p.len * 3) && x.area === p.area && !x.freeride && !x.foot && ((p.ref && x.ref === p.ref) || (p.name && fold(x.name) === fold(p.name))));
+/** A few metres of a run are not a run of their own where a longer part with the same name, or else the same number, lies right beside them: that part, or null. */
+function longPart(net, p) {
+  if (p.len >= 120) return null; const ends = (x) => x.edges.flatMap((i) => [net.nodes[net.edges[i].a], net.nodes[net.edges[i].b]]), own = ends(p), same = (x) => p.name && fold(x.name) === fold(p.name);
+  return net.pistes.filter((x) => x !== p && x.len > Math.max(300, p.len * 3) && x.area === p.area && !x.freeride && !x.foot && !x.connection && ((p.ref && x.ref === p.ref) || same(x)) && ends(x).some((a) => own.some((b) => metres(a.lon, a.lat, b.lon, b.lat) < 300))).sort((a, b) => !!same(b) - !!same(a) || b.len - a.len)[0] || null;
+}
 /** The areas as one says them, for "14 Alta Badia". */
 const WHERE = { gardena: 'val gardena groden gherdeina', badia: 'alta badia', arabba: 'arabba marmolada', fassa: 'val di fassa carezza', kronplatz: 'plan de corones kronplatz', cortina: 'cortina ampezzo', dreizinnen: 'tre cime dolomiti 3 zinnen', civetta: 'civetta zoldo alleghe', sanpellegrino: 'alpe lusia san pellegrino', fiemme: 'val di fiemme obereggen', sanmartino: 'san martino di castrozza passo rolle', pusteria: 'rio pusteria bressanone gitschberg jochtal plose' };
 
 export function buildIndex(net, pois) {
   const items = [], short = new Map(); // the names of such short parts count for the long one
-  for (const p of net.pistes) if (p.name && scrap(net, p)) { const x = net.pistes.filter((y) => y !== p && y.area === p.area && !y.freeride && !y.foot && ((p.ref && y.ref === p.ref) || fold(y.name) === fold(p.name))).sort((a, b) => b.len - a.len)[0]; if (x) short.set(x.id, [...(short.get(x.id) || []), p.name]); }
+  for (const p of net.pistes) if (p.name && p.edges.length && !p.freeride && !p.foot) { const x = longPart(net, p); if (x) short.set(x.id, [...(short.get(x.id) || []), p.name]); }
   for (const l of net.lifts) {
     if (!l.name && !l.ref) continue;
     const m = net.nodes[l.a];
     items.push({ type: 'lift', kind: 'lift', id: l.id, name: l.name, ref: l.ref, area: l.area, p: [m.lon, m.lat], z: m.ele, sub: l.type, other: l.otherRef, alt: Object.values(l.names) });
   }
   for (const p of net.pistes) {
-    if ((!p.name && !p.ref) || p.freeride || p.foot || !p.edges.length || p.connection || scrap(net, p)) continue;
+    if ((!p.name && !p.ref) || p.freeride || p.foot || !p.edges.length || p.connection || longPart(net, p)) continue;
     const top = p.edges.map((i) => net.nodes[net.edges[i].a]).sort((a, b) => b.ele - a.ele)[0];
     items.push({ type: 'piste', kind: 'piste', id: p.id, name: p.name, ref: p.ref, area: p.area, d: p.d, len: p.len, other: p.otherRef, p: [top.lon, top.lat], z: top.ele, alt: [...Object.values(p.names), ...(short.get(p.id) || [])] });
   }
   pois.forEach((o, id) => items.push({ type: 'poi', kind: o.k, id, name: o.n, area: o.a, p: o.p, z: o.z, alt: Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/)), near: o.d, poi: o }));
   for (const i of items) {
-    i.keys = [...new Set([i.name, ...i.alt].filter(Boolean).map(fold).flatMap((k) => [k, saint(k)]))];
+    const digits = (k) => k.replace(/\b(iii|ii|i)\b/g, (x) => x.length); // "Kronplatz 2" is there as "Kronplatz II"
+    i.keys = [...new Set([i.name, ...i.alt].filter(Boolean).map(fold).flatMap((k) => [k, saint(k), digits(k)]))]; i.main = i.type === 'poi' ? i.keys.length : new Set([i.name].filter(Boolean).map(fold).flatMap((k) => [k, saint(k), digits(k)])).size; // the names after these are other titles of a lift or run
     i.tight = i.keys.map((k) => k.replace(/ /g, ''));
     i.num = fold(i.ref).replace(/^0+(?=\d)/, ''); i.num2 = fold(i.other); // the number on older maps
   }
@@ -108,14 +112,14 @@ function find(items, text, { near = null, kinds = null, limit = 30 }, loose) {
       s = Infinity;
       const num = q.replace(/^0+(?=\d)/, '');
       if (i.num && i.num === num) s = 0; else if (i.num2 && i.num2 === num) s = 1;
-      if (area && !loose && i.num === no.replace(/^0+(?=\d)/, '') && area.every((w) => ` ${WHERE[i.area] || ''}`.includes(` ${w}`))) s = 0;
+      if (area && !loose && i.num === no.replace(/^0+(?=\d)/, '') && area.every((w) => ` ${WHERE[i.area] || ''}`.includes(` ${w}`))) s = 2.5; // what is really called that comes first
       if (one && !loose && s > 2 && i.tight.some((k) => k.startsWith(one))) s = 2;
-      if (loose) { for (const k of i.keys) s = Math.min(s, likeness(k, words)); } else for (const k of i.keys) for (const [q, words] of forms) {
-        if (k === q) s = Math.min(s, 0);
-        else if (k.startsWith(q)) s = Math.min(s, 1);
-        else if (words.every((w) => (' ' + k).includes(' ' + w))) s = Math.min(s, 2);
+      if (loose) { for (const k of i.keys) s = Math.min(s, likeness(k, words)); } else i.keys.forEach((k, nth) => { const more = nth < i.main ? 0 : 0.6; for (const [q, words] of forms) { // another title counts a little less than the name on the map
+        if (k === q) s = Math.min(s, more);
+        else if (k.startsWith(q)) s = Math.min(s, 1 + more);
+        else if (words.every((w) => (' ' + k).includes(' ' + w))) s = Math.min(s, 2 + more / 2);
         else if (words.every((w) => k.includes(w) || i.num === w)) s = Math.min(s, 3);
-      }
+      } });
       if (s === Infinity) continue;
     }
     const d = near ? metres(near[0], near[1], i.p[0], i.p[1]) : 0;

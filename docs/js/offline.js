@@ -46,8 +46,7 @@ export class Offline {
   async download(which = 'map') {
     const p = this[which];
     if (p.state === 'loading' || !this.supported) return;
-    await this.check();
-    p.state = 'loading'; p.error = null; this.onChange();
+    p.state = 'loading'; p.error = null; await this.check(); this.onChange(); // from the first moment, so that a second start does not run beside it
     let lock = null; // the phone gives the lock back whenever the app goes to the background
     const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not essential */ } };
     await awake(); document.addEventListener('visibilitychange', awake);

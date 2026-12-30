@@ -109,7 +109,7 @@ const sideways = () => innerWidth >= 640 && innerHeight <= 540;
 export function room() {
   const at = (id) => { const e = $(id), r = e && e.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
   const sheet = $('sheet'), card = at('nav') || at('top'), low = at('navbar') || at('dock');
-  if (sideways()) return { top: 26, bottom: 26, left: Math.max(sheet ? sheet.offsetWidth : 0, card ? card.width : 0) + 28, right: 90 };
+  if (sideways()) return { top: Math.max(26, (at('notes')?.bottom || 0) + 12), bottom: 26, left: Math.max(sheet ? sheet.offsetWidth : 0, card ? card.width : 0) + 28, right: 90 };
   return { top: (card ? card.bottom : 0) + 26, bottom: (sheet ? sheet.offsetHeight + 8 : low ? innerHeight - low.top : 0) + 24, left: 34, right: 92 };
 }
 addEventListener('resize', () => setDock());

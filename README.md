@@ -39,6 +39,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Directions follow the drawn network only.** Two pieces connect where they share a point in OpenStreetMap. Small mapping gaps
   are bridged by short walks that are shown as steps of their own. Directions of pistes are checked against the terrain.
   Freeride, ungroomed and closed ways are never used. A piste of unknown difficulty counts as black unless it is gentle.
+  Less than 80 almost level metres of a harder run beside a lift do not count against the limit. Whoever already stands on a harder run is led down it: nobody is sent off a piste on foot.
   961 pistes are matched with 865 of the 957 active official records; where the two disagree, Dolomiti Superski's record (the one its own map and app show) decides on colour, number and name;
   the number of other maps stays on the page of the run and can be searched. Only a piece that the operator's printed map of this winter shows harder keeps the harder colour. Lifts carry the official number in the same way,
   except Cherz I and II at Arabba: the two records have each other's number there, against both printed maps.
@@ -66,7 +67,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   A lift that ran this season, was reported closed and has had no news for 36 hours is shown as "perhaps closed" (after the storm of 25 December one record stayed closed
   while a web search showed the operators' own pages listing the lift as open; those pages refuse automatic requests). Directions use it only where it saves a quarter of an hour, with a note.
   Runs are the other way round: many were reported closed before the season and never renewed. Run 4 at Arabba is one of them, although the operators
-  (valgardena.it, altabadia.org) showed the Sellaronda open both ways on 28 December. Such a run is used, with a note, only where any other way is up to an hour longer. One reported closed during the season is not used that day.
+  (valgardena.it, altabadia.org) showed the Sellaronda open both ways on 28 December. Such a run is used, with a note, where it saves a quarter of an hour. One reported closed during the season is not used that day.
   The official [live page](https://www.dolomitisuperski.com/en/live-info) blocks automatic requests, so the app links to it.
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
@@ -77,7 +78,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Places to eat.** Price level: usual main course under 15 € (€), 15 to 25 € (€€), over 25 € (€€€), from the place's own menu of 2024 or later.
   Quality: published guide awards with guide and year.
   Opening dates of this winter: the official list of the Val di Fassa huts. Corrections made by checking against the places' own pages are in
-  `scripts/place_fixes.json`. Unknown stays "unknown".
+  `scripts/place_fixes.json`. What is not known is left out.
 - **Offline.** One download of about 36 MB holds the map, 3D terrain, search and directions. The satellite picture is a second, optional download of about 23 MB.
 - **iPhone limits.** The installed app has its own storage, so the download has to happen there. A web app gets no position in the
   background: during navigation the app must stay open. The screen is kept on where iOS allows it (18.4 or later for installed apps).
@@ -123,7 +124,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - Hours are unknown for 69 of 468 lifts. Most are practice lifts; the larger ones are Piz Seteur 2, Fedare - Nuvolao, Croda Negra, Rio Canedo, Castellazzo, Antermoia, Panorama (501),
   Ra Valles - Cima Tofana, Guggenberg, San Marco, Col de Varda, Berglift and La Loita. The app says so at the step.
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
-- About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
+- About 1150 of the 3000 places to eat have a description and about 100 a price. For the rest the page shows the usual price of that kind of place and a button to Google Maps.
 - Opening hours were published for 45 of the 102 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
 - Opening dates are known only for 62 huts of the Val di Fassa, daily hours for about 430 of the 3000 places, 76 of them at the pistes.
@@ -147,6 +148,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Friends:** two phone-sized browsers in one group through relays played by the test: what each sees, what leaves the phone, loss of signal, restart, stop and evening, ranking, meeting point; and by hand through the four real relays with made-up places.
 - **Top speed and tracker:** a simulated skier with known speeds, a noisy GPS, jumps, a cable car and a bus.
 - **Screens, offline, updates, navigation with simulated GPS:** phone-sized Chromium and WebKit (the engine of Safari).
+- **Testers:** on 29 December eight testers used the whole app from different sides (first visit, routes, guidance, friends, offline, looks, code, contents) and reported about 100 faults. They were reproduced and corrected, most with a test of their own (`tests/browser/details.test.cjs`, `tests/routes.test.js`), and the corrections were read by six other reviewers.
 - **Looks:** measured on pictures of the screen: the glass blurs what is behind it (also in Safari on simulated iPhones with iOS 18.6 and 26.2), every word on it
   has enough contrast on the map and on the satellite picture, and every map symbol is centred and has no border.
 - **Safari on a simulated iPhone** (iOS 18.6 and 26.2): start, position, search, directions, navigation, all pages, download, start without a network.
