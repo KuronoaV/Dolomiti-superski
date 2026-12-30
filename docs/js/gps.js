@@ -47,8 +47,10 @@ export const unsure = () => S.gps === 'on' && S.pos?.speed > 1 && S.trail.length
 export async function settle() { for (let i = 0; i < 28 && unsure(); i++) await new Promise((r) => setTimeout(r, 250)); }
 
 const EVENTS = ['deviceorientationabsolute', 'deviceorientation']; let asking = false;
+/** How far the page is turned against the phone. An iPhone never turns it upside down: upright is 0, whatever the browser says of the screen. */
+const turned = () => /iPhone/.test(navigator.userAgent) && innerHeight > innerWidth ? 0 : window.orientation ?? screen.orientation?.angle ?? 0;
 /** Where the phone points, from north: iPhones say it themselves, others only in an event that is measured from north. */
-function pointing(e) { const v = Number.isFinite(e.webkitCompassHeading) ? (e.webkitCompassHeading >= 0 ? e.webkitCompassHeading : null) : e.absolute && Number.isFinite(e.alpha) ? 360 - e.alpha : null; return v === null ? null : (v + (screen.orientation?.angle || 0) + 360) % 360; }
+function pointing(e) { const v = Number.isFinite(e.webkitCompassHeading) ? (e.webkitCompassHeading >= 0 ? e.webkitCompassHeading : null) : e.absolute && Number.isFinite(e.alpha) ? 360 - e.alpha : null; return v === null ? null : (v + turned() + 360) % 360; }
 /** iPhones ask for the compass separately, and only on a tap. */
 export function startCompass(quiet) {
   if (S.compass || asking) return;
@@ -63,7 +65,7 @@ export function startCompass(quiet) {
   };
   const ask = window.DeviceOrientationEvent?.requestPermission;
   if (!ask) { go(); return; }
-  asking = true; ask.call(window.DeviceOrientationEvent).then((r) => { asking = false; if (S.gps === 'off') return; if (r === 'granted') go(); else S.compass = { value: null }; }).catch(() => { asking = false; }); // refused only because the iPhone did not take the press for a tap: asked again with the next one
+  asking = true; ask.call(window.DeviceOrientationEvent).then((r) => { asking = false; if (S.gps === 'off') return; if (r !== 'denied') go(); else S.compass = { value: null }; /* Chrome may say 'prompt' and send the values all the same */ }).catch(() => { asking = false; }); // refused only because the iPhone did not take the press for a tap: asked again with the next one
 }
 // However the position was switched on, the skis show where one looks: the compass comes with the same tap, or with the next.
 addEventListener('click', () => { if (S.gps !== 'off' && !S.compass) startCompass(true); });
