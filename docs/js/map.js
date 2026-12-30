@@ -25,6 +25,9 @@ const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
 const LINES = ['lift', 'piste', 'conn', 'free'], NAMES = ['towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
+/** One of the two skis that show where I am, seen from above; between the bindings stands the measured point. */
+const SKI = '<g transform="translate(X 0)"><path d="M0 2C2.6 4.8 4.6 9 4.5 13.5 4.3 19.5 3.3 24 3.3 29.5S4 42.5 4.2 49C4.2 52.2 2.6 53.5 0 53.5S-4.2 52.2-4.2 49C-4 42.5-3.3 35-3.3 29.5S-4.3 19.5-4.5 13.5C-4.6 9-2.6 4.8 0 2Z"/><rect x="-2.3" y="24" width="4.6" height="10.5" rx="1.5"/></g>';
+
 // Where the mark of a friend may stand, the nearest first: beside, below and above the place.
 export class SkiMap {
   /** regions: [{ id, at, polygons, label, rank }], towns: Map of place id -> rank, photo: finest zoom of the satellite pictures or 0 */
@@ -196,8 +199,8 @@ export class SkiMap {
   setPosition(pos) {
     if (!pos) { this.marker?.remove(); this.marker = null; this.ring = ''; this.#set('accuracy', fc()); return; }
     if (!this.marker) {
-      const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<i></i><b></b>';
-      this.marker = new ml.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pos.lon, pos.lat]).addTo(this.map);
+      const el = document.createElement('div'); el.className = 'me'; el.innerHTML = `<b></b><svg viewBox="0 0 40 58">${SKI.replace('X', '13')}${SKI.replace('X', '27')}</svg>`;
+      this.marker = new ml.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' }).setLngLat([pos.lon, pos.lat]).addTo(this.map);
     }
     const el = this.marker.getElement();
     this.marker.setLngLat([pos.lon, pos.lat]);
