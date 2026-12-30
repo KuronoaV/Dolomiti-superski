@@ -342,8 +342,8 @@ export function toSteps(net, legs) {
       const sameName = q && !foot && ((p.name && fold(p.name) === fold(q.name)) || (p.ref && p.ref === q.ref && (!p.name || !q.name)));
       const sameNo = q && !foot && !sameName && p.ref && p.ref === q.ref && p.area === q.area && p.d === q.d && !forks(net, leg); // on the signs there is only the number
       const same = q && (last.piste === leg.piste || last.legs[last.legs.length - 1].piste === leg.piste || sameName || sameNo || (last.d === p.d && last.unnamed && unnamed && last.connection === p.connection));
-      // A short unnamed connector belongs to the piste before it.
-      const filler = q && unnamed && !foot && leg.len < 120 && limitOf(leg.e) <= Math.max(last.limit, 1);
+      // A short unnamed connector belongs to the piste before it, but not where that one goes on: there it is the turn that has to be told.
+      const filler = q && unnamed && !foot && leg.len < 120 && limitOf(leg.e) <= Math.max(last.limit, 1) && !(leg.len > 30 && q.edges.some((i) => net.edges[i].a === leg.u && net.edges[i] !== leg.e && net.edges[i].len > 60 && usable(net.edges[i])));
       if (same || filler) { extend(last, leg); last.d = Math.max(last.d, p.d); if (sameNo) last.names = true; }
       else push({ k: 'piste', piste: leg.piste, d: p.d, limit: limitOf(leg.e), unnamed, connection: p.connection, foot, len: leg.len, up: leg.up, down: leg.down, t0: leg.t0, t1: leg.t1, line: leg.line, legs: [leg] });
     } else if (leg.k === 'lift') push({ k: 'lift', lift: leg.l.id, rev: leg.rev, len: leg.len, up: 0, down: 0, t0: leg.t0, t1: leg.t1, ride: leg.ride, line: leg.line, to: leg.v, legs: [leg] });

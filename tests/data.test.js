@@ -167,12 +167,18 @@ test('the first page asks for every part of the app at once, not one level after
 
 test('runs drawn from the official register and aerial photos: marked, joined to the network, never uphill', () => {
   const own = net.pistes.filter((p) => p.traced); assert.ok(own.length >= 15, `${own.length}`);
-  assert.ok(own.filter((p) => !p.official).length <= 2, 'with a record of the operator');
+  const arms = own.filter((p) => !p.name); assert.ok(own.filter((p) => !p.official && p.name).length <= 2, 'with a record of the operator');
   for (const p of own) {
-    assert.ok(p.d >= 1 && p.name);
+    assert.ok(p.d >= 1 && (p.name || arms.includes(p)));
     const e = p.edges.map((i) => net.edges[i]), nodes = new Set(e.flatMap((x) => [x.a, x.b])); assert.ok(e.reduce((s, x) => s + x.up, 0) <= 15, `${p.name} climbs`);
     const joined = net.lifts.some((l) => nodes.has(l.a) || nodes.has(l.b)) || net.links.some((l) => nodes.has(l.a) !== nodes.has(l.b)) || net.edges.some((x) => x.piste !== p.id && (nodes.has(x.a) || nodes.has(x.b))); assert.ok(joined, `${p.name} is on its own`);
   }
+});
+test('strips that are mapped only as an area have a line: from one run down to another, on the ground of the area', () => {
+  const arms = net.pistes.filter((p) => p.traced && !p.name); assert.ok(arms.length >= 7);
+  for (const p of arms) { const e = p.edges.map((i) => net.edges[i]), top = e[0].a, foot = e.at(-1).b; assert.ok(net.nodes[top].ele - net.nodes[foot].ele > 8); for (const n of [top, foot]) assert.ok(net.edges.some((x) => x.piste !== p.id && (x.a === n || x.b === n)), `${p.id} ends in the open`); }
+  const down = (from, to) => arms.some((p) => { const e = p.edges.map((i) => net.edges[i]), at = (n, name) => net.edges.some((x) => net.pistes[x.piste].name === name && (x.a === n || x.b === n)); return at(e[0].a, from) && at(e.at(-1).b, to); });
+  for (const [a, b] of [['Diego', 'Col dei Rossi'], ['Col dei Rossi', 'Gherdecia'], ['Valbonetta', 'Malga Ces']]) assert.ok(down(a, b), `${a} - ${b}`);
 });
 test('passes are crossed only at the pass: not in the ski areas beyond the last ridge', () => {
   for (const p of PASSES) for (const [lon, lat] of p.line) assert.ok(lat > 46.43 && lon > 11.6, p.id);

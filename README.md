@@ -57,6 +57,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   links that nobody checks or secures (Cortina) are named so in the step.
 - **Runs that OpenStreetMap does not have:** 45 runs or pieces of runs were drawn for this app from the open run register and aerial photos of the Province of Bolzano, the
   aerial photos of the Province of Trento, Sentinel-2 pictures and, for one link at Falzarego, a public GPS track of OpenStreetMap (`scripts/extra_runs.json`), each checked by a second reading against the operator's record, the printed map and the terrain. Such a line may be some metres off.
+  Seven strips that OpenStreetMap has only as an area, without a line, run through the middle of that area from one run down to the next (Diego to Col dei Rossi, Valbonetta to Malga Ces); found by comparing every mapped area with the lines in it.
 - **Lift hours** come from the official records: the ones of the day whenever there is a signal, the stored ones otherwise. For nine lifts without hours there they were read on the operators' pages. A lift with unknown hours is used only between 9:00 and 16:00.
   The way down is always on skis, also when a lift would be quicker. A lift down is used only where no open, connected piste within the chosen difficulty leads down,
   or where skiing would miss the last lift or the last pass; the page of the route says which. It is allowed only where the map data says so, with a note to ask the staff.

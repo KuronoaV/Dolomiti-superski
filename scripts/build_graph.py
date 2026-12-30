@@ -135,7 +135,9 @@ TRACED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 for k, r in enumerate(TRACED):
     r["way"] = 9_000_000_000_000 + k
     WAY[r["way"]] = dict(type="way", id=r["way"], nodes=[spot(p) for p in r["path"]],
-                         tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], "name": r["name"], **({"piste:ref": r["ref"]} if r["ref"] else {})})
+                         tags={"piste:type": "downhill", "piste:difficulty": {1: "easy", 2: "intermediate", 3: "advanced"}[r["d"]], **({"name": r["name"]} if r["name"] else {}), **({"piste:ref": r["ref"]} if r["ref"] else {})})
+    for w, p in zip(r.get("joins", ()), (r["path"][0], r["path"][-1])):  # a strip between two runs: both get a point where it leaves and where it arrives
+        insert(w, p)
 TRACED_WAYS = {r["way"]: r for r in TRACED}
 fix.ONLY_OPEN |= {r["way"] for r in TRACED if r.get("only_open")}
 fix.DRAWN |= {r["way"] for r in TRACED if r.get("view")}  # shown, never used for directions

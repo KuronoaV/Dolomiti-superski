@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda, startSets, wayHome } from '../docs/js/plan.js';
-import { VALLEY, checkRoute, findRoute, liftWindow, limitOf, ridesDown, usable } from '../docs/js/router.js';
+import { VALLEY, checkRoute, findRoute, liftWindow, limitOf, ridesDown, toSteps, usable } from '../docs/js/router.js';
 import { busStations, crossings, endsFor, findHomes, runEnds, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
@@ -457,3 +457,8 @@ test('the Sellaronda from a run that goes on only as a black one: the limit is t
   const r = planSellaronda(net, adj, 'cw', G(11.69551, 46.42176), T('Selva'), { max: 2, date: DAY, min: 660, rest: true }); assert.deepEqual([r.ok, r.reason, r.needs], [false, 'difficulty', 3]);
 });
 test('up at a pass nobody walks 900 metres', () => { const l = net.lifts.find((x) => x.name === 'Val Setus' && x.area === 'gardena') || net.lifts.find((x) => x.name === 'Val Setus'), q = net.nodes[l.b], r = go(G(q.lon, q.lat, q.ele), T('Selva'), { max: 1 }); assert.ok(r.ok ? r.legs.every((x) => !x.mid || x.len <= 300) : r.reason === 'difficulty', r.reason); });
+test('from the black 9 over the strip to the red 5: the turn is an instruction of its own', () => {
+  const at = (n) => (e) => net.pistes[e.piste].name === n, nine = net.edges.find((e) => at('Diego')(e) && e.len > 100), five = net.edges.find((e) => at('Col dei Rossi')(e) && net.nodes[e.a].ele < 2160 && net.nodes[e.a].ele > 2100);
+  const x = findRoute(net, adj, [{ kind: 'node', n: nine.a }], [{ kind: 'node', n: five.a }], { max: 3 }); assert.ok(x.ok); const s = toSteps(net, x.legs); assert.deepEqual([s[0], s.at(-1)].map((y) => net.pistes[y.piste].name), ['Diego', 'Col dei Rossi']);
+  const turn = x.legs.find((l) => net.pistes[l.piste].traced); assert.ok(turn); assert.ok(s[0].legs.every((l) => l.piste === s[0].piste), 'the first step ends where the 9 is left'); assert.equal(s[1].legs[0], turn);
+});
