@@ -18,7 +18,7 @@ import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './o
 import { Offline } from './offline.js';
 
 /** set by app.js */
-export const app = { changed() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {} };
+export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {} };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
@@ -79,8 +79,8 @@ export function dropRoute() { S.fail = null; if (S.nav) return; S.route = null; 
 /** From a place straight to the way there. The form comes first while something is open: the difficulty was never chosen, or a later start is planned. From the way it is one step back. */
 export function takeMe(i) {
   S.to = i; dropRoute(); if (S.from.type === 'gps') startGps();
-  if (!S.pos || stale()) open('directions'); // the form shows that the position is being looked for
-  if (saved.get('max') && when().now && S.from.type === 'gps') find('route', 'directions', { from: S.from, to: i }); else open('directions');
+  if (saved.get('max') && when().now && S.from.type === 'gps') find('route', 'directions', { from: S.from, to: i });
+  open('directions'); // at once, and it says that the way is being worked out: with a weak signal that takes seconds
 }
 const goTiles = (i, extra) => h('div', { class: 'tiles' }, h('button', { class: 'tile main', id: 'goHere', onclick: () => takeMe(i) }, svg('go', 27), h('span', {}, t('toHere'))), tile(t('fromHere'), () => { S.from = i; dropRoute(); open('directions'); }, 'start', { id: 'fromHere' }), extra);
 const passLine = (l) => { const p = passOf(), c = covered(); if (!p) return null; if (c.has(l.id)) return box('good', 'ticket', t('passYes'), passName()); return (p.ask || []).includes(l.id) ? box('caution', 'ticket', t('passAsk'), passName()) : box('caution', 'ticket', t('passNo'), passName()); };
@@ -118,7 +118,7 @@ PAGES.place = ({ i, back }) => {
     const where = [o.z && !plain ? t('height', { m: `${o.z} m` }) : '', o.d !== undefined && !['town', 'hamlet', 'tickets'].includes(o.k) && !(plain && o.d > 1000) && !food?.f?.includes('piste') ? (o.d < 40 ? t('onPiste') : t('fromPiste', { m: dist(o.d) })) : ''].filter(Boolean).join(', ');
     const said = [where && `${cap(where)}.`, o.k === 'toilets' && o.c && `${t('wcCustomers')}.`].filter(Boolean).join(' ');
     if (sells) { sub = officeSub(o); names = []; }
-    body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : ['town', 'hamlet', 'hut', 'food'].includes(o.k) && tile(t('homeTown'), () => { setHome(sameItem(homeItem(), i) ? null : i); checkHome(true); app.changed(); redraw(); }, sameItem(homeItem(), i) ? 'check' : 'home')));
+    body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : ['town', 'hamlet', 'hut', 'food'].includes(o.k) && tile(t('homeTown'), () => { setHome(sameItem(homeItem(), i) ? null : i); app.changed(); redraw(); app.homeChanged(); }, sameItem(homeItem(), i) ? 'check' : 'home')));
     if (['pharmacy', 'doctor', 'clinic'].includes(o.k) && placeName(o)) body.push(link(reviewsUrl(o), t('hoursOnMaps'), 'clock', { id: 'reviews' }));
     if (food) body.push(eatDetails(o)); else if (sells) body.push(officeDetails(o));
     if (said) body.push(quiet(said));
@@ -150,15 +150,15 @@ export function failText(f, now = false) {
 /** Asked from home, far from the pistes: nothing is wrong, only the start has to be chosen. */
 const farHere = () => S.fail?.reason === 'far' && S.fail.from === 'gps';
 const failBox = (f) => { if (farHere()) return box('caution', 'start', '', t('farFrom'), { id: 'noRoute' }); const x = failText(f, !!when().now); if (f.reason === 'hours' && sameItem(S.to, homeItem())) x.text += ` ${t('homeNoText')}`; return box(f.reason === 'near' ? 'good' : f.reason === 'needGps' || f.reason === 'same' ? 'caution' : 'late', f.reason === 'near' ? 'walk' : 'warn', x.title, x.text, { id: 'noRoute' }); };
-let busy = false;
+/** The search whose answer is awaited: { page }. The newest question counts, never an older one that nobody waits for any more. */
+let asked = null; const busy = (page) => asked?.page === page;
 export async function find(kind, page, job) {
-  if (busy) return;
-  busy = true; S.fail = null; redraw(page);
+  const mine = asked = { page }; S.fail = null; if (S.sheet?.name === page) redraw();
   // Give the screen a moment to show that something is happening.
   await new Promise((r) => setTimeout(r, 30));
-  const at = S.sheet, here = () => (S.sheet === at || S.sheet?.name === page) && (kind === 'tour' || S.to === job.to); // whoever has left the page, or chosen something else on it, is not pulled back
+  if (mine !== asked) return; const at = S.sheet, here = () => (S.sheet === at || S.sheet?.name === page) && (kind === 'tour' || S.to === job.to); // whoever has left the page, or chosen something else on it, is not pulled back
   const r = await plan(kind, { ...job, wanted: here }).catch(() => (S.fail = { ok: false, reason: 'unsafe' }));
-  busy = false; if (S.fail) S.fail.from = job.from.type;
+  if (mine !== asked) return; asked = null; if (S.fail) S.fail.from = job.from.type;
   if (kind === 'tour' && r.reason === 'far' && job.from.type === 'gps') { await find(kind, page, { ...job, from: job.to }); return; } // at home: the circuit from where the day ends
   if (r.ok) { showRoute(); if (job.go) startNav(); return; }
   if (r.reason === 'old') { redraw(page); return; }
@@ -181,7 +181,7 @@ PAGES.directions = () => (S.to ||= homeward(), {
       row({ sign: plainSign('flag'), title: itemName(S.to), sub: t('to'), attrs: { id: 'to' }, onclick: chooseTo }),
       S.to && S.from.type !== 'gps' && row({ sign: plainSign('swap'), title: t('swap'), more: false, attrs: { id: 'swap' }, onclick: () => { [S.from, S.to] = [S.to, S.from]; S.fail = null; redraw(); } })),
     S.fail && failBox(S.fail), maxPicker(), whenPicker(), cells(passRow())],
-  foot: btn('main', t(busy ? 'finding' : farHere() ? 'startPick' : S.to ? 'find' : 'toFirst'), () => { if (!S.to) { chooseTo(); return; } if (farHere()) { chooseFrom(); return; } saved.set('max', S.max); find('route', 'directions', { from: S.from, to: S.to }); }, S.to ? 'go' : 'flag', { id: 'find', disabled: busy }), // never a dead button: it always does the next thing
+  foot: btn('main', t(busy('directions') ? 'finding' : farHere() ? 'startPick' : S.to ? 'find' : 'toFirst'), () => { if (!S.to) { chooseTo(); return; } if (farHere()) { chooseFrom(); return; } saved.set('max', S.max); find('route', 'directions', { from: S.from, to: S.to }); }, S.to ? 'go' : 'flag', { id: 'find', disabled: busy('directions') }), // never a dead button: it always does the next thing
 });
 
 // ---------------------------------------------------------------- the route found
@@ -193,6 +193,11 @@ function passBox(p, label = 'lastPass') {
   return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
 }
 const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
+/** One step of the way on the map; a way on foot, and the last one to the door, from end to end. */
+function see(r, i) {
+  const s = r.steps[i], a = i ? r.steps[i - 1].line.at(-1) : S.routeAt, b = r.steps[i + 1]?.line[0] || S.routeTo.p, line = s?.line.length > 1 ? s.line : [a, b].filter(Boolean);
+  S.sheet.big = false; redraw(); if (!S.map) { app.noMap(); return; } S.map.setCurrent(s || null); S.map.fit(line, room(), 16.5);
+}
 PAGES.route = () => {
   const r = S.route; if (!r) return { title: '', body: [] };
   const c = closedNow(r.date), avoided = S.shut.lifts.size + new Set([...S.shut.pistes].map((id) => wholeRun(id)[0].id)).size, a = S.homeAfter, doubts = [...new Set(r.legs.filter((l) => (l.k === 'lift' && c.doubt.has(l.l.id)) || (l.k === 'piste' && c.doubtPistes.has(l.piste) && (l.len > 100 || r.steps.some((s) => s.piste === l.piste)))).map((l) => (l.k === 'lift' ? liftName(l.l) : pisteName(pisteOf(l.piste)))))], worst = Math.max(0, ...r.steps.filter((s) => s.k === 'piste' && !s.legs.every((l) => l.e && level(l.e))).map((s) => s.d));
@@ -215,7 +220,7 @@ PAGES.route = () => {
       avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
       r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
       h('h3', { class: 'h', id: 'stepsHead' }, t('steps')),
-      h('div', { id: 'steps' }, cells(r.steps.map((s) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => { if (s.line.length > 1) { S.sheet.big = false; redraw(); S.map?.setCurrent(s); S.map?.fit(s.line, room()); } } }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false }))),
+      h('div', { id: 'steps' }, cells(r.steps.map((s, i) => { const x = stepText(s); return row({ sign: x.sign, title: x.title, sub: x.sub, right: hm(s.t0), more: false, onclick: () => see(r, i) }); }), row({ sign: h('span', { class: 'sign goal' }, svg('flag', 24)), title: itemName(S.routeTo), right: hm(r.arrive), more: false, onclick: () => see(r, r.steps.length) }))),
       quiet([`${t('signsShort')}.`, S.routeBlind && t('notChecked'), t('timesSlow'), r.useHours ? oldHours(r.legs.filter((l) => l.k === 'lift').map((l) => l.l)) : t('offSeason'), r.useHours && r.noHours.length > 0 && t('someHoursUnknown', { n: r.noHours.map((i) => liftName(liftOf(i))).join(', ') })].filter(Boolean).join(' '))],
     foot: [btn('', t(S.sheet?.big ? 'mapT' : 'preview'), () => { const big = S.sheet.big = !S.sheet.big; redraw(); const el = document.getElementById('sheet'), s = document.getElementById('stepsHead'); if (!big) el.querySelector('.body').scrollTop = 0; else if (s.getBoundingClientRect().top > el.querySelector('.body').getBoundingClientRect().top) showRow(el, s, 6); }, S.sheet?.big ? 'peaks' : 'list', { id: 'allSteps', style: 'width:auto;flex:none' }), btn('main', t('start'), startNav, 'located', { id: 'startNav' })],
   };
@@ -225,7 +230,7 @@ PAGES.route = () => {
 const chooseEnd = () => open('homepick', { back: 'sellaronda', ring: true });
 PAGES.sellaronda = () => {
   const home = homeItem(), ok = ringHome(), local = passOf(), late = S.fail?.reason === 'tour' && ok;
-  const rest = (cls, text) => btn(cls, text, () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), late ? 'home' : 'undo', { id: 'findRest', disabled: !ok || busy });
+  const rest = (cls, text) => btn(cls, text, () => find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir, rest: true }), late ? 'home' : 'undo', { id: 'findRest', disabled: !ok || busy('sellaronda') });
   return {
     title: t('sellaronda'), sub: t('srRule'), body: [
       group(t('whichWay'), seg('dir', [['cw', h('span', {}, t('orange'), h('small', {}, t('cw'))), h('span', { style: 'color:#c04e00' }, svg('cw', 32, 2.6))], ['ccw', h('span', {}, t('green'), h('small', {}, t('ccw'))), h('span', { style: 'color:#006b2c' }, svg('ccw', 32, 2.6))]], S.dir, (d) => { S.dir = d; S.fail = null; redraw(); }, 'dir')),
@@ -235,11 +240,11 @@ PAGES.sellaronda = () => {
       local ? cells(row({ sign: plainSign('ticket'), title: t('passSr'), sub: passName(), onclick: () => open('pass', { back: { ...S.sheet } }) })) : null,
       S.fail && failBox(S.fail), late && rest('main', t('takeHome', { h: itemName(ok) })), maxPicker(), whenPicker(), box('', 'info', '', t('srIntro')),
       !late && [rest('', t('wayHome')), quiet(t('wayHomeHint'))]],
-    foot: btn('main', t(busy ? 'finding' : ok ? 'showRoute' : 'homeFirst'), () => (ok ? find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }) : chooseEnd()), ok ? 'loop' : 'home', { id: 'find', disabled: busy }),
+    foot: btn('main', t(busy('sellaronda') ? 'finding' : ok ? 'showRoute' : 'homeFirst'), () => (ok ? find('tour', 'sellaronda', { from: S.srFrom, to: ok, dir: S.dir }) : chooseEnd()), ok ? 'loop' : 'home', { id: 'find', disabled: busy('sellaronda') }),
   };
 };
 PAGES.homepick = (arg = {}) => {
-  const back = arg.back ? () => open(arg.back, arg.arg) : null, now = homeItem(), done = (i) => { setHome(i); checkHome(true); app.changed(); if (back) back(); else close(); };
+  const back = arg.back ? () => open(arg.back, arg.arg) : null, now = homeItem(), done = (i) => { setHome(i); app.changed(); app.homeChanged(); if (back) back(); else close(); };
   const areas = arg.ring ? RING : AREAS, all = homePlaces();
   return { title: t('homeTown'), sub: t('homeHint'), back, body: [
     cells(row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),

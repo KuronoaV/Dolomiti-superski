@@ -1,7 +1,7 @@
 // One sheet of glass at a time: part of the screen for a place or a route, nearly all of it for lists and forms.
 import { S, $, ios } from './core.js';
 import { t } from './i18n.js';
-import { h, svg } from './ui.js';
+import { h, svg, holding, after } from './ui.js';
 
 /** Pages: name -> (arg) => { title, sub, part, body, foot, close, after } */
 export const PAGES = {};
@@ -16,7 +16,11 @@ for (const e of ['keydown', 'pointerdown']) addEventListener(e, () => { keys = e
 function aim(el) { if (!el) return; if (!keys) { el.classList.add('aim'); el.addEventListener('blur', () => el.classList.remove('aim'), { once: true }); } el.focus({ preventScroll: true }); }
 /** A page exchanged under the finger stops the scrolling and loses the tap: news from outside waits until the finger is off and the list stands still. */
 let finger = 0, still = 0, later = false;
-for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(e, (x) => { finger = x.touches.length ? Date.now() : 0; still = Date.now(); }, { capture: true, passive: true });
+for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(e, touching, { capture: true, passive: true });
+function touching(x) {
+  finger = x.touches.length ? Date.now() : 0; still = Date.now();
+  if (x.type === 'touchstart') for (const e of ['touchend', 'touchcancel']) x.target.addEventListener(e, touching, { once: true, passive: true }); // on the element itself: once it has left the page its touch ends nowhere else
+}
 for (const e of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(e, (x) => { if (x.pointerType !== 'touch') finger = e === 'pointerdown' ? Date.now() : 0; }, true); // a mouse or a pen
 /** The button under the finger is gone: its end of the touch does not reach the page any more. */
 export const letGo = () => { finger = 0; };
@@ -42,7 +46,8 @@ export const isOpen = (...names) => !!S.sheet && names.includes(S.sheet.name);
 /** With names: news from outside (status, position). It waits while somebody types: a new field would close the keyboard in the middle of a word. */
 export function redraw(...names) {
   if (!S.sheet || (names.length && !names.includes(S.sheet.name))) return;
-  if (names.length && busy()) { if (!later) { later = true; setTimeout(settle, 200); } return; }
+  // The answer to a tap itself does not wait.
+  if (names.length && window.event?.type !== 'click' && busy()) { if (!later) { later = true; setTimeout(settle, 200); } return; }
   const a = document.activeElement;
   if (!names.length || !typing(a) || !$('sheet')?.contains(a)) { draw(false); return; }
   if (!a.dataset.wait) { a.dataset.wait = 1; a.addEventListener('blur', () => setTimeout(() => { delete a.dataset.wait; redraw(S.sheet?.name); }, 400), { once: true }); } // after the tap that ended the typing
@@ -85,8 +90,11 @@ function drag(head, el, { grow, shrink }) {
 /** Brings a row of a long page into view, `above` pixels below the top. */
 export function showRow(el, row, above = 0) { const b = el.querySelector('.body'); if (row) b.scrollTop += row.getBoundingClientRect().top - b.getBoundingClientRect().top - above; }
 
+let docking = 0;
 /** Buttons at the side stand above whatever is at the bottom of the screen. */
+after.filled = () => requestAnimationFrame(setDock);
 export function setDock() {
+  if (holding()) { clearTimeout(docking); docking = setTimeout(setDock, 120); return; } // no button moves away under a finger
   const el = S.sheet ? $('sheet') : $('navbar') || $('dock'), root = document.documentElement;
   if (el) place();
   if (!el || (S.sheet && root.dataset.sheet === 'tall')) return;

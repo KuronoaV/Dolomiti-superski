@@ -95,8 +95,27 @@ const comma = (s) => (getLang() === 'it' ? s.replace('.', ',') : s);
 export const dist = (m) => (m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${comma((m / 1000).toFixed(m < 9950 ? 1 : 0))} km`);
 export const mb = (n) => `${Math.max(1, Math.round(n / 1e6))}\u00a0MB`;
 
-/** Replaces the children of an element only when `key` changed, so that a tap is never lost to a redraw. */
+/**
+ * While a finger is on a button nothing is built anew, anywhere: a button that is exchanged, or another one that appears, can cost the tap on an iPhone.
+ * News waits for the click that follows the touch, a moment when none comes, and never longer than a second and a half. A finger that moves the map holds nothing back.
+ */
+let held = null, since = 0; const news = new Map(), LONGEST = 1500;
+export const after = { filled() {} };
+export const holding = () => !!held && Date.now() - since < LONGEST;
+function release() { held = null; if (!news.size) return; for (const [el, [key, build]] of [...news]) { news.delete(el); fill(el, key, build); } after.filled(); }
+if (globalThis.addEventListener) {
+  addEventListener('touchstart', (e) => {
+    const on = e.target; if (!on.closest?.('#ui button, #ui a, #map button')) return;
+    held = on; since = Date.now(); setTimeout(() => { if (held === on && !holding()) release(); }, LONGEST + 20);
+    const up = () => { const due = Date.now() + 350; let owed = true; const wait = () => { if (held !== on) return; if (owed && Date.now() - due > 100) { owed = false; setTimeout(wait, 200); } else release(); }; setTimeout(wait, 350); }; // a phone that was busy gets time for the click it still owes
+    for (const k of ['touchend', 'touchcancel']) on.addEventListener(k, up, { once: true, passive: true }); // on the element itself: once it has left the page its events reach nobody else
+  }, { capture: true, passive: true });
+  addEventListener('click', () => { held = null; if (news.size) setTimeout(release, 0); }, true); // what the tap itself changes is drawn at once
+}
+/** Replaces the children of an element only when `key` changed, and never under a finger. */
 export function fill(el, key, build) {
-  if (!el || el.dataset.key === key) return;
-  el.dataset.key = key; el.replaceChildren(...[build()].flat(3).filter(Boolean));
+  if (!el) return;
+  if (el.dataset.key === key) { news.delete(el); return; }
+  if (el.firstChild && holding()) { news.set(el, [key, build]); return; }
+  news.delete(el); el.dataset.key = key; el.replaceChildren(...[build()].flat(3).filter(Boolean));
 }

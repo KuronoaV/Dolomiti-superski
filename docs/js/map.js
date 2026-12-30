@@ -53,8 +53,8 @@ export class SkiMap {
     });
     // Tilting starts the terrain; back near flat it is switched off again to save battery and memory.
     map.on('pitchstart', () => { if (!this.is3d && !this.flattening) this.#terrain(true); });
-    map.on('pitch', () => { const up = map.getPitch() > 8; if (up !== this.is3d && !this.flattening) { this.is3d = up; onMode(up); } });
-    map.on('pitchend', () => { if (!this.flattening && !this.tracking && map.getPitch() < 15) this.flat(); });
+    map.on('pitch', (e) => { if (!e.originalEvent) return; const up = map.getPitch() > 8; if (up !== this.is3d && !this.flattening) { this.is3d = up; onMode(up); } });
+    map.on('pitchend', (e) => { if (e.originalEvent && !this.flattening && !this.tracking && map.getPitch() < 15) this.flat(); });
     map.on('click', (e) => onPick(this.pick(e.point), [e.lngLat.lng, e.lngLat.lat]));
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) { this.tracking = false; onMoveByUser(ev); } });
     const resize = () => map.resize();
@@ -62,11 +62,12 @@ export class SkiMap {
   }
 
   #set(source, data) { this.map.getSource(source)?.setData(data); }
-  #refresh() {
+  /** sources: the ones that have changed. All of them together cost a slow phone a third of a second, during which no button answers. */
+  #refresh(sources = ['pistes', 'numbers', 'lifts', 'liftNames', 'stations']) {
     if (!this.ready || (!this.pass && !this.off && !this.dirty)) return;
     this.dirty = !!(this.pass || this.off);
     const f = skiFeatures(this.net, { covered: this.pass?.covered, usable: this.pass?.pistes, off: this.off, lang: this.lang });
-    for (const k of ['pistes', 'numbers', 'lifts', 'liftNames', 'stations']) this.#set(k, f[k]);
+    for (const k of sources) this.#set(k, f[k]);
   }
 
   #terrain(on) {
@@ -74,14 +75,14 @@ export class SkiMap {
     if (on !== has) this.map.setTerrain(on ? { source: 'terrain', exaggeration: 1.15 } : null);
   }
   flat(ms = 500) {
-    const map = this.map; this.flattening = true; this.is3d = false; this.onMode(false);
+    const map = this.map; this.flattening = false; map.stop(); this.flattening = true; this.is3d = false; this.onMode(false);
     map.once('moveend', () => { this.#terrain(false); this.flattening = false; });
     map.easeTo({ pitch: 0, duration: map.getPitch() < 1 ? 0 : ms });
   }
   toggle3d() {
     if (this.is3d) return this.flat();
-    this.#terrain(true); this.is3d = true; this.onMode(true);
-    this.map.easeTo({ pitch: 62, zoom: Math.max(this.map.getZoom(), 12.2), duration: 1100 });
+    this.map.stop(); this.is3d = true; this.onMode(true); // the button first: the first picture with the terrain takes long
+    requestAnimationFrame(() => setTimeout(() => { if (!this.is3d) return; this.#terrain(true); this.map.easeTo({ pitch: 62, zoom: Math.max(this.map.getZoom(), 12.2), duration: 1100 }); }, 0));
   }
   setPhoto(on) { this.photo = on; setPhoto(this.map, on); }
 
@@ -101,7 +102,12 @@ export class SkiMap {
     for (const id of ['base', 'hill', 'terrain', 'sat']) if (map.getSource(id)) try { map.refreshTiles(id, ids); } catch { /* not in use now */ }
   }
   /** Lifts not to use: reported closed or avoided by the skier. */
-  setOff(set) { this.off = set && set.size ? set : null; this.#refresh(); }
+  setOff(set) {
+    const key = set ? [...set].sort((a, b) => a - b).join() : ''; if (this.ready && key === this.offIs) return; if (this.ready) this.offIs = key;
+    this.off = key ? set : null; this.#refresh(['lifts', 'liftNames', 'stations']); // a closed lift changes no run
+  }
+  /** A finger is on a button: the camera stands still until the button has answered. */
+  hold(on) { clearTimeout(this.letting); if (on) { this.held = true; if (this.tracking && !this.flattening && this.map.isMoving()) this.map.stop(); } this.letting = setTimeout(() => { this.held = false; }, on ? 1500 : 250); }
 
   pick(pt) {
     const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], far = this.map.getZoom() < 10.5;
@@ -166,6 +172,7 @@ export class SkiMap {
   }
   /** Standing still, in a queue for example: when nothing would visibly move, nothing is drawn and the battery is left alone. */
   #ease(p, to, how) {
+    if (this.held && this.tracking) return; // the next position moves it on
     const map = this.map, q = map.project(p), { clientWidth: w, clientHeight: h } = map.getContainer(), turn = Math.abs((to.bearing - map.getBearing() + 540) % 360 - 180);
     if (Math.hypot(q.x - w / 2 - to.offset[0], q.y - h / 2 - to.offset[1]) < 6 && turn < 2 && Math.abs(to.zoom - map.getZoom()) < 0.02 && Math.abs(to.pitch - map.getPitch()) < 1) return;
     map.easeTo({ center: p, ...to, ...how });
@@ -173,7 +180,8 @@ export class SkiMap {
   /** What was tapped stays in sight when a sheet comes up over it. */
   reveal(p, { bottom = 0, left = 0 }) { const q = this.map.project(p), x = left > 90 ? Math.min(0, q.x - left) : 0, y = Math.max(0, q.y - (this.map.getContainer().clientHeight - bottom - 24)); if (x || y) this.map.panBy([x, y], { duration: 350 }); }
   center() { const c = this.map.getCenter(); return [c.lng, c.lat]; }
-  zoomBy(d, at) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: at ? 500 : 250, ...(at && { center: at }) }); }
+  /** Tapped quickly several times: each tap counts from where the last one leads, not from where the map is on its way there. */
+  zoomBy(d, at) { const map = this.map, now = performance.now(), z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), (this.goal && now < this.goal.until ? this.goal.z : map.getZoom()) + d)); this.goal = { z, until: now + 300 }; map.easeTo({ zoom: z, duration: at ? 500 : 250, ...(at && { center: at }) }); }
   north() { this.map.easeTo({ bearing: 0, duration: 400 }); }
 
   /** Navigation camera: keeps the skier in the lower part of the free space, the way ahead pointing up. */

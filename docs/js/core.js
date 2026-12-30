@@ -110,7 +110,7 @@ export const item = (type, id) => S.index.find((i) => i.type === type && i.id ==
 export const eatOf = (o) => (o && o.e !== undefined && S.eat && S.eat.places[o.e]) || null;
 
 // ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position
-export const homePlaces = () => findHomes(S.index);
+let places = null, placesOf = null; export const homePlaces = () => { if (placesOf !== S.index) { placesOf = S.index; places = findHomes(S.index); } return places; };
 let homeKey = null, homeHit = null;
 export function homeItem() {
   const w = S.home; if (!w || !S.index) return null;

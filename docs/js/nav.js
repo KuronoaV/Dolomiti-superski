@@ -289,17 +289,17 @@ function noWay(n, r, byHand = false) {
   const { text } = failText(r, true), key = r.reason + text.replace(/\d+/g, ''); n.finding = false;
   if (byHand !== 'shut') { n.no = r; n.noAt = here(); }
   if (byHand || key !== n.why) speak(text);
-  if (byHand && !n.view.lost) toast(text, 8000); // still on the old way: its card stays, the answer stands beside it
+  if (byHand) toast(text, 8000); // still on the old way: its card stays, the answer stands beside it
   n.why = key; show(true);
 }
 export async function reroute(byHand = false, why = '') {
   const n = S.nav, since = Date.now() - (n?.tried || 0); if (!n) return;
-  if (working) { if (byHand === true) { n.wanted = true; close(); } return; } // the answer follows as soon as the running search has ended
+  if (working) { if (byHand === true) { n.wanted = true; close(); toast(t('finding'), 15000); } return; } // the answer follows as soon as the running search has ended
   // Without a way out: try again quietly, after a minute or some distance.
   if ((!byHand || byHand === 'ride') && (since < 15000 || (n.no && since < 60000 && metres(...here(), ...n.noAt) < 150))) return;
   const calm = !byHand && (n.view.joined || n.quiet) && slowly(n); working = true; n.tried = Date.now();
   try {
-    if (byHand === true) { close(); if (!(await needPosition())) { if (S.gps !== 'off') toast(t('gpsFail'), 7000); return; } } else if (!byHand && !n.no) { n.finding = true; if (n.view.joined && !calm) speak(t('sayLost'), true); show(true); }
+    if (byHand === true) { close(); toast(t('finding'), 15000); if (!(await needPosition())) { if (S.gps !== 'off') toast(t('gpsFail'), 7000); return; } } else if (!byHand && !n.no) { n.finding = true; if (n.view.joined && !calm) speak(t('sayLost'), true); show(true); }
     if (navigator.onLine && S.nav === n) await Promise.race([status.refresh(), new Promise((r) => setTimeout(r, 1200))]);
     if (S.nav !== n) return; const at = n.to.now?.(), to = at ? { ...n.to, ...at } : n.to; // a friend: where they are now
     // On a lift nobody can turn round: plan from the next station.
@@ -321,7 +321,7 @@ export async function reroute(byHand = false, why = '') {
     if (ride) { sit(ride, `${t('sayStayOn', { l: callName(ride.lift) })} ${longer}`.trim()); if (longer) toast(`${why} ${longer}`.trim(), 8000); } else { if (byHand || longer) toast(`${why} ${longer || t('newRoute')}`.trim(), why || longer ? 8000 : 2500); if (!S.nav.quiet) speak(`${t('sayNew')} ${longer} ${spokenStep(r.steps[0])}`.replace('  ', ' ')); }
     S.nav.said.add('go0'); show(true); nav.changed();
   } finally {
-    working = false;
+    working = false; if (!n.wanted && $('toast')?.textContent === t('finding')) $('toast').remove();
     if (S.nav === n && n.wanted) { n.wanted = false; reroute(true); }
   }
 }
@@ -330,7 +330,7 @@ export async function reroute(byHand = false, why = '') {
 function card() {
   const n = S.nav, v = n.view, steps = n.route.steps, s = steps[n.step], x = steps[n.step + 1], on = sure(), shut = shutLift(), kids = [];
   const big = (sign, far, what, sub) => h('div', { class: 'main' }, sign, h('div', { class: 'words' }, far && h('div', { class: 'far', id: 'navFar' }, far), h('div', { class: 'what', id: 'navText' }, what), sub && h('div', { class: 'sub' }, sub)));
-  const now = (y, extra) => h('button', { class: 'now', onclick: () => open('navlist') }, y.sign, h('span', {}, h('em', {}, `${extra} `), y.name || y.title), svg('next', 20));
+  const now = (y, extra) => h('button', { class: 'now', id: 'navNow', onclick: () => open('navlist') }, y.sign, h('span', {}, h('em', {}, `${extra} `), y.name || y.title), svg('next', 20));
   if (n.done) return [big(h('span', { class: 'sign xl goal' }, svg('flag', 46)), null, t('arrived'), n.gone || itemName(n.to)), h('div', { class: 'steer' }, n.gone && !n.goneOff && h('button', { id: 'follow', onclick: () => reroute(true) }, svg('refresh', 24), t('movedNew')), h('button', { id: 'navDone', onclick: endNav }, svg('check', 26), t('end')))];
   if (n.on) return [big(h('span', { class: 'sign lift xl' }, svg(LIFT_ICON[n.on.lift.type] || 'chair', 48)), dist(n.on.left), onText(n.on)), !n.on.stay && now(stepText(s, 's'), `${t('thenT')}:`)];
   if (n.finding && v.lost) return [big(h('span', { class: 'turn' }, svg('refresh', 46)), null, t('offRoute'))];
@@ -350,7 +350,7 @@ function card() {
     if (x) kids.push(now(stepText(x, 's'), `${t('thenT')}:`));
     if (on && away) kids.push(h('div', { class: 'steer' }, h('button', { id: 'recalc', onclick: () => reroute(true) }, svg('refresh', 24), t('routeHere')), h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 24))));
   }
-  if (!on) kids.push(h('div', { class: 'sub', role: 'status' }, live() ? t(S.pos.accuracy > 1000 ? 'roughGps' : 'weakHand') : S.gps === 'wait' ? t('waitGps') : S.pos ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : t('byHand')), h('div', { class: 'steer' }, h('button', { id: 'navPrev', 'aria-label': t('prevStep'), onclick: () => goStep(n.step - 1) }, svg('prev', 26)), n.step === steps.length - 1 ? h('button', { id: 'navNext', onclick: finishByHand }, svg('flag', 24), t('end')) : h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 26))));
+  if (!on) kids.push(h('div', { class: 'sub', role: 'status' }, live() ? t(S.pos.accuracy > 1000 ? 'roughGps' : 'weakHand') : S.gps === 'wait' ? t('waitGps') : S.pos ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : t('byHand')), h('div', { class: 'steer' }, n.step > 0 && h('button', { id: 'navPrev', 'aria-label': t('prevStep'), onclick: () => goStep(n.step - 1) }, svg('prev', 26)), n.step === steps.length - 1 ? h('button', { id: 'navNext', onclick: finishByHand }, svg('flag', 24), t('end')) : h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 26))));
   else if (v.weak) kids.push(h('div', { class: 'sub', role: 'status' }, t('weakGps')));
   return kids;
 }
@@ -443,8 +443,9 @@ export function pocket() {
   $('ui').append(h('div', { id: 'pocket' }, h('div', { id: 'pocketText' }), h('div', {}, h('p', { id: 'pocketNote' }, t(!S.nav ? 'pocketPlain' : S.voice ? 'pocketNote' : 'pocketMute')), h('div', { style: 'height:14px' }), hold)));
   pocketText();
 }
-export function unpocket() {
-  const veil = h('div', { style: 'position:fixed;inset:0;z-index:9' }); $('pocket')?.replaceWith(veil); setTimeout(() => veil.remove(), 500); // the last taps are not meant for the buttons below
+export function unpocket(seen = false) {
+  // The finger that held the button is still on the glass: it is not meant for what lies below. Nothing is in the way when the screen opens by itself.
+  const dark = $('pocket'), hold = $('pocketOff'); if (seen === true || !hold?.classList.contains('hold')) dark?.remove(); else { const veil = h('div', { style: 'position:fixed;inset:0;z-index:9' }), off = () => veil.remove(); dark.replaceWith(veil); setTimeout(off, 500); hold.addEventListener('touchend', () => setTimeout(off, 60), { once: true }); }
   delete document.documentElement.dataset.pocket; if (!S.nav) keepAwake(!!S.track); else if (S.follow) camera(0);
 }
 
