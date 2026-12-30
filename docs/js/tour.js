@@ -17,7 +17,7 @@ export const ORDER = {
 // one of these lines goes over that pass.
 export const PASSES = [
   { id: 'gardena', name: 'Passo Gardena', it: 'Passo Gardena', line: [[11.8283, 46.5089], [11.8175, 46.5345], [11.8083, 46.5497], [11.8035, 46.5562], [11.812, 46.575], [11.822, 46.6], [11.835, 46.67]] },
-  { id: 'campolongo', name: 'Passo Campolongo', it: 'Passo Campolongo', line: [[11.8283, 46.5089], [11.852, 46.5185], [11.8729, 46.5192], [11.89, 46.5178], [11.905, 46.517], [11.925, 46.5225], [11.955, 46.5245], [11.985, 46.53], [12.1, 46.55]] },
+  { id: 'campolongo', name: 'Passo Campolongo', it: 'Passo Campolongo', line: [[11.8283, 46.5089], [11.852, 46.5185], [11.8729, 46.5192], [11.89, 46.5178], [11.905, 46.517], [11.925, 46.5225], [11.955, 46.5245]] }, // no farther east: beyond it lie Lagazuoi and Cortina, and nobody crosses this pass there
   { id: 'pordoi', name: 'Passo Pordoi', it: 'Passo Pordoi', line: [[11.8283, 46.5089], [11.817, 46.499], [11.8125, 46.4877], [11.8045, 46.4815], [11.812, 46.4715], [11.83, 46.4675], [11.846, 46.4705], [11.87, 46.4625], [11.8865, 46.4565], [11.86, 46.435]] },
   { id: 'sella', name: 'Passo Sella', it: 'Passo Sella', line: [[11.8283, 46.5089], [11.795, 46.5075], [11.7575, 46.5085], [11.741, 46.5145], [11.72, 46.5085], [11.69, 46.4985], [11.655, 46.4965], [11.61, 46.478]] },
 ];
@@ -30,13 +30,13 @@ export const RING = AREAS.slice(0, 4);
 export const HOMES = {
   gardena: ['Selva', 'Santa Cristina', 'Ortisei', 'Compatsch', 'Siusi'], badia: ['Corvara', 'Colfosco', 'La Villa', 'San Cassiano', 'Badia'], arabba: ['Arabba', 'Malga Ciapela'],
   fassa: ['Canazei', 'Alba', 'Campitello', 'Pozza', 'Vigo di Fassa', 'Carezza', 'Nova Levante'], kronplatz: ['Riscone', 'San Vigilio', 'Perca', 'Riopratino', 'Piccolino'], cortina: ['Cortina', 'San Vito di Cadore', 'Misurina'],
-  dreizinnen: ['Sesto', 'Moso', 'San Candido', 'Versciaco di Sotto', 'Padola'], civetta: ['Alleghe', 'Pecol', 'Pescul', 'Palafavera'], sanpellegrino: ['Moena'],
+  dreizinnen: ['Sesto', 'Moso', 'San Candido', 'Versciaco di Sotto', 'Padola'], civetta: ['Alleghe', 'Pecol', 'Pescul', 'Palafavera'], sanpellegrino: ['Moena', 'Falcade', 'Passo San Pellegrino'],
   fiemme: ['Cavalese', 'Obereggen', 'Castelir'], sanmartino: ['San Martino di Castrozza'], pusteria: ['Maranza', 'Valles', "Sant'Andrea"],
 };
 
 /** [{ n: name in the list above, a: area, i: place from the search index }] */
 export const findHomes = (index, areas = AREAS) => areas.flatMap((a) => HOMES[a].map((n) => {
-  const c = index.filter((x) => (x.kind === 'town' || x.kind === 'hamlet') && x.area === a && x.keys.some((k) => k === fold(n) || k.startsWith(`${fold(n)} `)));
+  const c = index.filter((x) => ['town', 'hamlet', ...(n.startsWith('Passo ') ? ['pass'] : [])].includes(x.kind) && x.area === a && x.keys.some((k) => k === fold(n) || k.startsWith(`${fold(n)} `)));
   c.sort((x, y) => (x.kind === 'hamlet') - (y.kind === 'hamlet') || x.near - y.near);
   return { n, a, i: c[0] };
 })).filter((x) => x.i);
@@ -212,6 +212,14 @@ export function busStations(net, place) {
   const st = locate(net, ...place.p, { reach: 0, liftReach: VILLAGE }).stations.filter((x) => x.n === x.l.a && x.l.type !== 'magic_carpet' && Math.abs(net.nodes[x.n].ele - (place.z ?? 0)) < 260);
   return st.slice(0, 8).map((x) => (x.d <= st[0].d + 600 ? x : { ...x, spare: true })); // spare: counts only where the nearest ones lead nowhere (a practice lift on its own)
 }
+const WALKED = 700;
+/** Many huts and passes stand a few minutes on foot from the closest run: that run or station, if it is at about the same height. */
+export function beyond(net, place) {
+  if (!['hut', 'pass', 'peak'].includes(place.kind)) return [];
+  const x = locate(net, ...place.p, { reach: WALKED, liftReach: WALKED }), z = place.z, up = (e, t) => net.nodes[e.a].ele + (net.nodes[e.b].ele - net.nodes[e.a].ele) * t;
+  const all = [...x.edges.filter((y) => z === undefined || Math.abs(up(y.e, y.t) - z) < 130), ...x.stations.filter((y) => z === undefined || Math.abs(net.nodes[y.n].ele - z) < 130)].sort((a, b) => a.d - b.d);
+  return all.filter((y) => y.d <= all[0].d + 150).slice(0, 25); // the closest one may be a run that is often shut
+}
 /** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
 export function endsFor(net, place, around = false) {
   if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
@@ -239,7 +247,7 @@ export function endsFor(net, place, around = false) {
     ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
     ...at, ...own, ...far,
   ];
-  return all.length ? all : busStations(net, place);
+  return all.length ? all : town ? busStations(net, place) : beyond(net, place);
 }
 
 /** Time of the last pass on the way home from here, on the slow, safe estimate. */

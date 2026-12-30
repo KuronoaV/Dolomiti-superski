@@ -110,7 +110,7 @@ PERSON = re.compile(r"\b(dr|dott|dottor|dottoressa)\b\.?", re.I)
 
 # names people use for a place that the map keeps elsewhere: a quarter, the municipality, the plateau, the mountain whose cable car starts there
 ALSO = {("Badia - Abtei", "badia"): "Pedraces; Pedratsches", ("Compatsch", "gardena"): "Alpe di Siusi; Seiser Alm", ("San Martino di Castrozza", "sanmartino"): "Primiero",
-        ("St. Magdalena - Santa Maddalena", "pusteria"): "Funes; Villnöß", ("Pecol", "civetta"): "Val di Zoldo; Zoldo Alto", ("Malga Ciapela", "arabba"): "Marmolada"}
+        ("St. Magdalena - Santa Maddalena", "pusteria"): "Funes; Villnöß", ("Pecol", "civetta"): "Val di Zoldo; Zoldo Alto", ("Malga Ciapela", "arabba"): "Marmolada", ("Alba - Dèlba", "fassa"): "Alba di Canazei"}
 
 out, dropped = [], collections.Counter()
 for p, t in els:
@@ -161,5 +161,10 @@ for r in out:
         dropped["duplicate"] += 1
     else:
         keep.append(r)
+# a building without a name beside the one of the same service that has one, as the three of the ambulance in Cortina: the same station. Two toilets or two
+# defibrillators close together are two things, and doctors have no name here because it was left out: those stay
+for r in [r for r in keep if r["k"] in ("rescue", "clinic") and not r["n"]]:
+    if any(q["n"] and q["k"] == r["k"] and q.get("s") == r.get("s") and dist(q["p"], r["p"]) < 60 for q in keep):
+        keep.remove(r); dropped["part of a named station"] += 1
 json.dump(keep, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(keep), collections.Counter(r["k"] for r in keep), "dropped", dict(dropped))

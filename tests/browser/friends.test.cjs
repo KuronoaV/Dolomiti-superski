@@ -124,8 +124,8 @@ test('the tracker: one tap without a destination, figures and the way done on th
     const kept = await a.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return Object.entries(localStorage).map(([k, v]) => `${k} ${v}`).join('\n'); }), p = fixes[30]; assert.ok(!kept.includes(String(p.lat).slice(0, 6)) && !kept.includes(String(p.lon).slice(0, 6)), kept); assert.match(kept, /^ski\.track \{"date":"2026-12-28","until":\d+\}$/m, 'that it runs, on which day and until when'); assert.ok(!/trace|track/i.test(kept.replace('ski.track', ''))); assert.ok(a.requests.every((u) => !u.includes(String(p.lat).slice(0, 6))));
     await a.page.click('#trkStop'); assert.match(await text(a, '#sheet'), /My day.*5[1-4] km\/h/); assert.equal(await a.state('(S) => [S.gps, !!S.track, S.pos].join()'), 'off,false,'); assert.equal((await line()).length, 1, 'the line stays until it is taken away');
     await a.page.click('#trackClear'); assert.deepEqual(await line(), []); assert.match(await text(a, '#topSpeed'), /5\d/); await a.page.click('#btnClose');
-    // From the page of directions, with the position already on: stopping leaves it on.
-    await a.page.click('#btnGps'); await a.run([{ ...fixes[0], time: fixes.at(-1).time + 400000 }]); await a.page.click('#tabRoute'); await a.page.click('#toTrack'); await a.page.waitForSelector('#trkStop'); assert.equal(await a.page.$('#sheet'), null); await a.page.click('#trkStop'); assert.equal(await a.state('(S) => [S.gps, !!S.track].join()'), 'on,false'); assert.deepEqual(a.errors, []);
+    // With the position already on: stopping leaves it on.
+    await a.page.click('#btnGps'); await a.run([{ ...fixes[0], time: fixes.at(-1).time + 400000 }]); await a.page.click('#btnTrack'); await a.page.waitForSelector('#trkStop'); assert.equal(await a.page.$('#sheet'), null); await a.page.click('#trkStop'); assert.equal(await a.state('(S) => [S.gps, !!S.track].join()'), 'on,false'); assert.deepEqual(a.errors, []);
   } finally { await a.close(); }
 });
 

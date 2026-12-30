@@ -33,6 +33,7 @@ export class Tally {
     while (this.few.length > 2 && f.time - this.few[1].time >= 2900) this.few.shift();
     if (ride) {
       if (this.ride?.id !== ride.lift.id || ride.seen - this.ride.seen > 600000) this.ride = { id: ride.lift.id, from: ride.since, seen: ride.seen };
+      if (this.sat && this.sat.id !== ride.lift.id && !this.sat.fell && ride.since - this.sat.seen < 15000) this.sat.id = ride.lift.id; // two cables side by side: nobody changes lifts within seconds
       this.ride.seen = ride.seen; if (this.sat && ride.seen - this.sat.seen > 600000) this.sat = null;
       if (this.sat?.id === ride.lift.id) { this.sat.seen = ride.seen; this.low = Infinity; } else if (!this.sat && this.rode && Math.abs(ride.since - this.rode) < 120000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.rode = 0; } else if (ride.seen - this.ride.from > 30000) { this.sat = { id: ride.lift.id, seen: ride.seen, fell: 0 }; this.lifts++; this.#again(); }
       this.wait = this.wait.filter((w) => w.time < ride.since - 60000); this.now = null; this.at = null; this.high = null; this.#settle(f.time); return;

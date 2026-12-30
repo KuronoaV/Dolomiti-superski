@@ -23,7 +23,7 @@ versions "Add to Home screen"), then the same download.
   Without a usable position the steps go on by hand.
 - Sellaronda in both directions, with a warning when the last pass may not be crossed by 15:30.
 - Ski passes: Dolomiti Superski or a valley pass. The map dims what the pass does not cover, directions avoid it.
-- 103 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
+- 102 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
@@ -124,9 +124,9 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   Ra Valles - Cima Tofana, Guggenberg, San Marco, Col de Varda, Berglift and La Loita. The app says so at the step.
 - Ski patrol posts were not found in any free source. The app shows doctors, pharmacies, hospitals and first-aid points that are mapped.
 - About 1150 of the 3000 places to eat have a description and about 100 a price. The rest say "unknown".
-- Opening hours were published for 45 of the 103 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
+- Opening hours were published for 45 of the 102 ski pass offices. No office could be proven at Dantercepies, Passo Gardena and Passo Sella.
 - Travel times are estimates for an average skier without queues.
-- Opening dates are known only for 62 huts of the Val di Fassa, daily hours for about 430 of the 3000 places, 80 of them at the pistes.
+- Opening dates are known only for 62 huts of the Val di Fassa, daily hours for about 430 of the 3000 places, 76 of them at the pistes.
 - With a locked phone, or another app in front, a web app gets no position: friends then see the last one. The dark pocket screen keeps the app open instead, at the price of battery.
 - The four relays are run by volunteers without any promise. If all of them are down, friends do not see each other; the one-time message still works.
 

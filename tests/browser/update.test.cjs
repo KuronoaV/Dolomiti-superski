@@ -72,9 +72,9 @@ test.describe('updates', { concurrency: Number(process.env.TABS) || 2 }, () => {
     assert.equal(await p.evaluate(async (path) => { const files = await (await fetch('files.json')).json(); await (await fetch(path)).arrayBuffer(); await new Promise((r) => setTimeout(r, 600)); return !!(await (await caches.open('skimap-files')).match(new URL(`${path}?v=${files[path][0]}`, document.baseURI))); }, PACK), false);
   }));
   test('no signal and nothing downloaded: the gap is explained, satellite pictures give way to the map', T, () => with_(async (app, p, st) => {
-    await app.open(); await app.active(); st.dead = true; await app.state('(S) => S.map.map.jumpTo({ center: [12.13, 46.54], zoom: 12.6 })'); await p.waitForFunction(() => /not saved on the phone/.test(document.getElementById('notes').textContent), null, { timeout: 30000 });
+    await app.open(); await app.active(); st.dead = true; await app.state('(S) => S.map.map.jumpTo({ center: [12.13, 46.54], zoom: 12.6 })'); await p.waitForFunction(() => /Map not saved/.test(document.getElementById('notes').textContent), null, { timeout: 30000 });
     await p.click('#btnPhoto'); await p.waitForFunction(() => /satellite pictures need/.test(document.getElementById('toast')?.textContent), null, { timeout: 30000 }); assert.equal(await app.state('(S) => S.photo'), false);
-    await p.click('#notes .caution'); assert.ok(await p.isVisible('#download'));
+    await p.click('#notes .caution'); assert.ok(await p.isVisible('#download')); // in Safari on an iPhone the menu: the app on the Home Screen has a storage of its own
   }));
   // a small screen: without a graphics card every picture of the 3D map takes seconds
   test('graphics memory taken away in 3D: the map comes back flat and complete', { timeout: 240000, skip: webkit && 'cannot be provoked there' }, () => with_(async (app, p) => {

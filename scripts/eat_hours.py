@@ -3,10 +3,10 @@
 usage: eat_hours.py OSM.json POIS.json EAT.json      (needs: pip install opening-hours-py)
 
 OSM: Overpass answer with tags, centre and meta of places that have opening_hours. h: rows [first day, last day, weekdays, from, to];
-hy: year of the last change or check of the place there. Hours nobody has touched for five years, that cannot be read or that say
-nothing for the winter are left out: the app then says that they are not known.
+hy: year of the last change or check of the place there. Hours nobody has touched for five years, that cannot be read, that say
+nothing for the winter or that are plainly a typing mistake are left out: the app then says that they are not known.
 """
-import collections, datetime as dt, json, re, sys, unicodedata
+import collections, datetime as dt, json, os, re, sys, unicodedata
 from opening_hours import OpeningHours
 from geo import dist
 
@@ -33,11 +33,18 @@ def spans(oh, day):
     return tuple(out)
 
 
-def rows(text):
+def mistaken(by, gourmet):
+    """Open past six in the morning after ("19:30-16:30"), or a day of less than two hours ("07:00-08:00"): only gourmet restaurants have that."""
+    return any(any(a == 0 and 360 < b < 1440 for a, b in s) or s and not gourmet and sum(b - a for a, b in s) < 120 for s in by.values())
+
+
+def rows(text, gourmet=False):
     oh = OpeningHours(text, country="IT")
     by = {d: spans(oh, d) for d in days}
     if not any(by.values()):
         return None
+    if mistaken(by, gourmet):
+        return "mistaken"
     # one pattern per weekday for as long as it holds
     out, open_, week = [], {}, [collections.defaultdict(list) for _ in range(7)]
     for d in days:
@@ -76,24 +83,28 @@ pois, eat = json.load(open(POIS)), json.load(open(EAT)); why = collections.Count
 for e in eat["places"]:
     e.pop("h", None); e.pop("hy", None)
 food = [p for p in pois if "e" in p]
+fixes = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "place_fixes.json")))  # OpenStreetMap still has the name from before
+before = {(name, *where[1:]): where[0] for where, name in fixes["spelling"]}
 for x in json.load(open(OSM))["elements"]:
     t = x["tags"]; p = (x.get("lon") or x["center"]["lon"], x.get("lat") or x["center"]["lat"]); text = t["opening_hours"]
     year = int((t.get("check_date:opening_hours") or t.get("check_date") or x["timestamp"])[:4])
     if year < 2022:
         why["not touched for years"] += 1; continue
     name = {fold(v) for k, v in t.items() if k == "name" or k.startswith("name:") or k == "alt_name"} - {""}
-    near = [q for q in food if dist(p, q["p"]) < 80 and name & {fold(q["n"]), *map(fold, (q.get("nm") or {}).values())}]
+    near = [q for q in food if dist(p, q["p"]) < 80 and name & {fold(q["n"]), *map(fold, (q.get("nm") or {}).values()), fold(before.get((q["n"], *q["p"])))}]
     if not near:
         why["not in the list"] += 1; continue
     if '"' in text or re.search(r"\b(appointment|reservation|prenotazione|anfrage)\b|sunrise|sunset", text):
         why["with a remark"] += 1; continue
+    q = min(near, key=lambda q: dist(p, q["p"])); e = eat["places"][q["e"]]
     try:
-        r = rows(text)
+        r = rows(text, e["t"] == "gourmet")
     except Exception as err:
         why[f"cannot be read ({type(err).__name__})"] += 1; continue
     if not r:
         why["nothing for the winter"] += 1; continue
-    q = min(near, key=lambda q: dist(p, q["p"])); e = eat["places"][q["e"]]
+    if r == "mistaken":
+        why["plainly a mistake"] += 1; print("left out:", q["n"], text); continue
     if q["e"] in taken and e["hy"] >= year:
         continue
     taken.add(q["e"]); e["h"] = r; e["hy"] = year; why["used"] += 1

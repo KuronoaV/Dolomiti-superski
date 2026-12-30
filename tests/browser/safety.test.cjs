@@ -54,7 +54,7 @@ test.describe('safety', { concurrency: Number(process.env.TABS) || 3 }, () => {
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ski.mapTry')).until), soon);
   }));
   test('while a route is open, nothing lies on the buttons of a note', T, () => with_({ prefs: { intro: 1, dest: { date: '2026-12-28', type: 'poi', id: 0 } }, height: 700 }, async (app, p) => {
-    await app.open(); await p.waitForSelector('#resume'); await app.plan('Selva', 'Corvara'); assert.equal(await p.$('#resume'), null); await p.click('#btnClose'); if (await p.$('#dropRoute')) await p.click('#dropRoute'); assert.ok(await p.isVisible('#resume'));
+    await app.open(); await p.waitForSelector('#resume'); await app.plan('Selva', 'Corvara'); assert.equal(await p.$('#resume'), null); await p.click('#btnClose'); if (await p.$('#dropRoute')) await p.click('#dropRoute'); assert.equal(await p.$('#resume'), null, 'another way was the answer');
   }));
   test('no 3D graphics: the buttons say why', T, () => with_({ here: ARABBA, init: '{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : g.call(this, k, ...r); }; }' }, async (app, p) => {
     await p.goto(app.srv.url); await p.waitForSelector('#notes .caution'); await p.click('#btn3d'); assert.match(await p.textContent('#toast'), /cannot draw the map/); await app.plan('Selva', 'Corvara'); assert.ok(await app.state('(S) => S.route.ok'));

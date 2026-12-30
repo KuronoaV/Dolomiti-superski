@@ -9,7 +9,7 @@ run('first start: safety notice, then the whole map with all controls', {}, asyn
   assert.match(await text(p, '#sheet'), /signs, closures and staff always come first.*can contain mistakes.*before they close/);
   await p.click('#introOk'); if (await p.$('#sheet')) await p.click('#btnClose');
   for (const id of ['#btnSearch', '#btnMenu', '#tabRoute', '#tabSr', '#tabEat', '#tabLifts', '#tabSos', '#btnGps', '#btn3d', '#btnPhoto', '#zoomIn', '#zoomOut']) assert.ok(await p.isVisible(id), id);
-  assert.match(await text(p, '#dock'), /signs and closures come first/); assert.match(await text(p, '#dock'), /OpenStreetMap/); assert.equal(await p.title(), 'Dolomiti Ski Map');
+  assert.match(await text(p, '#dock'), /OpenStreetMap/); assert.equal(await p.title(), 'Dolomiti Ski Map');
   const hosts = new Set(app.requests.map((u) => new URL(u).hostname)); hosts.delete('localhost'); hosts.delete(''); assert.deepEqual([...hosts].filter((h) => h !== 'tourism.opendatahub.com'), []);
 });
 
@@ -23,11 +23,11 @@ run('what has to be read once stands in one place, the full credits on a page of
 run('search, a hut, directions with a difficulty limit, step list', { here: SELVA }, async (app, p) => {
   await app.open(); await p.click('#btnSearch'); await p.fill('#q', 'emilio comici'); await p.waitForTimeout(150);
   assert.match(await text(p, '#results'), /Rifugio Emilio Comici/); await p.click('#results button'); assert.match(await text(p, '#sheet h2'), /Rifugio Emilio Comici/);
-  assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.match(await text(p, '#eatHours'), /^(Today .*\(OpenStreetMap, 20\d\d\)|Hours and price unknown.*)$/);
+  assert.match(await p.getAttribute('#reviews', 'href'), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/); assert.doesNotMatch(await text(p, '#sheet'), /unknown/, 'what is not known is left out');
   await p.click('#goHere'); await p.click('#maxDiff [data-value="2"]'); await p.click('#find'); await p.waitForSelector('#startNav');
   const steps = await text(p, '#steps'); assert.match(steps, /Take the gondola Ciampinoi/); assert.match(steps, /(Blue|Red) piste/); assert.ok(!/Black piste/.test(steps));
   assert.ok(await app.state('(S) => S.route.legs.every((l) => l.k !== "piste" || l.e.limit <= 2)'));
-  assert.match(await text(p, '#sheet .body'), /signs and closures come first\. Lift status not checked\. Estimated times/); // no report of the day in this test
+  assert.match(await text(p, '#sheet .body'), /Signs and closures come first\. Lift status not checked\. Estimated times/); // no report of the day in this test
   await p.click('#btnClose'); assert.ok(await p.isVisible('#backroute')); await p.click('#backroute'); assert.ok(await p.isVisible('#startNav'));
   // From now on the limit is known: a place leads straight to the way there, and the form is one step back.
   await p.click('#btnClose'); await p.click('#btnSearch'); await p.fill('#q', 'dantercepies'); await p.waitForTimeout(150); await p.click('#results button'); await p.click('#goHere'); await p.waitForSelector('#startNav'); assert.match(await text(p, '#sheet h2'), /Danterc/);
@@ -49,7 +49,7 @@ run('search: a typing mistake, toilets by the word, the first place of the food 
 });
 run('places to eat: closed today, open in winter, found under another spelling', { locale: 'it-IT' }, async (app, p) => { // 28 December 2026 is a Monday
   await app.open(); await p.click('#tabEat'); const look = async (q) => { await p.fill('#eatQ', q); await p.waitForTimeout(120); const row = await text(p, '#eatList li'); await p.click('#eatList button'); const card = await text(p, '#sheet .body'); await p.click('#btnBack'); return `${row} / ${card}`; };
-  assert.match(await look('Bar Diga'), /Oggi chiuso.* \/ .*Oggi chiuso.*dal 4 dic al 28 mar, chiuso il lunedì, martedì.*Date di apertura/); assert.match(await look('Micheluzzi'), /Aperto dal 5 dic al 31 mar, chiuso il giovedì/);
+  assert.match(await look('Bar Diga'), /Oggi chiuso.* \/ .*Oggi chiuso.*dal 4 dic al 28 mar, chiuso il lunedì e il martedì.*Date di apertura/); assert.match(await look('Micheluzzi'), /Aperto dal 5 dic al 31 mar, chiuso il giovedì/);
   assert.match(await look('Lino Brach'), /Chiuso d’inverno.* \/ .*Chiuso d’inverno/); assert.match(await look('Rudihütte'), /Rudi/); assert.match(await look('Rifugio Pralongia'), /Pralongià/);
 });
 
@@ -147,5 +147,5 @@ run('the hours of the day come from the official source; without it the stored o
   await app.open(); const open = async (q, n) => { await p.click('#tabLifts'); await p.waitForSelector('#statusTimes'); await p.fill('#liftQ', q); await p.locator('#liftList button', { hasText: n }).click(); await p.waitForSelector('#liftStatus'); return text(p, '#sheet'); };
   const one = await open('comici', '(51)'); assert.match(one, /09:15–\u2060?15:40/); assert.match(one, /Published hours/); assert.doesNotMatch(one, /Hours of/); assert.match(one, /Reported open/);
   await p.click('#btnClose'); const two = await open('comici', '(52)'); assert.match(two, /09:00–\u2060?16:30/); assert.match(two, /Hours of \d{1,2} [A-Z][a-z]{2}/);
-  await p.click('#btnClose'); await app.plan('Selva', 'Corvara'); const way = await text(p, '#sheet .body'); assert.match(way, /signs and closures come first/); assert.doesNotMatch(way, /Lift status not checked/); // no hours in the answer: the stored ones
+  await p.click('#btnClose'); await app.plan('Selva', 'Corvara'); const way = await text(p, '#sheet .body'); assert.match(way, /signs and closures come first/i); assert.doesNotMatch(way, /Lift status not checked/); // no hours in the answer: the stored ones
 });

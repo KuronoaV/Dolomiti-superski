@@ -15,6 +15,7 @@ import shapes
 from geo import Dem, dist, xy, lonlat
 from region import inside
 import corrections as fix
+import names as naming
 
 OSM, DEMDIR, DSS, OUT, REPORT, HOURS_DATE = sys.argv[1:7]
 LIFT_TYPES = {"chair_lift", "gondola", "cable_car", "mixed_lift", "platter", "t-bar", "drag_lift", "j-bar", "rope_tow", "magic_carpet"}
@@ -1033,15 +1034,13 @@ for l in LIFTS:
     x = dict(n=(t.get("name") or (o or {}).get("name") or "").strip(), ref=(t.get("ref") or (o or {}).get("num") or "").strip(), t=l["type"], a=nid(l["nodes"][0]), b=nid(l["nodes"][-1]),
              len=round(l["len"]), dz=round(l["dz"]), min=round(l["min"], 1), est=1 if l["src"] == "est" else 0, two=(2 if l.get("guess") else 1) if l["two"] else 0, area=l["area"], rid=l["rid"], g=shape(l["nodes"]))
     nm = names(t)
-    if o and o["name"] and norm(o["name"]) != norm(x["n"]):
-        nm["official"] = o["name"]
     if o and o["id"] in fix.LIFT_NAMES:
         x.update(fix.LIFT_NAMES[o["id"]]); nm = {}
     if t.get("ref") == "":
         x["ref"] = ""
     if o and o["num"].strip() and o["num"].strip().lower() != x["ref"].lower() and o["id"] not in fix.LIFT_NUMBERS_CROSSED and "ref" not in fix.LIFT_NAMES.get(o["id"], {}):  # as with the runs: the official number, the other one stays on the page and in the search
         report["lift number differs, official one shown"].append((x["n"], x["area"], x["ref"], o["num"], o["id"]))
-        if x["ref"] and re.sub(r"\D", "", x["ref"]) != re.sub(r"\D", "", o["num"]): x["r2"] = x["ref"]
+        if x["ref"] and digits(x["ref"]) != digits(o["num"]): x["r2"] = x["ref"]  # 05 is 5
         x["ref"] = o["num"].strip()
     if nm: x["nm"] = nm
     if l["mid"]: x["mid"] = [nid(n) for n in l["mid"]]
@@ -1063,6 +1062,9 @@ for g in groups:
     if "refosm" in g: x["r2"] = g["refosm"]
     if any(w in TRACED_WAYS for w in g["ways"]): x["x"] = 1
     groups_out.append(x)
+title = {k: {i["Id"].split(":")[-1]: [((i.get("Detail") or {}).get(la) or {}).get("Title") or "" for la in ("it", "de", "en")] + [i["Shortname"]] for i in dss if f":{k}:" in i["Id"]} for k in ("lift", "slope")}
+naming.finish(lifts_out, title["lift"], True, report); naming.finish(groups_out, title["slope"], False, report)
+assert fix.used == fix.NAMES.keys() | fix.ITALIAN.keys(), f"names that are not on the map any more: {(fix.NAMES.keys() | fix.ITALIAN.keys()) - fix.used}"
 areas_out = [dict(d=a["d"], n=a["name"], f=1 if a["free"] else 0, g=shape(a["nodes"])) for a in AREAS]
 # one soft outline and one label point per ski area, for the far view
 regions_out = {}

@@ -38,7 +38,18 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-self.addEventListener('message', (e) => { if (e.data === 'update') self.skipWaiting(); });
+self.addEventListener('message', (e) => {
+  if (e.data === 'update') self.skipWaiting();
+  // What the page had loaded on the very first visit, before this part was there: the browser still has it.
+  if (Array.isArray(e.data?.keep)) e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    for (const p of e.data.keep.filter((x) => typeof x === 'string' && Object.hasOwn(FILES, x)).slice(0, 200)) {
+      const key = keyOf(p); if (await cache.match(key)) continue;
+      const r = await fetch(SCOPE + p, { cache: 'force-cache' }).catch(() => null), buf = r?.ok ? await r.arrayBuffer().catch(() => null) : null;
+      if (buf && await digest(buf) === FILES[p][0]) await store(cache, key, buf, r);
+    }
+  })());
+});
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

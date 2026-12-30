@@ -207,7 +207,7 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       pistes: geo(f.pistes), numbers: geo(f.numbers), fields: geo(f.fields), lifts: geo(f.lifts), liftNames: geo(f.liftNames), stations: geo(f.stations),
       loops: geo(fc([line(loops.cw, { dir: 'cw' }), line(loops.ccw, { dir: 'ccw' })])),
       regions: geo(fc(regions.flatMap((r) => r.polygons.map((p) => area(p, { id: r.id }))))), regionNames: geo(fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank })))),
-      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()),
+      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), walk: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()),
     },
     sky: { 'sky-color': '#6fa8e2', 'horizon-color': '#e4eefa', 'fog-color': '#eaf1f8', 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
     layers: [
@@ -252,9 +252,13 @@ export function mapStyle({ net, places, loops, regions, satellite = 0 }) {
       { id: 'trace-case', type: 'line', source: 'trace', layout: ROUND, paint: { 'line-color': '#0d2347', 'line-width': zoomed(8, 2.6, 11, 4, 13, 5.6, 16, 8) } },
       { id: 'trace', type: 'line', source: 'trace', layout: ROUND, paint: { 'line-color': '#ffe9a3', 'line-width': zoomed(8, 1.2, 11, 2, 13, 3, 16, 4.6) } },
 
+      { id: 'walk-case', type: 'line', source: 'walk', layout: ROUND, paint: { 'line-color': '#ffffff', 'line-width': zoomed(11, 6, 16, 10), 'line-dasharray': [0, 1.6] } },
+      { id: 'walk', type: 'line', source: 'walk', layout: ROUND, paint: { 'line-color': '#005eb8', 'line-width': zoomed(11, 3.6, 16, 6), 'line-dasharray': [0, 2.667] } },
+
       { id: 'veil', type: 'fill', source: 'veil', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } },
       { id: 'veil-line', type: 'line', source: 'veilLine', layout: ROUND, paint: { 'line-color': '#1d6fe0', 'line-width': zoomed(8, 1.6, 13, 2.6), 'line-dasharray': [2.4, 1.8] } },
       { id: 'loop-way', type: 'symbol', source: 'loops', minzoom: 9.4, layout: { 'symbol-placement': 'line', 'symbol-spacing': zoomed(12, 84, 15, 130), 'icon-image': ['match', ['get', 'dir'], 'cw', 'arrow-cw', 'arrow-ccw'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-size': zoomed(9.4, 0.62, 12, 0.9, 14, 1.1, 18, 1.5), 'icon-offset': zoomed(9, ['literal', [0, 2.4]], 12, ['literal', [0, 4]], 13.2, ['literal', [0, 7]], 14, ['literal', [0, 7.8]], 16, ['literal', [0, 9.8]], 18, ['literal', [0, 12.3]]) } },
+      { id: 'picked-at', type: 'circle', source: 'picked', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': zoomed(12, 17, 16, 22), 'circle-color': COLORS.now, 'circle-opacity': 0.45, 'circle-stroke-color': COLORS.now, 'circle-stroke-width': 3.5 } },
       { id: 'accuracy', type: 'fill', source: 'accuracy', paint: { 'fill-color': '#0a6cff', 'fill-opacity': 0.14, 'fill-outline-color': '#0a6cff' } },
 
       { ...text('peaks', 'places', { minzoom: 10, filter: ['all', kinds('peak'), rank(0, 10, 1, 11, 2, 12, 3, 14, 4)], size: zoomed(10, 11, 15, 13), color: '#4a3f33', halo: 1.5, layout: { 'icon-image': 'peak', 'icon-anchor': 'bottom', 'text-anchor': 'top', 'text-offset': [0, 0.15], 'text-max-width': 8, 'text-line-height': 1.05, 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-padding': 4 } }) },

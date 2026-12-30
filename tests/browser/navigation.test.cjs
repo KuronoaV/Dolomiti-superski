@@ -31,7 +31,7 @@ test('late in the day: the 15:30 warning comes up while moving', { timeout: 9000
   const app = await launch({ at: '2026-12-28T13:10:00Z' }), p = app.page;
   try {
     await app.open(); await p.click('#btnMenu'); await p.click('#menuHome'); await p.click('[data-home=Selva]'); if (await p.$('#sheet')) await p.click('#btnClose'); await p.evaluate(() => { window.__here = { lon: 11.8738, lat: 46.4983 }; }); await p.click('#btnGps'); await p.waitForTimeout(1500);
-    const notes = await text(p, '#notes'); assert.match(notes, /last pass|Last pass|Leave by|No lift connection/); assert.deepEqual(app.errors, []);
+    const notes = await text(p, '#notes'); assert.match(notes, /last pass|Last pass|[Ll]eave by|No lift connection/); assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
 

@@ -145,3 +145,19 @@ test('on a very short lift: "take it" at the bottom, "get off soon" on the way',
     assert.equal(at(len), 'go', `${len} m`); assert.equal(at(len * 0.95), undefined, `${len} m: nothing about getting off in the queue`); assert.equal(at(len * 0.4), 'near', `${len} m`);
   }
 });
+
+test('skiing back down along the lift just ridden is a wrong turn like any other', () => {
+  const chain = (y, max = 2000) => { let line = [...(y.rev ? [...y.e.line].reverse() : y.e.line)], to = y.to, len = y.e.len; const seen = new Set([y.e.id]); while (len < max) { const z = adj[to].filter((w) => w.k === 'p' && !w.e.foot && !seen.has(w.e.id)).sort((a, b) => b.e.len - a.e.len)[0]; if (!z) break; seen.add(z.e.id); line.push(...(z.rev ? [...z.e.line].reverse() : z.e.line).slice(1)); to = z.to; len += z.e.len; } return { line, len }; };
+  const at = (line, m) => { let s = 0; for (let i = 1; i < line.length; i++) { const d = metres(...line[i - 1], ...line[i]); if (s + d >= m) { const f = (m - s) / d; return [0, 1].map((k) => line[i - 1][k] + (line[i][k] - line[i - 1][k]) * f); } s += d; } return line.at(-1); };
+  let n = 0, slow = [];
+  for (const l of net.lifts) {
+    if (l.len < 500) continue; const outs = adj[l.b].filter((y) => y.k === 'p' && !y.e.foot).map((y) => chain(y)).filter((c) => c.len > 500);
+    for (const B of outs) for (const A of outs) {
+      if (A === B) continue; let close = 0, away = null; for (let m = 50; m < Math.min(B.len, 1200); m += 25) { const p = at(B.line, m); if (project(A.line, ...p).d > 100) away ??= m; if (project(l.line, ...p).d < 70) close++; } if (away === null || away > 400 || close < 12) continue; // the run lies beside the cable for 300 m
+      n++; const steps = [{ k: 'lift', line: l.line, len: l.len }, { k: 'piste', line: A.line, len: A.len }], tr = new Tracker(steps, { to: A.line.at(-1) }); let t0 = null, lost = null;
+      for (const f of drive([{ k: 'lift', line: l.line, ride: l.min, len: l.len }, { k: 'piste', line: B.line, len: B.len }], { seed: 7, noise: 5, loss: 0 })) { const v = tr.update(f, f.time); if (f.step !== 1) continue; if (f.from >= away) t0 ??= f.time; if (v.lost) { lost = f.time; break; } if (f.from > 1500) break; }
+      if (lost === null || (t0 && lost - t0 > 60000)) slow.push(`${l.name}: ${lost === null ? 'never' : Math.round((lost - t0) / 1000)}`);
+    }
+  }
+  assert.ok(n > 40, String(n)); assert.ok(slow.length <= 1, slow.join('; '));
+});

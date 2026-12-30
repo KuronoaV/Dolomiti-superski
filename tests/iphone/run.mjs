@@ -40,7 +40,11 @@ const panes = async () => {
   return found;
 };
 const page = readFileSync(new URL('./harness.html', import.meta.url));
+/** At night no lift runs, and rightly nobody is guided then: the app begins at ten in the morning, whenever a Mac is free. */
+const CLOCK = `{ const D = Date, n = D.now(), d = new D(n), h = d.getUTCHours(); if (h < 7 || h > 12) { const o = D.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 9) - n; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + o); } static now() { return D.now() + o; } }; } }`;
 const answer = (req, res, u) => {
+  if (u.pathname === '/Dolomiti-superski/clock.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); res.end(CLOCK); return true; }
+  if (!probe && req.method === 'GET' && u.pathname === '/Dolomiti-superski/' && !srv?.state.down) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(readFileSync(new URL('../../docs/index.html', import.meta.url), 'utf8').replace('<link rel="stylesheet"', '<script src="clock.js"></script>\n<link rel="stylesheet"')); return true; }
   if (probe && !u.pathname.startsWith('/__test/')) { if (u.pathname.endsWith('/sw.js')) { res.writeHead(404); res.end(); return true; } const c = changed(u.pathname); if (!c) return false; res.writeHead(200, { 'content-type': c[0], 'cache-control': 'no-store' }); res.end(c[1]); return true; }
   if (!u.pathname.startsWith('/__test/')) return false;
   if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(page); return true; }

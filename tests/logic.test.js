@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { net, adj, find, DAY } from './helpers.js';
-import { T } from '../docs/js/i18n.js';
+import { net, adj, find, index, DAY } from './helpers.js';
+import { T, t } from '../docs/js/i18n.js';
+import { search, partsOf } from '../docs/js/search.js';
+import { readCode, spell } from '../docs/js/relay.js';
 import { rome, hm, nextDay, plannedStart } from '../docs/js/time.js';
 import { Tracker } from '../docs/js/guide.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
 import { missedLift, passCheck } from '../docs/js/tour.js';
-import { parse, url, doubtful, oldRunReport, hoursOf } from '../docs/js/status.js';
+import { Status, parse, url, doubtful, oldRunReport, hoursOf } from '../docs/js/status.js';
 import { boardTime } from '../docs/js/router.js';
 
 test('English and Italian have the same texts and placeholders', () => {
@@ -108,4 +110,34 @@ test('every script can be read by a browser, and every text it asks for exists',
   }
   // a key written twice: the second silently replaces the first
   const keys = [...words.slice(0, words.indexOf('export const')).replace(/'(?:[^'\\\n]|\\.)*'/g, "''").matchAll(/(?<![\w$'])([A-Za-z][A-Za-z0-9]*): \[/g)].map((x) => x[1]); assert.ok(keys.length > 300, `${keys.length} keys`); assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+});
+
+// ---------------------------------------------------------------- found by testers in the night of 29 December
+test('the status: what is still good stays when the source fails, the lifts count without the runs, records of something else do not', async () => {
+  const old = globalThis.fetch, now = Date.now(), nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator'); Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+  const rec = (n, of) => Array.from({ length: n }, (_, i) => ({ Id: `urn:x:${of}:${i}`, IsOpen: true, LastChange: new Date(now - 6e4).toISOString(), Active: true })), answer = (n, of) => ({ ok: true, json: async () => ({ Items: rec(n, of) }) });
+  try {
+    const s = new Status(() => {}, (by) => by.has('0')); globalThis.fetch = async (u) => { if (/slopes/.test(u)) throw new Error('x'); return answer(300, 'dss'); };
+    await s.refresh(); assert.equal(s.state, 'ok'); assert.equal(s.current.by.size, 300);
+    globalThis.fetch = async () => { throw new Error('x'); }; await s.refresh(true); assert.equal(s.state, 'ok'); assert.equal(s.current.by.size, 300, 'the answer of a minute ago is still good');
+    const q = new Status(() => {}); await q.refresh(); assert.equal(q.state, 'silent'); let asked = 0; globalThis.fetch = async () => { asked++; throw new Error('x'); }; await q.refresh(); assert.equal(asked, 0, 'not again at once'); await q.refresh(true); assert.ok(asked > 0, 'on a tap');
+    globalThis.fetch = async () => answer(300, 'dss'); const w = new Status(() => {}, () => false); await w.refresh(); assert.equal(w.current, null); assert.equal(w.state, 'stale');
+  } finally { globalThis.fetch = old; if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator; }
+});
+test('the search understands how people write', () => {
+  const first = (q) => search(index, q, { near: [11.8, 46.53] })[0];
+  assert.match(first('Grödnerjoch').name, /Gardena|Grödner/); assert.equal(first('Grödnerjoch').kind, 'pass'); for (const q of ['numero 14', 'n. 14', 'nr 14', 'no 14']) assert.equal(first(q)?.ref, '14', q);
+  const a = first('14 alta badia'); assert.deepEqual([a.ref, a.area], ['14', 'badia']); assert.ok(/marmolada|ciapela/i.test(first('funivia marmolada').name));
+  assert.equal(first('8').ref, '8'); assert.match(first('ciampinoi').name, /Ciampinoi/);
+});
+test('a run mapped in several parts is one run, and scraps of a few metres are none', () => {
+  const b = net.pistes.find((p) => p.name === 'Bellunese'), all = partsOf(net, b), ele = (k) => all.flatMap((p) => p.edges.map((i) => net.nodes[net.edges[i][k]].ele)); assert.ok(all.length >= 3); assert.ok(all.reduce((s, p) => s + p.len, 0) > 4500); assert.ok(Math.max(...ele('a')) > 3200 && Math.min(...ele('b')) < 2050);
+  for (const p of net.pistes.filter((x) => x.name)) for (const q of partsOf(net, p)) assert.ok(q.area === p.area && q.d === p.d, p.name);
+  for (const i of index.filter((x) => x.kind === 'piste' && x.len < 120)) assert.ok(!net.pistes.some((p) => p.id !== i.id && p.area === i.area && p.len > 400 && !p.freeride && !p.foot && i.ref && p.ref === i.ref), `${i.name} (${i.ref}) ${i.len} m`);
+  assert.ok(search(index, 'Olimpia III')[0].len > 1000);
+});
+test('the same place twice is no journey', () => { const s = find('town', 'Selva'); assert.equal(planRoute(net, adj, s, { ...s }, { max: 2, date: DAY, min: 600 }).reason, 'same'); });
+test('names go into a sentence as they are, a code is read with any separator', () => {
+  assert.equal(t('youAre', { n: 'Ka$$i $&' }), 'You are Ka$$i $&'); const c = spell(new Uint8Array(11).fill(5)), [a, b, d] = c.match(/.{4}/g);
+  for (const sep of ['', '-', ' ', '.', '–', '/', '_', ' · ']) assert.equal(readCode(`${a}${sep}${b}${sep}${d}`), c, sep); assert.equal(readCode(`${a}.${b}.${d.slice(0, 3)}${d[3] === '1' ? '2' : '1'}`), null, 'the last sign still finds a mistake');
 });

@@ -32,9 +32,9 @@ test('taken out: the others get the new code by themselves, at once or when they
     // Bruno closes the app for lunch; Carla is taken out
     const bruno = await kept(b); await b.close(); await to(a, '#manage'); await a.page.waitForSelector('[data-member=Bruno]'); await to(a, '[data-member=Carla]'); const start = hub.log.length; assert.ok((await read(code, hub.log)).some((x) => x.p), 'the old room can be read here'); assert.match(await text(a, '#sheet'), /Remove Carla\?.*will not see the group any more/); await to(a, '#doIt'); await a.until(() => text(a, '#toast'), (x) => /out/.test(x));
     const fresh = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== code)).trim(); assert.notEqual(fresh, code); assert.equal(await sees(a, ''), ''); const n = hub.log.length;
-    assert.match(await c.until(() => text(c, '#groupOut'), Boolean), /code of this group has changed.*not in it any more/); assert.equal(await pals(c), ''); assert.equal(await c.page.$('#invite'), null); assert.equal(await c.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); assert.ok(!JSON.stringify(await c.page.evaluate(() => ({ ...localStorage }))).includes(fresh.replace(/-/g, '')));
+    assert.match(await c.until(() => text(c, '#groupOut'), Boolean), /code of this group has changed.*no longer valid/); assert.equal(await pals(c), ''); assert.equal(await c.page.$('#invite'), null); assert.equal(await c.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), false); assert.ok(!JSON.stringify(await c.page.evaluate(() => ({ ...localStorage }))).includes(fresh.replace(/-/g, '')));
     // trying again with the old code: still out, and no place goes out
-    const before = hub.log.length; await to(c, '#shareOn'); await c.page.waitForTimeout(1500); await to(c, '#shareOn'); await to(c, '#shareOn'); /* off and on in impatience: told all the same */ await c.page.waitForTimeout(800); await c.page.evaluate(() => window.__fix({ lon: 11.88, lat: 46.551 })); await c.page.waitForSelector('#groupOut', { timeout: 30000 }); assert.deepEqual((await read(code, hub.log.slice(before))).filter((x) => x.p || x.n), [], 'nothing but empty notes'); assert.equal(await pals(a), '');
+    const before = hub.log.length, share = (k) => c.state(`async () => { (await import(new URL('js/friends.js', document.baseURI).href)).${k}(); }`); assert.equal(await c.page.isVisible('#shareOn'), false, 'only what still works is offered'); await share('begin'); await c.page.waitForTimeout(1500); await share('stop'); await share('begin'); /* off and on in impatience: told all the same */ await c.page.waitForTimeout(800); await c.page.evaluate(() => window.__fix({ lon: 11.88, lat: 46.551 })); await c.page.waitForSelector('#groupOut', { timeout: 30000 }); assert.deepEqual((await read(code, hub.log.slice(before))).filter((x) => x.p || x.n), [], 'nothing but empty notes'); assert.equal(await pals(a), '');
     await to(c, '#newCodeHere'); await c.page.fill('#code', 'AB12-'); const typing = Date.now(); await c.page.evaluate(() => { window.field = document.querySelector('#code'); window.told = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.id === 'toast') window.told++; }).observe(document.body, { subtree: true, childList: true }); });
     // Bruno comes back an hour later, still with the old code, and lands in the group
     const again = await open(hub, 'Bruno', { at: '2026-12-28T10:00Z', prefs: { group: bruno } }); all.push(again); await again.until(() => kept(again), (g) => g.code === fresh.replace(/-/g, '')); assert.equal((await kept(again)).code, fresh.replace(/-/g, '')); await a.page.evaluate(() => window.__clock(Date.parse('2026-12-28T10:00:20Z'))); await a.page.evaluate(() => window.__fix({ lon: 11.7511, lat: 46.5321 })); assert.equal(await sees(again, 'Anna'), 'Anna'); assert.equal(await sees(a, 'Bruno'), 'Bruno'); assert.equal((await kept(again)).name, 'Bruno');
@@ -118,5 +118,31 @@ test('friends in one mark: a tap comes closer; a place sent by hand can be opene
     await dario(code, here, '2026-12-28T09:01:00Z'); assert.equal(await sees(a, 'Bruno,Carla,Dario'), 'Bruno,Carla,Dario'); await to(a, '#btnFriends'); await to(a, '#manage'); await to(a, '#changeCode'); await to(a, '#doIt'); const fresh = (await a.until(() => text(a, '#groupCode'), (x) => x && x !== code)).trim(); assert.match(await text(a, '#sendNew'), /new code to Dario/); assert.equal(await a.page.$('#sendAll'), null, 'the relays could be read');
     const later = await open(hub, 'Anna', { at: '2026-12-28T09:10Z', prefs: { group: await kept(a) } }); all.push(later); await a.close(); await to(later, '#btnFriends'); assert.match(await text(later, '#sendNew'), /Dario/, 'still there after a restart');
     await dario(fresh, here, '2026-12-28T09:11:00Z'); await later.page.waitForSelector('#sendNew', { state: 'detached' }); await dario(fresh, { v: 1, off: 1 }, '2026-12-28T09:12:00Z'); await sees(later, 'Bruno,Carla'); assert.equal(await later.page.$('#sendNew'), null, 'has the code, also without sharing'); alive(b, c, later);
+  } finally { await end(all); }
+});
+
+test('two friends with one name are two friends, also with one phone locked for a while; a name keeps its emoji whole', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Marco', { here: HERE.Anna }), open(hub, 'marco', { here: HERE.Bruno }), open(hub, 'Clara', { here: HERE.Carla })])) && all, code = await found(a); await join(b, code); await join(c, code); await sees(a, 'Clara,marco'); await sees(c, 'Marco,marco');
+    // the second one puts the phone away, locked: no news from it for a quarter of an hour
+    for (const [x, at] of [[a, HERE.Anna], [c, HERE.Carla]]) { await x.page.evaluate((f) => { window.__clock(Date.parse('2026-12-28T09:15:00Z')); window.__fix(f); }, { ...at, lat: at.lat + 0.001 }); await x.page.waitForTimeout(5400); }
+    assert.equal(await sees(c, 'Marco,marco'), 'Marco,marco'); assert.equal(await sees(a, 'Clara,marco'), 'Clara,marco');
+    // seventeen half signs: the ski at the end is cut off as a whole, and the message goes out
+    await to(a, '#editName'); await a.page.evaluate(() => { const e = document.getElementById('newName'); e.removeAttribute('maxlength'); e.value = 'Christoph Ross \u{1F3BF}'; e.dispatchEvent(new Event('input')); }); await to(a, '#saveName'); assert.equal((await kept(a)).name, 'Christoph Ross'); alive(a, b, c);
+  } finally { await end(all); }
+});
+test('the old invitation in the chat still opens the own group after the code was changed', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a, 'Ski'); await join(b, code); await join(c, code); await sees(a, 'Bruno,Carla');
+    await to(a, '#manage'); await a.page.waitForSelector('[data-member=Carla]'); await to(a, '[data-member=Carla]'); await to(a, '#doIt'); const fresh = (await b.until(() => kept(b), (g) => g.code !== code.replace(/-/g, ''))).code; assert.notEqual(fresh, code.replace(/-/g, ''));
+    await b.page.evaluate((x) => { location.hash = `#g=${x}`; }, code.replace(/-/g, '')); await b.page.waitForSelector('#shareOn'); assert.equal((await kept(b)).code, fresh); assert.equal(await b.page.isVisible('#join'), false); alive(a, b);
+  } finally { await end(all); }
+});
+test('a second window of the app sends nothing more to a group that was left', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, one = await found(a), two = await found(c); await join(b, one); await sees(a, 'Bruno');
+    const other = await b.context.newPage(); await other.goto(b.srv.url); await other.waitForSelector('#btnFriends'); await other.evaluate(([code]) => { const g = JSON.parse(localStorage.getItem('ski.group')); localStorage.setItem('ski.group', JSON.stringify({ ...g, code, me: g.me.split('').reverse().join(''), until: g.until, title: '', adm: undefined })); }, [two.replace(/-/g, '')]); await other.close();
+    const n = hub.log.length; await b.page.waitForTimeout(1500); await b.page.evaluate(() => { window.__clock(Date.parse('2026-12-28T09:05:00Z')); window.__fix({ lon: 11.845, lat: 46.489 }); }); assert.equal(await sees(c, 'Bruno'), 'Bruno'); await a.page.waitForTimeout(800);
+    assert.deepEqual((await read(one, hub.log.slice(n))).filter((x) => x.p), [], 'no place in the old group'); assert.equal(await sees(a, ''), ''); alive(a, c);
   } finally { await end(all); }
 });

@@ -4,12 +4,16 @@ import { liftWindow } from './router.js';
 import { fold } from './search.js';
 import { findHomes } from './tour.js';
 import { rome, hm, nextDay, plannedStart } from './time.js';
-import { t, getLang, cap } from './i18n.js';
+import { t, getLang, cap, pisteKind } from './i18n.js';
 import { h, svg, LIFT_ICON } from './ui.js';
-import { iconUrl, POI_ICON } from './style.js';
+import { iconUrl, POI_ICON, BOUNDS } from './style.js';
 
 export const $ = (id) => document.getElementById(id);
-export const saved = { get(k) { try { return JSON.parse(localStorage.getItem(`ski.${k}`)); } catch { return null; } }, set(k, v) { try { if (v === null) localStorage.removeItem(`ski.${k}`); else localStorage.setItem(`ski.${k}`, JSON.stringify(v)); } catch { /* private mode */ } } };
+const spare = new Map(); // where the browser refuses to store anything, or is full: kept until the app is closed
+export const saved = {
+  get(k) { if (spare.has(k)) return JSON.parse(spare.get(k)); try { return JSON.parse(localStorage.getItem(`ski.${k}`)); } catch { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(`ski.${k}`); else localStorage.setItem(`ski.${k}`, JSON.stringify(v)); spare.delete(k); } catch { spare.set(k, JSON.stringify(v)); } },
+};
 export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const today = () => rome().date;
@@ -39,13 +43,21 @@ export const saveShut = () => saved.set('shut', S.shut.lifts.size + S.shut.piste
 // ---------------------------------------------------------------- names
 export const liftOf = (id) => S.net.lifts[id], pisteOf = (id) => S.net.pistes[id];
 const withNo = (name, ref) => (!ref ? name : !name ? t('liftNo', { n: ref }) : ` ${fold(name)} `.includes(` ${fold(ref)} `) ? name : `${name} (${ref})`);
-export const liftName = (l) => withNo(l.name, l.ref) || cap(t(l.type));
-export const pisteName = (p) => withNo(p.name, p.ref);
+/** The name of a lift or run in the language of the app: Italian where the operator or the map has one. */
+export const ownName = (x) => (getLang() === 'it' && x.it) || x.name;
+export const liftName = (l) => withNo(ownName(l), l.ref) || cap(t(l.type));
+export const pisteName = (p) => withNo(ownName(p), p.ref);
 export const placeName = (o) => (o.nm && (o.nm[getLang()] || o.nm.it)) || o.n;
 export const areaName = (a) => t(a), areaShort = (a) => t(`s_${a}`);
 export const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const niceStamp = (ms) => { const r = rome(new Date(ms)); return r.date === today() ? hm(r.min) : `${niceDate(r.date)}, ${hm(r.min)}`; };
 export const stale = () => Date.now() - S.posAt > 60000;
+export const onMap = (p) => p[0] > BOUNDS[0] && p[0] < BOUNDS[2] && p[1] > BOUNDS[1] && p[1] < BOUNDS[3];
+/** Where the skier is, for lists and distances. Null without a fresh position, or at home, 200 km from the pistes. */
+export const mine = () => (S.pos && !stale() && onMap([S.pos.lon, S.pos.lat]) ? [S.pos.lon, S.pos.lat] : null);
+/** Where lists begin: there, otherwise in the middle of the map. */
+export const around = () => mine() || (S.map ? S.map.center() : homeItem()?.p || [11.8, 46.55]);
+export const sameItem = (a, b) => !!a && !!b && a.type === b.type && a.id === b.id;
 
 /** Round sign as on the slopes: the colour, and the number where there is one. The word is always written beside it. */
 export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${d} ${cls}`, role: 'img', 'aria-label': t(`d${d}`) }, ref && String(ref).length < 4 ? h('b', {}, String(ref)) : svg('piste', 24, 2.6));
@@ -86,7 +98,7 @@ export function itemSub(i) {
     if (i.area && i.area !== 'other') return areaName(i.area);
   }
   if (i.kind === 'tickets') return areaShort(i.area); // the name says what it is
-  const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? t('pisteOf', { c: t(`d${i.d}`) }) : e && e.t ? t(`ty_${e.t}`) : t(i.type === 'poi' && i.kind === 'hut' && !e ? 'lodging' : i.kind)];
+  const e = i.type === 'poi' && eatOf(S.pois[i.id]), bits = [i.kind === 'lift' ? t(i.sub) : i.kind === 'piste' ? pisteKind(i.d) : e && e.t ? t(`ty_${e.t}`) : t(i.type === 'poi' && i.kind === 'hut' && !e ? 'lodging' : i.kind)];
   if (cap(bits[0]) === itemName(i)) bits.pop(); // a place without a name is called by its kind already
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
   return cap(bits.join(', '));
@@ -122,6 +134,10 @@ export function hoursText(l, date = today()) {
   if (!w.open) return t('notToday');
   return w.spans.map(([a, b]) => `${hm(a)}–\u2060${hm(b)}`).join(', ');
 }
-export const when = () => S.when || plannedStart(rome());
+/** A time that was chosen counts until it is over; "now" is always now. */
+export function when() {
+  const w = S.when, now = rome(); if (w && !w.now && (w.date < now.date || (w.date === now.date && w.min < now.min - 10))) S.when = null;
+  return S.when ? (S.when.now ? { ...now, now: true } : S.when) : plannedStart(now);
+}
 export const startTime = () => { const w = when(); return w.now ? { ...rome(), now: true } : w; };
 export { rome, hm, nextDay };

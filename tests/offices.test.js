@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { net, pois, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
-import { search } from '../docs/js/search.js';
+import { search, fold } from '../docs/js/search.js';
 import { openSpans, openNow } from '../docs/js/time.js';
 
 const offices = pois.map((o, id) => ({ ...o, id })).filter((o) => o.k === 'tickets');
@@ -20,6 +20,7 @@ test('ski pass offices stand next to the lifts, in every area, and name their so
     assert.ok(!/\+\d|@/.test(JSON.stringify(o)), o.n); // no contact details
   }
   const twice = new Set(); for (const o of offices) { const k = `${o.n}|${o.p}`; assert.ok(!twice.has(k), k); twice.add(k); }
+  for (const o of offices) assert.ok(!offices.some((x) => x !== o && fold(x.n) === fold(o.n) && metres(...x.p, ...o.p) < 300), `${o.n} twice`); // from two sources: one entry
 });
 test('opening hours are days and times of this winter, or left out', () => {
   let known = 0;

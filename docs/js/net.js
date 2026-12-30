@@ -27,12 +27,16 @@ export function lineLength(line) {
 // The map joins names in two languages by " - ", which reads like a ride from one place to another: "Rotwand / Croda Rossa" instead.
 const twoNames = (n, it) => (it && n && n.endsWith(` - ${it}`) ? `${n.slice(0, -it.length - 3)} / ${it}` : n || '');
 // The kind of lift is always said before the name: "Seggiovia Fertazza" is the chairlift Fertazza.
-const KIND = /(^|\/ )(?:seggiovia|cabinovia|funivia|funicolare|standseilbahn|skilift|manovia|tappeto|telemix) (\S)/gi;
+const bare = (s) => s.replace(KIND, (_, a, c) => a + c.toUpperCase()), KIND = /(^|\/ )(?:seggiovia|cabinovia|funivia|funicolare|standseilbahn|skilift|manovia|tappeto|telemix) (\S)/gi;
+
+/** The Italian name, where the shown name does not have it already. */
+const plain = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const italian = (name, it) => (it && !` ${plain(name)} `.includes(` ${plain(it)} `) ? it : '');
 
 export function buildNet(raw) {
   const nodes = raw.nodes.map(([x, y, z]) => ({ lon: x / 1e5, lat: y / 1e5, ele: z }));
   const pistes = raw.pistes.map((p, id) => ({
-    id, name: twoNames(p.n, p.nm?.it), ref: p.ref, d: p.do || p.d, dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
+    id, name: twoNames(p.n, p.nm?.it), it: italian(p.n, p.nm?.it), ref: p.ref, d: p.do || p.d, dOsm: p.d, dOfficial: p.do || (p.off ? p.d : 0),
     names: p.nm || {}, area: p.area, rid: p.rid, len: p.len, connection: !!p.c, freeride: !!p.f, foot: !!p.w, official: p.off || null, official2: p.off2 || null, otherRef: p.r2 || '', traced: !!p.x, edges: [],
     onlyOpen: !!p.oo, uncontrolled: !!p.un, drawn: false, // onlyOpen: used for directions only while it is reported open
   }));
@@ -53,7 +57,7 @@ export function buildNet(raw) {
   // Lifts that take skiers both ways as a matter of course: ridden "down" on the Sellaronda, or hardly climbing at all.
   const ring = new Set(Object.values(raw.sella).flatMap((s) => s.lifts.filter(([, way]) => way < 0).map(([i]) => i))), across = (l, id) => l.two === 1 && (ring.has(id) || Math.abs(l.dz) < l.len * 0.12);
   const lifts = raw.lifts.map((l, id) => ({
-    id, name: twoNames(l.n, l.nm?.it).replace(KIND, (_, a, c) => a + c.toUpperCase()), ref: l.ref, type: l.t, a: l.a, b: l.b, len: l.len, dz: l.dz, min: l.min, estimated: !!l.est,
+    id, name: bare(twoNames(l.n, l.nm?.it)), it: bare(italian(l.n, l.nm?.it)), ref: l.ref, type: l.t, a: l.a, b: l.b, len: l.len, dz: l.dz, min: l.min, estimated: !!l.est,
     two: !!l.two, guess: l.two === 2, // guess: assumed to carry people down because no piste does
     across: across(l, id), ask: !!l.two && !ring.has(id) && !(across(l, id) && (!/chair|mixed/.test(l.t) || Math.abs(l.dz) < l.len * 0.03)), // ask: the staff decide whether one may ride down
     area: l.area, rid: l.rid, names: l.nm || {}, mid: l.mid || [], official: l.off || null, otherRef: l.r2 || '', hours: l.h || [], line: decode(l.g),

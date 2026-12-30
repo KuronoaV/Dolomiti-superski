@@ -1,23 +1,25 @@
 // How a step of a route is written and spoken. The hardest part of a step decides its colour, never the average.
-import { liftOf, pisteOf, liftName, pisteName, itemName, pisteSign, liftSign, plainSign } from './core.js';
+import { liftOf, pisteOf, liftName, pisteName, ownName, itemName, pisteSign, liftSign, plainSign } from './core.js';
 import { t, getLang, liftNoun, cap } from './i18n.js';
+import { hm } from './time.js';
 import { dist } from './ui.js';
+import { limitOf } from './router.js';
 
 export function hardestOf(s) {
   const p = pisteOf(s.piste);
-  return !p.d ? 0 : Math.max(s.d, s.legs.reduce((m, l) => Math.max(m, l.e && !l.e.unknown ? l.e.limit : 0), 0));
+  return !p.d ? 0 : Math.max(s.d, s.legs.reduce((m, l) => Math.max(m, l.e && !l.e.unknown ? limitOf(l.e) : 0), 0));
 }
 /** "Pista blu dell’Orso", not "Pista blu Pista dell’Orso". */
 const short = (name) => name.replace(/^pista (?:rossa |blu |nera )?/i, '');
-const liftWord = (l) => l.name || (l.ref ? t('liftNo', { n: l.ref }) : '');
+const liftWord = (l) => ownName(l) || (l.ref ? t('liftNo', { n: l.ref }) : '');
 
 const walkWords = (s) => (s.start ? (s.len > 700 ? 'walkFar' : 'walkTo') : s.len > 700 ? 'walkEndFar' : 'walkEnd');
 
 /** { sign, title, sub } for lists and cards. */
 export function stepText(s, size = '') {
   if (s.k === 'lift') {
-    const l = liftOf(s.lift);
-    return { name: `${cap(t(l.type))} ${liftName(l) === cap(t(l.type)) ? '' : liftName(l)}`.trim(), sign: liftSign(l.type, size), title: t(s.rev && !l.across ? 'rideDown' : 'takeUp', { k: liftNoun(l.type), n: l.name || l.ref ? liftName(l) : '' }).trim(), sub: `${Math.round(s.t1 - s.t0)} ${t('min')}${s.rev && l.ask ? `, ${t('askDown')}` : ''}` };
+    const l = liftOf(s.lift), wait = s.t1 - s.ride - s.t0; // not open yet: the waiting is not part of the ride
+    return { name: `${cap(t(l.type))} ${liftName(l) === cap(t(l.type)) ? '' : liftName(l)}`.trim(), sign: liftSign(l.type, size), title: `${t(s.rev && !l.across ? 'rideDown' : 'takeUp', { k: liftNoun(l.type), n: l.name || l.ref ? liftName(l) : '' }).trim()}${s.second ? `, ${t('second')}` : ''}`, sub: `${wait > 15 ? `${Math.round(s.ride)} ${t('min')}, ${t('liftOpens', { t: hm(s.t1 - s.ride) }).toLowerCase()}` : `${Math.round(s.t1 - s.t0)} ${t('min')}`}${s.rev && l.ask ? `, ${t('askDown')}` : ''}` };
   }
   if (s.k === 'piste') {
     const p = pisteOf(s.piste), nm = short(pisteName(p)), len = `${dist(s.len)}${s.down > 5 ? `, ↓ ${Math.round(s.down)} m` : ''}`;
@@ -43,8 +45,8 @@ const numbers = (s) => s.replace(/\(([^)]*)\)/g, ', $1').replace(/ \/ /g, ', ').
 
 export function spokenStep(s, turn = null) {
   let x;
-  if (s.k === 'lift') { const l = liftOf(s.lift); x = t(s.rev && !l.across ? 'sayDown' : 'sayTake', { k: liftNoun(l.type), n: liftWord(l) }); } else if (s.k === 'piste') {
-    const p = pisteOf(s.piste), nm = short(p.name || p.ref || ''), d = hardestOf(s), m = spokenDistance(s.len), conn = s.connection && !nm;
+  if (s.k === 'lift') { const l = liftOf(s.lift); x = t(s.rev && !l.across ? 'sayDown' : 'sayTake', { k: liftNoun(l.type), n: `${liftWord(l)}${s.second ? `, ${t('second')}` : ''}` }); } else if (s.k === 'piste') {
+    const p = pisteOf(s.piste), nm = short(ownName(p) || p.ref || ''), d = hardestOf(s), m = spokenDistance(s.len), conn = s.connection && !nm;
     if (s.foot) x = t('sayWalk', { m });
     else if (turn) x = t(conn ? 'sayTurnConn' : 'sayTurn', { t: turnWord(turn), c: d ? t(`d${d}`) : '', n: nm });
     else x = t(conn ? 'sayConn' : 'saySki', { c: d ? t(`d${d}`) : '', n: nm, m });

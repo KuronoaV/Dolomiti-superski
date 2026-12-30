@@ -99,7 +99,8 @@ export class Tracker {
     for (const c of cand) {
       const t = this.track[c.i], s = Math.hypot(t.k === 'lift' && c.m < 45 ? 30 : t.sigma, noise), emit = Math.min((c.d / s) ** 2 / 2, 14);
       let way = 0;
-      if (dir !== null && t.k !== 'reach') { const cos = Math.cos(dir - c.h); way = t.k === 'lift' ? (cos < 0.2 ? 1.6 : 0) : cos < -0.4 ? 0.8 : 0; }
+      // Nobody rides a lift backwards: whoever moves down along the cable has taken the wrong run, right beside it.
+      if (dir !== null && t.k !== 'reach') { const cos = Math.cos(dir - c.h); c.back = t.k === 'lift' && cos < -0.5 && run > Math.max(30, pos.accuracy * 3); way = c.back ? 6 : t.k === 'lift' ? (cos < 0.2 ? 1.6 : 0) : cos < -0.4 ? 0.8 : 0; }
       let from = Infinity;
       for (const h of this.hyp) {
         const along = t.start + c.m - (this.track[h.i].start + h.m);
@@ -118,14 +119,14 @@ export class Tracker {
     // Leaving the route is always possible; it wins only when every place on the route keeps getting less likely.
     const here = Math.min(...this.hyp.map((h) => h.cost)), low = this.hyp.find((h) => h.cost === here);
     // A walk has no drawn way, and nobody leaves a lift halfway: be patient there.
-    const on = this.track[low.i], wide = on.k === 'reach' ? 3 : on.k === 'lift' && low.m > 45 && low.m < on.len - 45 ? 2.4 : 1;
+    const on = this.track[low.i], wide = on.k === 'reach' ? 3 : on.k === 'lift' && low.m > 45 && low.m < on.len - 45 && !cand.some((c) => c.back && c.i === low.i) ? 2.4 : 1;
     const gone = this.hyp.find((h) => h.off && h.cost <= here + 2.5);
     next.push({ i: low.i, m: low.m, off: true, since: gone ? gone.since : this.last ? this.last.time : time, cost: Math.min(...this.hyp.map((h) => h.cost + (h.off ? 0 : 2.5))) + ((OFF * wide) / Math.hypot(18 * wide, noise)) ** 2 / 2 * 0.62 });
     next.sort((a, b) => a.cost - b.cost);
     const min = next[0].cost;
     this.hyp = next.slice(0, KEEP).map((h) => ({ ...h, cost: h.cost - min }));
     this.last = { p, time };
-    const top = this.hyp[0], nearest = cand.length ? Math.min(...cand.map((c) => c.d)) : null;
+    const top = this.hyp[0], real = cand.filter((c) => !c.back), nearest = real.length ? Math.min(...real.map((c) => c.d)) : null;
     if (top.off) {
       this.offSince ??= time;
       const off = v.off + 1, far = nearest === null || nearest > (wide > 1 ? 150 : 45 + pos.accuracy);
@@ -217,6 +218,8 @@ export function prompt(steps, view, said) {
   const go = !said.has(`go${i}`) && !said.has(`go${n}`);
   if (go) {
     said.add(`go${i}`);
+    // "In 80 metres, take the gondola" was enough: not the same again at its door.
+    if (s.k === 'lift' && said.has(`near${i}`)) return null;
     // Joined close to the end of a step: the next one matters more.
     if (view.left > (s.k === 'lift' ? Math.min(60, len / 2) : 45) || n >= steps.length) return { kind: 'go', step: i };
   }

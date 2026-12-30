@@ -22,7 +22,7 @@ function worker() {
   });
 }
 /** state: unknown | unsupported | partial | loading | ready */
-const part = () => ({ total: 0, have: 0, missing: [], state: 'unknown', error: null });
+const part = () => ({ total: 0, have: 0, missing: [], state: 'unknown', error: null, waiting: false }); // waiting: no signal at the moment, it goes on by itself
 
 export class Offline {
   constructor(onChange) { this.onChange = onChange; this.supported = 'caches' in window && 'serviceWorker' in navigator; this.map = part(); this.photo = part(); }
@@ -70,14 +70,16 @@ export class Offline {
             } catch (e) {
               // Safari reports a phone without free space as a TypeError. After sleep or a tunnel the net needs longer than a few seconds: a lost connection is tried again for about five minutes.
               if (saving || attempt >= (e.name === 'TypeError' ? 24 : 3)) { queue.length = 0; throw saving ? new Error('full') : e; }
-              await new Promise((ok) => setTimeout(ok, Math.min(15000, 700 * 2 ** attempt)));
+              if (attempt && !p.waiting) { p.waiting = true; this.onChange(); }
+              await new Promise((ok) => { const go = () => { clearTimeout(timer); removeEventListener('online', go); ok(); }, timer = setTimeout(go, Math.min(15000, 700 * 2 ** attempt)); addEventListener('online', go); });
             }
           }
-          p.have += bytes; this.onChange();
+          p.waiting = false; p.have += bytes; this.onChange();
         }
       };
       const bad = (await Promise.allSettled([run(), run(), run(), run()])).find((x) => x.reason); if (bad) throw bad.reason;
-    } catch (e) { p.error = e.message === 'full' ? 'full' : 'failed'; }
+    } catch (e) { p.error = e.message === 'full' ? 'full' : 'failed'; if (e.message === 'checksum') navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {}); } // the server has a newer version: it is offered
+    p.waiting = false;
     document.removeEventListener('visibilitychange', awake); lock?.release?.();
     p.state = 'partial';
     await this.check();

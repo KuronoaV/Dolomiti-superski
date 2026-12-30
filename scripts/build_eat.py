@@ -11,6 +11,7 @@ import collections, glob, json, math, re, sys, unicodedata
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 from geo import Dem, dist, xy
+from region import FAR
 
 PLACES, TEXTS, CHECK, DEMDIR, SKI, POIS, OUT = sys.argv[1:8]
 fold = lambda s: re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower()).strip()
@@ -196,7 +197,8 @@ for g in groups:
     if a: r["a"] = sorted(a, key=lambda x: ["mi", "green", "bib", "gm", "es", "gr", "sf", "sg", "cg"].index(x[0]))
     if skip and re.search(r"clos|chius|geschl", skip, re.I) and not t: r["w"] = "closed"
     if found is None:
-        o = {"k": map_kind(best), "n": best["n"], "p": best["p"], "z": round(dem(*best["p"])), "a": best["area"], "d": round(near(best["p"])), "x": 1}
+        d = round(near(best["p"]))
+        o = {"k": map_kind(best), "n": best["n"], "p": best["p"], "z": round(dem(*best["p"])), "a": best["area"] if d <= FAR else "other", "d": d, "x": 1}
         pois.append(o); stats["added"] += 1
     else:
         o = pois[found]; taken.add(found); stats["already on the map"] += 1

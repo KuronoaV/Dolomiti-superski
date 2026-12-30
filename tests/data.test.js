@@ -5,7 +5,7 @@ import { net, raw, pois, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
 import { tourLifts, ORDER, HOMES, AREAS, PASSES, findHomes, endsFor } from '../docs/js/tour.js';
 import { liftWindow } from '../docs/js/router.js';
-import { search } from '../docs/js/search.js';
+import { search, fold } from '../docs/js/search.js';
 
 test('network is complete and consistent', () => {
   assert.ok(net.lifts.length > 200 && net.pistes.length > 600 && net.edges.length > 1000);
@@ -117,6 +117,44 @@ test('the kind of lift is not said twice, and two languages do not look like a r
   for (const l of net.lifts) { assert.ok(!/^(seggiovia|cabinovia|funivia|funicolare|standseilbahn|skilift|manovia|tappeto|telemix) \S/i.test(l.name), l.name); assert.ok(!(l.names.it && l.name.endsWith(` - ${l.names.it}`)), l.name); }
   for (const p of net.pistes) assert.ok(!(p.names.it && p.name.endsWith(` - ${p.names.it}`)), p.name);
   assert.ok(net.lifts.some((l) => l.name === 'Pescul - Fertazza')); assert.ok(net.lifts.some((l) => l.name === 'Raschötz / Rasciesa')); // from one place to another stays
+});
+
+test('the Italian name is a real one, on its own: the app shows it as the title', () => {
+  const named = [...net.lifts, ...net.pistes].filter((x) => x.names.it);
+  assert.ok(named.length > 50, String(named.length));
+  for (const x of named) {
+    assert.ok(!/^\d|sollevamento|verbindung|talabfahrt|sexten|vierschach|kastelruth|goldknopf|hexe|attraversamento|giogo bello|\bgallo\b/i.test(x.names.it), `${x.name}: ${x.names.it}`); // no number in front, no German, no literal translation
+    assert.notEqual(x.names.it, x.name);
+  }
+  const it = (list, name) => { const l = list.filter((x) => x.name === name); assert.ok(l.length, name); return [...new Set(l.map((x) => x.names.it))].join(); };
+  for (const [name, want] of [['Seiseralmbahn', 'Siusi - Alpe di Siusi'], ['Goldknopf', "Punta d'Oro"], ['Hexe', 'Strega'], ['Drei Zinnen', 'Tre Cime'], ['Dorflift Kastelruth', 'Skilift Castelrotto'], ['Schwarzhorn 1', 'Corno Nero 1'], ['Tiers am Rosengarten - Frommeralm', 'Tires']]) assert.equal(it(net.lifts, name), want);
+  for (const [name, want] of [['Raut Vierschach', 'Raut Versciaco'], ['Moos-Sexten 41c', 'Moso - Sesto'], ['Randötsch links', 'Randötsch a sinistra'], ['Hexe - Puflatsch long', 'Strega - Puflatsch lunga'], ['Helm - Stiergarten', 'Monte Elmo - Stiergarten'], ['Lüsen', 'Luson']]) assert.equal(it(net.pistes, name), want);
+  for (const n of ['Ciampinoi', 'Saslong', 'Costabella']) assert.equal(it(net.lifts, n), '', 'Ladin names stay');
+});
+
+test('no literal translations and careless writing in the names of lifts and runs', () => {
+  for (const x of [...net.lifts, ...net.pistes]) assert.ok(!/esercizio|sollevamento|giogo bello|attraversamento|orto del toro|`|^[a-z]/.test(x.name.replace(/^d'/, "D'")), x.name);
+  assert.ok(net.pistes.some((p) => p.name === 'Übungslift' && p.ref === '15' && p.area === 'dreizinnen'));
+});
+
+test('another number is named only where it is another one: 05 is 5', () => {
+  const no = (s) => s.toLowerCase().replace(/^0+/, ''), other = [...net.lifts, ...net.pistes].filter((x) => x.otherRef);
+  assert.ok(other.length > 15); for (const x of other) assert.notEqual(no(x.otherRef), no(x.ref), x.name);
+  assert.equal(net.lifts.find((l) => l.name === 'Arabba - Monte Burz').otherRef, ''); assert.equal(search(index, '05', { near: [11.874, 46.497], kinds: ['lift'] })[0].name, 'Arabba - Monte Burz');
+});
+
+test('lifts and runs are found by their official names in Italian, German and English', () => {
+  const finds = (q, kind, name) => assert.ok(search(index, q).some((i) => i.kind === kind && i.name === name), `${q}: ${name}`);
+  for (const [q, name] of [['Resciesa', 'Raschötz / Rasciesa'], ['Averau', 'Alpe Potor - Nuvolao'], ['Skilift Castelrotto', 'Dorflift Kastelruth'], ['Haunold', 'Monte Baranci'], ['Orto del Toro', 'Stiergarten'], ['Seis - Seiser Alm', 'Seiseralmbahn'], ['Olimpia', 'Olympia'], ['Comici 1', 'Comici I']]) finds(q, 'lift', name);
+  for (const [q, name] of [['Olimpia III', 'Olimpia 3'], ['Goldknopf 1', "Punta d'Oro 1"], ['Bear Slope', "Pista dell'Orso"], ['Steinerne Stadt', 'Città dei Sassi'], ['Re Laurino', 'Laurin II']]) finds(q, 'piste', name);
+  assert.match(search(index, 'Alba di Canazei')[0].name, /^Alba/); assert.equal(search(index, 'Alba di Canazei')[0].kind, 'hamlet');
+  // nothing twice: neither the name once more nor two names that are the same to the search
+  for (const x of [...net.lifts, ...net.pistes]) { const own = Object.values(x.names).map(fold), raw = Object.entries(x.names); assert.equal(new Set(own).size, own.length, x.name); for (const [k, n] of raw) { assert.ok(n.trim(), x.name); if (k !== 'it') assert.notEqual(fold(n), fold(x.name), x.name); } }
+});
+
+test('a rescue station is there once, not once more without its name', () => {
+  for (const o of pois.filter((x) => ['rescue', 'clinic'].includes(x.k) && !x.n)) assert.ok(!pois.some((x) => x !== o && x.k === o.k && x.s === o.s && x.n && metres(...x.p, ...o.p) < 60), `${o.k} ${o.p}`);
+  assert.equal(pois.filter((o) => o.k === 'rescue' && metres(...o.p, 12.1407, 46.5309) < 100).length, 1, 'Cortina');
 });
 
 test('the first page asks for every part of the app at once, not one level after the other', () => {

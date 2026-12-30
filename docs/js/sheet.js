@@ -58,7 +58,7 @@ function draw(fresh) {
   const was = fresh && coming && left.get(name), top = same ? old.querySelector('.body').scrollTop : was?.top || 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : was?.chips || [];
   const part = page.part && !S.sheet.big, done = page.close || close, kept = same ? [tapped(), document.activeElement].find((x) => old.contains(x) && x.matches('button, a, #sheetTitle')) : null;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: returns(page.back) }, svg('prev', 28)),
-    h('h2', { id: 'sheetTitle', tabindex: '-1', class: String(page.title).length > 44 ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
+    h('h2', { id: 'sheetTitle', tabindex: '-1', class: String(page.title).length > 44 || /[^\s-]{13}/.test(String(page.title)) ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
   const el = h('section', { id: 'sheet', class: `glass sheet ${part ? 'part' : 'tall'}${same || old ? ' still' : ''}`, role: 'dialog', 'aria-labelledby': 'sheetTitle' }, head, h('div', { class: 'body' }, page.body), page.foot && h('footer', {}, page.foot));
   drag(head, el, { grow: page.part ? () => { S.sheet.big = true; draw(false); } : null, shrink: page.part && S.sheet.big ? () => { S.sheet.big = false; draw(false); } : done });
   // The keyboard covers the end of a list: it goes away with its own key and as soon as the list is moved.

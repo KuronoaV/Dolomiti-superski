@@ -50,13 +50,17 @@ export const doubtful = (r, seasonStart, now = Date.now()) => !!r && !r.open && 
 export const oldRunReport = (r, seasonStart, now = Date.now()) => !!r && !r.open && now - r.changed > FEED_LIMIT && !!seasonStart && r.changed <= Date.parse(seasonStart) + 3 * 864e5;
 
 export class Status {
-  constructor(onChange) { this.onChange = onChange; this.data = null; this.state = 'idle'; }
+  /** fits(by): whether the records belong to the lifts of the map */
+  constructor(onChange, fits = () => true) { this.onChange = onChange; this.fits = fits; this.data = null; this.state = 'idle'; this.failed = 0; }
   /** Data that may be shown now, or null. */
   get current() { return this.data && !this.data.stale && Date.now() - this.data.at < MAX_AGE ? this.data : null; }
   of(official) { return (official && this.current && this.current.by.get(official)) || null; }
-  async refresh(force = false) {
-    if (this.state === 'loading' || (!force && this.current)) return;
+  /** Whoever asks while an answer is on its way waits for that one. */
+  refresh(force = false) { if (this.state !== 'loading') this.job = this.#ask(force); return this.job; }
+  async #ask(force) {
+    if (!force && this.current) return;
     if (!navigator.onLine) { this.state = 'offline'; this.onChange(); return; }
+    if (!force && Date.now() - this.failed < 60000) return; // bars but no data: nobody waits for it at every plan
     this.state = 'loading'; this.onChange();
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 12000);
     try {
@@ -65,11 +69,12 @@ export class Status {
         if (!r.ok) throw new Error(String(r.status));
         return (await r.json()).Items || [];
       };
-      const [lifts, slopes] = await Promise.all([get('lifts'), get('slopes')]);
+      const [lifts, slopes] = await Promise.all([get('lifts'), get('slopes').catch(() => [])]); // without the runs the lifts still count
       if (lifts.length < 200) throw new Error('incomplete');
-      this.data = { ...parse([...lifts, ...slopes]), at: Date.now() };
+      const read = parse([...lifts, ...slopes]); if (!this.fits(read.by)) read.stale = true;
+      this.data = { ...read, at: Date.now() }; this.failed = 0;
       this.state = this.data.stale ? 'stale' : 'ok'; if (!this.data.stale) this.last = this.data;
-    } catch { this.data = null; this.state = 'offline'; }
+    } catch { this.failed = Date.now(); if (this.current) this.state = 'ok'; else { this.data = null; this.state = navigator.onLine ? 'silent' : 'offline'; } } // silent: the source does not answer
     clearTimeout(timer);
     this.onChange();
   }

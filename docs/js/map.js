@@ -22,6 +22,7 @@ ml.addProtocol('pack', async ({ url }) => {
 });
 
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
+const LINES = ['lift', 'piste', 'conn', 'free'];
 const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 // Where the mark of a friend may stand, the nearest first: beside, below and above the place.
@@ -92,21 +93,32 @@ export class SkiMap {
     this.#set('veilLine', fc(p.flatMap((x) => x.map((r) => line(r)))));
     this.#refresh();
   }
+  /** With the signal back: the tiles that could not be loaded are asked for again. */
+  retry() {
+    // By their numbers: without them the library leaves tiles that have failed once waiting for ever.
+    const map = this.map, b = map.getBounds(), ids = [], at = (lon, lat, z) => { const n = 2 ** z, s = Math.sin(lat * Math.PI / 180); return [Math.floor((lon + 180) / 360 * n), Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)]; };
+    for (let z = 7; z <= Math.min(14, Math.ceil(map.getZoom()) + 1); z++) { const [x0, y0] = at(b.getWest(), b.getNorth(), z), [x1, y1] = at(b.getEast(), b.getSouth(), z); for (let x = x0 - 1; x <= x1 + 1; x++) for (let y = y0 - 1; y <= y1 + 1; y++) ids.push({ z, x, y }); }
+    for (const id of ['base', 'hill', 'terrain', 'sat']) if (map.getSource(id)) try { map.refreshTiles(id, ids); } catch { /* not in use now */ }
+  }
   /** Lifts not to use: reported closed or avoided by the skier. */
   setOff(set) { this.off = set && set.size ? set : null; this.#refresh(); }
 
   pick(pt) {
-    const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]];
-    const f = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) });
-    if (!f.length) return null;
+    const r = 15, box = [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], far = this.map.getZoom() < 10.5;
+    if (far) { const a = this.map.queryRenderedFeatures(box, { layers: ['region-name'] })[0]; if (a) return { type: 'area', id: a.properties.id }; }
+    const all = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) }), f = far ? all.filter((x) => !LINES.includes(x.layer.id)) : all;
+    if (!f.length) return all.length ? { type: 'closer' } : null; // seen from so far a whole ski area lies under the finger
     const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type'] }).map((x) => x.layer.id + x.properties.id));
-    const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : 100) + LABELS.indexOf(x.layer.id);
+    // Of several lines the one under the finger, otherwise the nearest one.
+    const away = (x) => { if (!LINES.includes(x.layer.id)) return 0; let m = r * 2; const g = x.geometry, all = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : []; for (const l of all) for (let i = 1, a = l.length && this.map.project(l[0]); i < l.length; i++) { const b = this.map.project(l[i]), dx = b.x - a.x, dy = b.y - a.y, q = dx * dx + dy * dy, k = q ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / q)) : 0; m = Math.min(m, Math.hypot(pt.x - a.x - k * dx, pt.y - a.y - k * dy)); a = b; } return Math.max(0, m - 3); };
+    const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : 100) + LABELS.indexOf(x.layer.id) + away(x) * 100;
     f.sort((a, b) => order(a) - order(b));
     return { type: f[0].properties.t, id: f[0].properties.id };
   }
 
-  /** done: number of steps already behind */
-  setRoute(route, done = 0) {
+  /** done: number of steps already behind; walks: the lines on foot, straight as the crow flies */
+  setRoute(route, done = 0, walks = []) {
+    this.setWalk(route ? walks : []);
     this.#set('route', fc(route ? route.steps.map((s, i) => [s, i]).filter(([s]) => s.line && s.line.length > 1).map(([s, i]) => line(s.line, { done: i < done })).reverse() : []));
     this.way = route ? route.steps.map((s, i) => [s, i < done]).filter(([s]) => s.k === 'lift') : [];
     // The way is what counts now: the two Sellaronda bands step back.
@@ -118,6 +130,8 @@ export class SkiMap {
     this.now = now; const to = new Map((this.way || []).map(([s, done]) => [s.lift, done ? COLORS.done : COLORS.route])); if (now?.k === 'lift') to.set(now.lift, COLORS.now);
     this.map.setPaintProperty('lift-case', 'line-color', to.size ? ['match', ['get', 'id'], ...[...to].flat(), '#fff'] : '#fff');
   }
+  /** On foot to the first lift, or from the last piste to the door: dots, because nobody has drawn that way. */
+  setWalk(lines) { this.#set('walk', fc(lines.map((l) => line(l)))); }
   setCurrent(step, next) {
     this.#edges(step || null);
     this.#set('current', fc(step && step.line && step.line.length > 1 ? [line(step.line)] : []));
@@ -125,7 +139,8 @@ export class SkiMap {
   }
   /** The way done today: drawn only, never kept. */
   setTrace(lines) { this.#set('trace', fc(lines.filter((l) => l.length > 1).map((l) => line(l)))); }
-  setPicked(lines) { this.#set('picked', fc((lines || []).map((l) => line(l)))); }
+  /** What was chosen: the lines of a lift or run, or a ring around a place among its neighbours. */
+  setPicked(lines, at = null) { this.#set('picked', fc([...(lines || []).map((l) => line(l)), ...(at ? [point(at)] : [])])); }
   setLang(lang, regions) {
     this.#set('places', placeFeatures(this.pois, lang, this.towns));
     if (regions) this.#set('regionNames', fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank }))));
@@ -139,7 +154,14 @@ export class SkiMap {
     const v = Math.min(1, (h * 0.86) / (top + bottom)), u = Math.min(1, (w * 0.8) / (left + right)); // always leave some room for the picture itself
     this.map.fitBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom, duration: 700, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
-  fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}) { const map = this.map; this.tracking = false; this.#ease(p, { bearing: map.getBearing(), pitch: map.getPitch(), zoom: Math.max(map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2] }, { duration: 700 }); }
+  /** exactly: also farther away than the map stands now, so that a village shows itself with its lifts */
+  fly(p, zoom = 14.5, { top = 0, bottom = 0, left = 0, right = 0 } = {}, exactly = false) { const map = this.map; this.tracking = false; this.#ease(p, { bearing: map.getBearing(), pitch: map.getPitch(), zoom: exactly ? zoom : Math.max(map.getZoom(), zoom), offset: [(left - right) / 2, (top - bottom) / 2] }, { duration: 700 }); }
+  /** Both in one picture: where the skier is and where to walk to. */
+  frame(points, room = {}, maxZoom = 16.5, ms = 950) {
+    const map = this.map, b = new ml.LngLatBounds(); points.forEach((c) => b.extend(c)); const { top = 0, bottom = 0, left = 0, right = 0 } = room, { clientHeight: h, clientWidth: w } = map.getContainer(), v = Math.min(1, (h * 0.8) / (top + bottom)), u = Math.min(1, (w * 0.8) / (left + right));
+    const cam = map.cameraForBounds(b, { padding: { top: top * v, bottom: bottom * v, left: left * u, right: right * u }, maxZoom, bearing: map.getBearing() }); if (!cam) return;
+    this.tracking = true; const c = ml.LngLat.convert(cam.center); this.#ease([c.lng, c.lat], { bearing: map.getBearing(), pitch: this.is3d ? map.getPitch() : 0, zoom: cam.zoom, offset: [0, 0] }, { duration: ms, essential: true });
+  }
   /** Standing still, in a queue for example: when nothing would visibly move, nothing is drawn and the battery is left alone. */
   #ease(p, to, how) {
     const map = this.map, q = map.project(p), { clientWidth: w, clientHeight: h } = map.getContainer(), turn = Math.abs((to.bearing - map.getBearing() + 540) % 360 - 180);
@@ -149,7 +171,7 @@ export class SkiMap {
   /** What was tapped stays in sight when a sheet comes up over it. */
   reveal(p, { bottom = 0, left = 0 }) { const q = this.map.project(p), x = left > 90 ? Math.min(0, q.x - left) : 0, y = Math.max(0, q.y - (this.map.getContainer().clientHeight - bottom - 24)); if (x || y) this.map.panBy([x, y], { duration: 350 }); }
   center() { const c = this.map.getCenter(); return [c.lng, c.lat]; }
-  zoomBy(d) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 250 }); }
+  zoomBy(d, at) { this.map.easeTo({ zoom: this.map.getZoom() + d, duration: at ? 500 : 250, ...(at && { center: at }) }); }
   north() { this.map.easeTo({ bearing: 0, duration: 400 }); }
 
   /** Navigation camera: keeps the skier in the lower part of the free space, the way ahead pointing up. */

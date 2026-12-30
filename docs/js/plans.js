@@ -8,7 +8,7 @@ import { Status, doubtful, oldRunReport } from './status.js';
 import { needPosition, settle } from './gps.js';
 import { seated } from './guide.js';
 
-export const status = new Status(() => { hoursOfTheDay(); status.changed(); });
+export const status = new Status(() => { hoursOfTheDay(); status.changed(); }, (by) => !S.net || S.net.lifts.some((l) => by.has(l.official)) || S.net.pistes.some((p) => by.has(p.official)));
 status.changed = () => {};
 
 /** The hours that came with the reports are of today: they replace the stored ones until the app is closed. Nothing is saved. */
@@ -53,6 +53,12 @@ export function afterHome(r, to) {
   if (!home || r.tour || !to || (to.type === home.type && to.id === home.id) || metres(...to.p, ...home.p) < 1500) return null;
   return wayHome(S.net, S.adj, to, home, options(r.date, r.arrive));
 }
+
+/** The ways on foot of a route as straight lines: from the start to the first lift or piste, and from the last one to the door. */
+export function walks(r, from = S.routeAt, to = S.routeTo?.p, done = 0) {
+  return r ? r.steps.map((s, i) => { if (s.k !== 'reach' || i < done) return null; const a = i ? r.steps[i - 1].line.at(-1) : from, b = r.steps[i + 1]?.line[0] || to; return a && b ? [a, b] : null; }).filter(Boolean) : [];
+}
+export const drawRoute = (r = S.route, done = 0, from, to) => S.map?.setRoute(r, done, walks(r, from, to, done));
 
 let runs = 0;
 /**

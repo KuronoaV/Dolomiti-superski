@@ -1,13 +1,20 @@
 // My day: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of today are kept.
-import { S, $, saved, skiDay, rome, hm, plainSign } from './core.js';
+import { S, $, saved, ios, skiDay, rome, hm, plainSign } from './core.js';
 // ---------------------------------------------------------------- sharing and the tracker end by themselves, at five in the afternoon or whenever one likes
 const FIVE = 17 * 60; export const offAt = () => { const x = saved.get('offAt'); return Number.isInteger(x) && x >= 0 && x < 1440 ? x : FIVE; };
 /** The end of what is switched on now; for those who start later, three hours. */
-export const endOfDay = () => { const m = rome().min, e = offAt(); return Math.floor(Date.now() / 60000) * 60000 + (m >= 240 && m < e ? e - m : 180) * 60000; };
+/** Half past midnight is the coming night. */
+const until = (e, m) => (e < 240 && m >= 240 ? e + 1440 : e);
+export const endOfDay = () => { const m = rome().min, e = until(offAt(), m); return Math.floor(Date.now() / 60000) * 60000 + (m >= 240 && m < e ? e - m : 180) * 60000; };
 /** A time that is already over ends what is running at once. */
-function setOff(v) { const e = v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : FIVE; saved.set('offAt', e === FIVE ? null : e); const until = rome().min < e ? endOfDay() : Date.now(); if (S.track) { S.track.until = until; saved.set('track', { date: skiDay(), until }); } day.offChanged(until); redraw('day', 'friends'); }
+const minutes = (v) => (v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : FIVE), over = (e) => rome().min >= until(e, rome().min);
+function setOff(v) { const e = minutes(v); saved.set('offAt', e === FIVE ? null : e); const end = over(e) ? Date.now() : endOfDay(); if (S.track) { S.track.until = end; saved.set('track', { date: skiDay(), until: end }); } day.offChanged(end); redraw('day', 'friends'); }
+/** An iPhone tells of every stop of the wheel on the way to the time that is meant: one that would end everything at once counts only when the wheel is put away. Other phones close their dialog first; there the page goes on by itself. */
+let turning = null, left = 0;
+function turned(el) { if (ios) { turning = over(minutes(el.value)) ? el.value : null; if (turning === null) setOff(el.value); return; } setOff(el.value); clearTimeout(left); left = setTimeout(() => el.blur(), 1200); }
+function put() { if (turning !== null) { const v = turning; turning = null; setOff(v); } }
 /** until: when it ends today, if something is running */
-export const offRow = (until) => h('label', { class: 'item offat' }, plainSign('clock'), h('span', { class: 't' }, h('b', {}, t('offAtT')), until && hm(rome(new Date(until)).min) !== hm(offAt()) && h('small', {}, t('offToday', { t: hm(rome(new Date(until)).min) }))), h('input', { type: 'time', id: 'offAt', value: hm(offAt()), 'aria-label': t('offAtT'), onchange: (e) => setOff(e.target.value) }));
+export const offRow = (until) => h('label', { class: 'item offat' }, plainSign('clock'), h('span', { class: 't' }, h('b', {}, t('offAtT')), until && hm(rome(new Date(until)).min) !== hm(offAt()) && h('small', {}, t('offToday', { t: hm(rome(new Date(until)).min) }))), h('input', { type: 'time', id: 'offAt', value: hm(offAt()), 'aria-label': t('offAtT'), onchange: (e) => turned(e.target), onblur: put }));
 import { cabinDown } from './guide.js';
 import { t, getLang } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
@@ -34,7 +41,12 @@ export function counted() {
   if (Date.now() - wrote > 20000) keep();
   if (isOpen('day') && Date.now() - drew > 1500) { drew = Date.now(); redraw('day'); }
 }
-export function keep() { if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); saved.set('day', { date, ...tally.kept() }); }
+export function keep() {
+  if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); const old = saved.get('day');
+  if (old?.date === date && old.dist > tally.dist + 50 && !reset) { tally = new Tally(old); return; } // the installed app and a tab of the browser share them: the fuller ones of the day stay
+  saved.set('day', { date, ...tally.kept() }); reset = false;
+}
+let reset = false; // begun again on purpose
 // ---------------------------------------------------------------- the tracker: position, speed and the way done, without a destination
 export const day = { changed() {}, offChanged() {} };
 export function drawTrace(force = false) { if (!S.map || (!force && (Date.now() - drawn < 2500 || $('pocket')))) return; drawn = Date.now(); dirty = false; S.map.setTrace(trace.lines); }
@@ -75,5 +87,5 @@ PAGES.day = (arg = {}) => {
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),
     quiet(t('dayHow')),
-    any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); saved.set('day', null); trace.clear(); drawTrace(true); redraw(); }, 'undo', { id: 'dayReset' })] };
+    any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); reset = true; saved.set('day', null); trace.clear(); drawTrace(true); redraw(); }, 'undo', { id: 'dayReset' })] };
 };

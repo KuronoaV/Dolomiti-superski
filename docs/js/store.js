@@ -2,15 +2,23 @@
 import { gunzip } from './gunzip.js';
 
 const packs = new Map();
+/** What was loaded before the part that keeps the app on the phone was there: it is told afterwards. */
+export const early = new Set();
+/** Bars on the display but nothing gets through: a request without an answer after 12 seconds counts as lost, so that the map can say so. A slow line that does answer has its time. */
 export async function loadBuffer(path) {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.arrayBuffer();
+  const c = new AbortController(); let timer = setTimeout(() => c.abort(), 12000);
+  try {
+    const r = await fetch(path, { signal: c.signal }); clearTimeout(timer); timer = setTimeout(() => c.abort(), 90000);
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    const buf = await r.arrayBuffer(); if (!navigator.serviceWorker?.controller) early.add(path);
+    return buf;
+  } finally { clearTimeout(timer); }
 }
+/** One lost answer is no reason to give up: tried three times. */
 export async function loadJson(path) {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.json();
+  for (let i = 0; ; i++) {
+    try { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return await r.json(); } catch (e) { if (i > 1) throw e; await new Promise((ok) => { setTimeout(ok, i ? 3000 : 1000); }); }
+  }
 }
 
 /** One pack of the base map: uint32 index length, JSON index, tiles. Read whole, never by byte ranges. */

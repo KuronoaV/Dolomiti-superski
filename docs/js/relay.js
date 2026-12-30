@@ -15,7 +15,7 @@ export function spell(bytes) { const v = [...bytes.slice(0, 11)].map((x) => x % 
 /** The code in what somebody typed or pasted: the code itself, a link or a whole message. null if there is none. */
 export function readCode(text) {
   const all = String(text || '').slice(0, 2000).toUpperCase(), tries = [/#G=([0-9A-Z-]{12,16})/.exec(all)?.[1], ...(all.match(/\b[0-9A-Z]{4}[\s-]?[0-9A-Z]{4}[\s-]?[0-9A-Z]{4}\b/g) || []), all];
-  for (const x of tries) {
+  for (const x of [...tries, all.replace(/[^0-9A-Z]/g, '')]) { // written with dots, dashes or slashes: the last sign still finds a mistake
     const s = (x || '').replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0'), v = [...s].map((c) => ABC.indexOf(c));
     if (v.length === 12 && !v.includes(-1) && check(v.slice(0, 11)) === v[11]) return s;
   }

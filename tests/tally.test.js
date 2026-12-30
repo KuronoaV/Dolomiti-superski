@@ -120,3 +120,11 @@ test('twenty minutes in the queue with a weak position are not skiing, and leave
     assert.ok(t.figures().dist < most, `accuracy ${acc}: ${Math.round(t.figures().dist)} m`); assert.ok(n < 14, `accuracy ${acc}: ${n} points`); assert.equal(t.figures().top, 0);
   }
 });
+
+test('two lifts side by side: one ride is one lift', () => {
+  let n = 0; const more = [];
+  for (const [a, b] of net.lifts.flatMap((l) => net.lifts.filter((x) => x.id > l.id && x.type === l.type && metres(...x.line[0], ...l.line[0]) < 60 && metres(...x.line.at(-1), ...l.line.at(-1)) < 60).map((x) => [l, x]))) for (const seed of [2, 6]) {
+    const l = seed === 2 ? a : b; if (l.len < 400) continue; n++; const { tally } = ski(drive([{ k: 'lift', line: l.line, ride: l.min, len: l.len }], { seed, noise: 5, loss: 0 })); if (tally.lifts > 1) more.push(`${l.name}: ${tally.lifts}`);
+  }
+  assert.ok(n >= 8, String(n)); assert.deepEqual(more, []);
+});

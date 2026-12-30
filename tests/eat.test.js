@@ -15,6 +15,17 @@ test('all places to eat are on the map and can be found', () => {
   assert.equal(used.size, rows.length); assert.ok(index.filter((i) => i.poi && i.poi.e !== undefined).length === rows.length);
 });
 
+test('a place to eat far from every slope is of no ski area, and is still in the list', () => {
+  const far = places.filter((o) => o.a === 'other'); assert.ok(far.length > 400, `${far.length}`);
+  for (const o of places) assert.equal(o.a === 'other', o.d > 8000, `${o.n}: ${o.a}, ${o.d} m`);
+  for (const o of pois) if (!places.includes(o)) assert.notEqual(o.a, 'other', o.n); // towns and hospitals keep the area they serve
+  const guys = far.find((o) => o.n === '3 Guys'); assert.ok(guys, 'in Bolzano, not in Val di Fiemme'); assert.ok(index.some((i) => i.poi === guys && i.area === 'other')); assert.ok(T.en.s_other && T.it.s_other);
+});
+
+test('names are written like names, not in capitals', () => {
+  for (const o of places) for (const n of [o.n, ...Object.values(o.nm || {})]) assert.ok(!/(?<!\p{L})\p{Lu}{4,}(?!\p{L})|\*\*|pizzaria|  /u.test(n), n);
+});
+
 test('descriptions exist in both languages, are short and carry no contact details or prices of rooms', () => {
   let n = 0;
   for (const r of rows) {
@@ -55,4 +66,12 @@ test('opening hours: rows for this winter, with the year they were last looked a
   const all = eat.places.filter((e) => e.h);
   assert.ok(all.length > 300, `${all.length}`);
   for (const e of all) { assert.ok(e.hy >= 2022 && e.hy <= 2027); for (const [a, b, days, from, to] of e.h) { assert.match(a + b, /^\d{4}-\d\d-\d\d\d{4}-\d\d-\d\d$/); assert.ok(a <= b); assert.ok(days.every((d) => d >= 1 && d <= 7)); assert.match(from + to, /^\d\d:\d\d\d\d:\d\d$/); assert.ok(from < to, `${from} ${to}`); } }
+  // typing mistakes in the source: "19:30-16:30" is open past six in the morning after, "07:00-08:00" is no day (gourmet restaurants have such short ones)
+  const min = (s) => +s.slice(0, 2) * 60 + +s.slice(3);
+  for (const e of all) for (let d = 1; d <= 7; d++) {
+    const on = e.h.filter(([a, b, days]) => a <= '2027-01-20' && b >= '2027-01-20' && (!days.length || days.includes(d))); if (!on.length) continue;
+    assert.ok(!on.some(([, , , from, to]) => from === '00:00' && min(to) > 360 && min(to) < 1440), JSON.stringify(e.h));
+    if (e.t !== 'gourmet') assert.ok(on.reduce((s, [, , , from, to]) => s + min(to) - min(from), 0) >= 120, JSON.stringify(e.h));
+  }
+  for (const n of ['AlpINN', 'Cafe Macchiato']) assert.equal(rows[places.find((o) => o.n === n).e].h, undefined, n);
 });

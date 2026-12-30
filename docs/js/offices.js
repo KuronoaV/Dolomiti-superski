@@ -1,5 +1,5 @@
 // Where ski passes are sold next to the lifts: opening hours, what is sold, and the nearest ones. What is not published is said to be unknown.
-import { S, placeName, areaShort, stale, kindIcon, plainSign, homeItem, today, niceDate, rome, hm, nextDay } from './core.js';
+import { S, placeName, areaShort, kindIcon, plainSign, today, mine, around, niceDate, rome, hm, nextDay } from './core.js';
 import { metres } from './net.js';
 import { openNow, openSpans } from './time.js';
 import { t, cap } from './i18n.js';
@@ -41,7 +41,7 @@ export function officeOf(l) {
 }
 let limit = 20;
 PAGES.offices = (arg = {}) => {
-  const gps = S.pos && !stale(), at = gps ? [S.pos.lon, S.pos.lat] : S.map ? S.map.center() : homeItem()?.p || [11.8, 46.55], list = h('ul', { class: 'cells', id: 'officeList' }), more = h('div', {});
+  const gps = mine(), at = around(), list = h('ul', { class: 'cells', id: 'officeList' }), more = h('div', {});
   const draw = () => {
     const near = officesNear(at);
     list.replaceChildren(...near.slice(0, limit).map(({ i, o, m }) => { const st = officeState(o); return h('li', {}, row({ sign: kindIcon(i), title: placeName(o), sub: [st ? h('span', { class: st.open ? 'prize' : 'shut' }, st.open ? st.text : `${st.text}, ${st.next}`) : t('officeHoursNo'), h('span', { class: 'clip' }, officeSub(o))], right: dist(m), more: false, cls: 'tallrow', onclick: () => showItem(i, { back: () => open('offices', arg) }) })); }));

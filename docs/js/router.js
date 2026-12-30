@@ -1,6 +1,7 @@
 // Route search on the ski network. Pure functions: no DOM, no network, usable in tests.
 // Pistes are used downhill only, lifts only in their allowed direction, gaps only as explicit links.
 import { metres } from './net.js';
+import { fold } from './search.js';
 
 export const PACE = {
   // Deliberately slow averages in m/s (12, 14 and 10 km/h). They give longer times than the official
@@ -14,6 +15,9 @@ export const BOARD_MARGIN = 5, UNKNOWN_HOURS = [9 * 60, 16 * 60];
 export const LINK_SILENT = 25; // metres: shorter mapping gaps are not worth a separate instruction
 const START_SEARCH = 250, LIFT_REACH = 1500;
 export const usable = (e) => !e.freeride && !e.unsure;
+/** A few level metres beside a lift are nothing one has to be able to ski, whatever the colour of their run: they count as blue. */
+export const level = (e) => e.len < 80 && e.up < 5 && e.down < Math.max(2, e.len * 0.04);
+export const limitOf = (e) => (level(e) ? 1 : e.limit);
 const walk = (d) => (d > 12 ? d / PACE.walk / 60 : 0); // minutes on foot
 /** Longest gap per kind of link; anything longer is a data error. */
 const GAP = { walk: 110, 'slope area': 260, other: 80 };
@@ -60,7 +64,7 @@ export function boardTime(lift, date, t) {
 }
 
 /** People come to ski: a lift that takes them down counts as this many extra minutes, so that every way down on skis is preferred. */
-const RIDE_DOWN = 600, SKI_DROP = 40, OLD_CLOSURE = 60;
+const RIDE_DOWN = 600, SKI_DROP = 40, OLD_CLOSURE = 15;
 const drop = (net, u, v) => net.nodes[u].ele - net.nodes[v].ele;
 /** A leg on a lift that takes people down a slope, not across a valley. */
 export const ridesDown = (net, leg) => leg.k === 'lift' && !leg.l.across && drop(net, leg.u, leg.v) > SKI_DROP;
@@ -145,6 +149,10 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
   // Standing on or beside a piste: only pistes about as close as the closest one, never one across a gully.
   for (const x of edges) if (around || (x.d <= Math.max(30, close + 15) && x.d <= 120)) out.push(x);
   for (const x of stations) if (x.d <= (wide ? LIFT_REACH : 90)) out.push(x);
+  if (!out.length && close <= START_SEARCH && close < near) { // on the terrace of a hut: the run beside it, and a lift only where it is about as close, not one far away or down below
+    const x = edges[0], a = net.nodes[x.e.a].ele, z = a + (net.nodes[x.e.b].ele - a) * x.t;
+    out.push(...edges.filter((y) => y.d <= close + 15), ...stations.filter((y) => y.d <= close + 150 && Math.abs(net.nodes[y.n].ele - z) < 60));
+  }
   if (!out.length) for (const x of stations) if (x.d <= Math.min(near * 1.6 + 100, LIFT_REACH)) out.push(x);
   if (!out.length && close <= START_SEARCH) out.push(edges[0]);
   return { starts: out, distance: Math.min(close, near) };
@@ -157,7 +165,7 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  *       pass (Set of lift ids the ski pass is valid on, null = all), prefer (Set of edge ids),
  *       openPistes (Set of piste ids reported open: runs that are often shut are used only with such a report),
  *       doubt (Set of lift ids that may be closed: only where they save a quarter of an hour),
- *       doubtPistes (Set of piste ids with an old report "closed": only where any other way takes up to an hour longer),
+ *       doubtPistes (Set of piste ids with an old report "closed": only where they save a quarter of an hour),
  *       starts with `here` are a position on the snow, not a place that was chosen
  *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
@@ -166,7 +174,8 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const on = new Set(starts.filter((s) => s.here && s.kind === 'edge' && s.d <= 30 && s.t * s.e.len > 100).map((s) => s.e.piste)); // whoever is already on a run that is often shut skis on, with or without a report
-  const allowed = (e) => e.limit <= max && !(closedPistes && closedPistes.has(e.piste)) && (!net.pistes[e.piste].onlyOpen || on.has(e.piste) || !!(openPistes && openPistes.has(e.piste)));
+  const further = onward(net, starts, max); // and whoever stands on a run that is harder than the limit is led down it: nobody is sent off it on foot
+  const allowed = (e) => (limitOf(e) <= max || further.has(e.id)) && !(closedPistes && closedPistes.has(e.piste)) && (!net.pistes[e.piste].onlyOpen || on.has(e.piste) || !!(openPistes && openPistes.has(e.piste)));
   for (const s of starts) {
     if (s.kind === 'node') add(S, { k: 's', to: s.n, d: s.d || 0 });
     else if (allowed(s.e)) {
@@ -235,7 +244,19 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
   const path = [];
   for (let v = T; v !== S;) { const { u, x } = prev[v]; path.push({ x, t0: time[u], t1: time[v], u, v }); v = u; }
   path.reverse();
-  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.flatMap((p) => legsOf(net, p)).filter((l) => l.k !== 'piste' || l.len >= 1) }; // no "piste" of nothing where the start is the very place to walk off
+  return { ok: true, cost: cost[T], depart, arrive: time[T], legs: path.flatMap((p) => legsOf(net, p)).filter((l) => l.k !== 'piste' || l.len >= 1).map((l) => (l.k === 'piste' && limitOf(l.e) > max ? { ...l, onward: true } : l)) }; // no "piste" of nothing where the start is the very place to walk off
+}
+
+/** The rest of the run under the feet of somebody who is already on it, where it is harder than the limit. */
+function onward(net, starts, max) {
+  const out = new Set();
+  for (const s of starts) {
+    if (!s.here || s.kind !== 'edge' || s.d > 30 || limitOf(s.e) <= max || starts.some((x) => x.kind === 'edge' && x.d <= s.d + 10 && limitOf(x.e) <= max)) continue; // an easier run is as close: that one it is
+    const run = net.pistes[s.e.piste].edges.map((i) => net.edges[i]), todo = [s.e];
+    if (s.t * s.e.len < 20 && !run.some((e) => e.b === s.e.a)) continue; // at its very top nobody has begun it yet
+    while (todo.length) { const e = todo.pop(); if (out.has(e.id)) continue; out.add(e.id); todo.push(...run.filter((x) => x.a === e.b)); }
+  }
+  return out;
 }
 
 function slice(line, from, till) {
@@ -280,6 +301,14 @@ function legOf(net, { x, t0, t1, u, v }) {
 }
 const lineLen = (l) => { let s = 0; for (let i = 1; i < l.length; i++) s += metres(l[i - 1][0], l[i - 1][1], l[i][0], l[i][1]); return s; };
 
+const LEAVING = new WeakMap();
+/** At this junction another run with the same number goes off: then the number alone does not say which way. */
+function forks(net, leg) {
+  if (!LEAVING.has(net)) { const m = new Map(), add = (n, e) => { if (!m.has(n)) m.set(n, []); m.get(n).push(e); }; for (const e of net.edges) if (usable(e) && !e.foot) { add(e.a, e); if (e.both) add(e.b, e); } LEAVING.set(net, m); }
+  const p = net.pistes[leg.piste];
+  return (LEAVING.get(net).get(leg.u) || []).some((e) => e !== leg.e && net.pistes[e.piste].ref === p.ref && net.pistes[e.piste].area === p.area);
+}
+
 /** Merge legs into the instructions a skier reads. */
 export function toSteps(net, legs) {
   const steps = [];
@@ -287,7 +316,7 @@ export function toSteps(net, legs) {
   const extend = (last, leg) => {
     last.len += leg.len; last.down += leg.down || 0; last.up += leg.up || 0; last.t1 = leg.t1;
     last.line.push(...(leg.line || []).slice(last.line.length ? 1 : 0));
-    last.limit = Math.max(last.limit || 0, leg.e ? leg.e.limit : 0);
+    last.limit = Math.max(last.limit || 0, leg.e ? limitOf(leg.e) : 0);
     last.legs.push(leg);
   };
   let gap = null;
@@ -297,12 +326,13 @@ export function toSteps(net, legs) {
     if (leg.k === 'piste') {
       const p = net.pistes[leg.piste], unnamed = !p.name && !p.ref, foot = leg.e.foot;
       const q = last && last.k === 'piste' && last.foot === foot ? net.pistes[last.piste] : null;
-      const sameName = q && !foot && ((p.name && p.name.toLowerCase() === q.name.toLowerCase()) || (p.ref && p.ref === q.ref && (!p.name || !q.name)));
-      const same = q && (last.piste === leg.piste || sameName || (last.d === p.d && last.unnamed && unnamed && last.connection === p.connection));
+      const sameName = q && !foot && ((p.name && fold(p.name) === fold(q.name)) || (p.ref && p.ref === q.ref && (!p.name || !q.name)));
+      const sameNo = q && !foot && !sameName && p.ref && p.ref === q.ref && p.area === q.area && p.d === q.d && !forks(net, leg); // on the signs there is only the number
+      const same = q && (last.piste === leg.piste || last.legs[last.legs.length - 1].piste === leg.piste || sameName || sameNo || (last.d === p.d && last.unnamed && unnamed && last.connection === p.connection));
       // A short unnamed connector belongs to the piste before it.
-      const filler = q && unnamed && !foot && leg.len < 120 && leg.e.limit <= Math.max(last.limit, 1);
-      if (same || filler) { extend(last, leg); last.d = Math.max(last.d, p.d); }
-      else push({ k: 'piste', piste: leg.piste, d: p.d, limit: leg.e.limit, unnamed, connection: p.connection, foot, len: leg.len, up: leg.up, down: leg.down, t0: leg.t0, t1: leg.t1, line: leg.line, legs: [leg] });
+      const filler = q && unnamed && !foot && leg.len < 120 && limitOf(leg.e) <= Math.max(last.limit, 1);
+      if (same || filler) { extend(last, leg); last.d = Math.max(last.d, p.d); if (sameNo) last.names = true; }
+      else push({ k: 'piste', piste: leg.piste, d: p.d, limit: limitOf(leg.e), unnamed, connection: p.connection, foot, len: leg.len, up: leg.up, down: leg.down, t0: leg.t0, t1: leg.t1, line: leg.line, legs: [leg] });
     } else if (leg.k === 'lift') push({ k: 'lift', lift: leg.l.id, rev: leg.rev, len: leg.len, up: 0, down: 0, t0: leg.t0, t1: leg.t1, ride: leg.ride, line: leg.line, to: leg.v, legs: [leg] });
     else push({ k: leg.k, len: leg.len, up: 0, down: 0, t0: leg.t0, t1: leg.t1, line: leg.line || [], start: leg.start, legs: [leg] });
     gap = null;
@@ -319,7 +349,7 @@ export function toSteps(net, legs) {
   const join = (a, b, base) => ({ ...base, len: a.len + b.len, up: a.up + b.up, down: a.down + b.down, limit: Math.max(a.limit, b.limit), t0: a.t0, t1: b.t1, line: [...a.line, ...b.line.slice(1)], legs: [...a.legs, ...b.legs] });
   for (let i = steps.length - 1; i >= 0; i--) {
     const a = steps[i], prev = steps[i - 1], next = steps[i + 1];
-    if (a.k !== 'piste' || a.len >= (a.foot ? 40 : 50)) continue;
+    if (a.k !== 'piste' || a.len >= (a.foot ? 40 : a.legs.every((l) => !l.e || level(l.e)) ? 80 : 50)) continue;
     const fits = (x) => x && x.k === 'piste' && !x.foot && (x.limit >= a.limit || a.foot);
     if (fits(next)) steps.splice(i, 2, join(a, next, next));
     else if (fits(prev)) steps.splice(i - 1, 2, join(prev, a, prev));
@@ -331,24 +361,38 @@ export function toSteps(net, legs) {
       steps.splice(i, 2, { ...b, len: a.len + b.len, up: a.up + b.up, down: a.down + b.down, t0: a.t0, line: [...a.line, ...b.line.slice(1)], legs: [...a.legs, ...b.legs] });
     }
   }
+  // Under one number several names: the one of the longest part.
+  for (const s of steps) if (s.names) {
+    const by = new Map(), no = net.pistes[s.piste].ref; for (const l of s.legs) { const p = net.pistes[l.piste]; if (p && p.name && p.ref === no) by.set(p.id, (by.get(p.id) || 0) + l.len); }
+    s.piste = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? s.piste; delete s.names;
+  }
+  // The last metres to a station, or from one lift to the next, are nothing to be told.
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const a = steps[i], prev = steps[i - 1], next = steps[i + 1], skied = (x) => x?.k === 'piste' && !x.foot; if (a.k !== 'piste' || a.len >= 30) continue;
+    if (prev?.k === 'lift' && !skied(next)) { prev.line.push(...a.line.slice(1)); prev.t1 = a.t1; prev.len += a.len; prev.legs.push(...a.legs); steps.splice(i, 1); } else if (next?.k === 'lift' && !skied(prev)) { next.line.unshift(...a.line.slice(0, -1)); next.t0 = a.t0; next.len += a.len; next.legs.push(...a.legs); steps.splice(i, 1); }
+  }
+  // Two sections of one gondola have one name and number: said as such, not "get off, then take" the very same one.
+  steps.forEach((s, i) => { const a = steps[i - 1]; if (s.k === 'lift' && a?.k === 'lift' && s.lift !== a.lift && net.lifts[s.lift].official && net.lifts[s.lift].official === net.lifts[a.lift].official) s.second = true; });
   return steps;
 }
 
 /** Proof that a route is physically continuous; used by tests and at run time before showing a route. */
 export function checkRoute(net, route, max = 3) {
   const bad = [], N = net.nodes.length;
-  let end = null, at = null;
+  let end = null, at = null, on = true; // on: still on the run on which it began
   route.legs.forEach((leg, i) => {
     // Every leg starts at the junction where the one before ended; only the first may start anywhere.
     const prev = route.legs[i - 1];
     if (prev && !(prev.k === 'reach' && prev.start && prev.v >= N) && (leg.u === N || (at !== null && leg.u < N && leg.u !== at) || (at === null && leg.k !== 'reach'))) bad.push(`jump before ${leg.k}`);
     at = leg.v < N ? leg.v : null;
     if (leg.k === 'piste') {
-      if (leg.e.limit > max) bad.push(`piste ${leg.piste} above limit`);
+      if (limitOf(leg.e) > max && !(leg.onward && on)) bad.push(`piste ${leg.piste} above limit`);
+      if (!leg.onward) on = false;
       if (leg.rev && !leg.e.both) bad.push(`piste ${leg.piste} against direction`);
       if (!usable(leg.e)) bad.push(`piste ${leg.piste} is not for directions`);
       if (!leg.e.foot && leg.up > Math.max(12, leg.len * 0.12)) bad.push(`piste ${leg.piste} climbs ${leg.up.toFixed()} m`);
     }
+    if (leg.k !== 'piste' && !(leg.k === 'reach' && leg.start)) on = false;
     if (leg.k === 'lift' && leg.rev && !leg.l.two) bad.push(`lift ${leg.l.name} against direction`);
     if (leg.k === 'walk' && (leg.len > (GAP[leg.why] || GAP.other) || leg.limit > max)) bad.push(`walk of ${leg.len} m`);
     if (leg.k === 'reach') end = null;

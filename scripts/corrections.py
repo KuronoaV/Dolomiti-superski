@@ -369,3 +369,25 @@ WALKS = [
     [(11.71328, 46.55123), (11.71310, 46.55139), (11.71296, 46.55149), (11.71292, 46.55160), (11.71283, 46.55173)],  # Monte Pana: from Puntea round the hotel to Cendevaves
     [(11.76375, 46.55794), (11.76397, 46.55800), (11.76420, 46.55821)],  # Selva: from Mickey Mouse to the way to Cadepunt
 ]
+
+# ---------------------------------------------------------------- names, used by names.py when everything else is done
+# wrong or translated word for word in OpenStreetMap, not used by the operators (their lists in Italian, read 2026-12-29): new name, and the old one if the search shall still find it
+NAMES = {
+    "Übungslift - Esercizio di sollevamento": ("Übungslift", None),  # "weight-lifting exercise"
+    "Hahnspiel - Gallo": ("Hahnspiel", None), "Querfahrt - Attraversamento": ("Querfahrt", None), "Schönboden - Giogo Bello": ("Schönboden", None),
+    "Pfannspitz Gablervariante - Variante di Monte Fana Monte Forca": ("Pfannspitz Gablervariante", None),
+    "Stiergarten - Orto del Toro": ("Stiergarten", "Orto del Toro"),  # name of the first years, given up
+    "Welschnofen Laurin 1 - Nova Levante Laurino 1": ("Welschnofen - Frommer Alm", "Welschnofen Laurin 1 - Nova Levante Laurino 1"),  # Laurin 1 and 2 are the two lifts above it
+    "Camp Scuola Ciampediè": ("Campo Scuola Ciampedie", None), "Pra' di guardiani": ("Pra dei Guardiani", None), "Hahnspielhuette": ("Hahnspielhütte", None), "Col Alta - Braia Fraida": ("Col Alt - Braia Fraida", None),
+    "Collegamento Cb. Alleghe -Piani Pezzè": ("Collegamento cab. Alleghe - Piani Pezzè", None),
+}
+# German names shown on the map and what the official record calls the same lift or run in Italian (Open Data Hub, titles read one by one on 2026-12-29); never our own translation
+ITALIAN = {
+    "Seiseralmbahn": "Siusi - Alpe di Siusi", "Tiers am Rosengarten - Frommeralm": "Tires", "Dorflift Kastelruth": "Skilift Castelrotto", "Dorfabfahrt": "Skilift Castelrotto", "Welschnofen - Frommer Alm": "Nova Levante - Malga Frommer",
+    "Welschnofen Talabfahrt / Nova Levante": "Nova Levante", "König Laurin": "Re Laurino", "Verbindung Tschein": "Variante Tschein", "Skiweg Messnerjoch": "Pista di collegamento Messnerjoch",
+    "Verbindungspiste - Sella Brunech": "Pista di collegamento - Sella Brunech", "Dantercepies-Verbindung": "Dantercepies - collegamento", "Hexe - Puflatsch long": "Strega - Puflatsch lunga",
+    "Randötsch links": "Randötsch a sinistra", "Lüsen": "Luson", "Hasenköpfl": None, "Collegamento Ronc - Furdenan": None,  # None: "Elmo" and "Verbindung Pilat - Furdenan" in OpenStreetMap are not the Italian names
+    "Helm - Stiergarten": "Monte Elmo - Stiergarten", "Stiergarten - Sexten": "Stiergarten - Sesto", "Kristlerhang": "Kristlerhang - Sesto", "Hahnspieleck Var.": "Hahnspieleck - Sesto", "Raut Vierschach": "Raut Versciaco",
+    "Verbindung Helmjet": "Connection Helmjet", "Moos-Sexten 41c": "Moso - Sesto", "Variante Family Drei Zinnen": "Variante Family Tre Cime",
+}
+used = set()  # filled by names.py: an entry that fits nothing any more stops the build
