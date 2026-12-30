@@ -2,7 +2,7 @@
 import { getLang } from './i18n.js';
 
 const synth = window.speechSynthesis;
-let voice = null, tried = false;
+let voice = null, tried = false, heard = false;
 
 function choose() {
   if (!synth) return null;
@@ -17,9 +17,9 @@ export const hasVoice = () => !!(synth && (voice ||= choose()));
 
 /** Browsers allow speech only after a tap: say something silent on the Start button. True the first time. */
 export function unlock() {
-  if (!synth || tried) return false;
-  tried = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u);
-  return true;
+  if (!synth || heard) return false;
+  const first = !tried; tried = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.onstart = u.onend = () => { heard = true; }; synth.speak(u); // until the phone has really let it through
+  return first;
 }
 let since = 0, free = 0; // when a message last began or ended; when the next one may start
 export function say(text, urgent = false) {

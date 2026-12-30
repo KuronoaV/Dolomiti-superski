@@ -61,7 +61,7 @@ export function startCompass(quiet) {
   };
   const ask = window.DeviceOrientationEvent?.requestPermission;
   if (!ask) { go(); return; }
-  ask.call(window.DeviceOrientationEvent).then((r) => { if (r === 'granted') go(); else S.compass = { value: null }; }).catch(() => { S.compass = { value: null }; });
+  ask.call(window.DeviceOrientationEvent).then((r) => { if (r === 'granted') go(); else S.compass = { value: null }; }).catch(() => { S.compass = null; }); // refused only because the iPhone did not take the press for a tap: asked again with the next one
 }
 
 /** iOS pauses positioning in the background: start again, so that an old position is not taken for a new one. */

@@ -350,7 +350,7 @@ function card() {
     if (x) kids.push(now(stepText(x, 's'), `${t('thenT')}:`));
     if (on && away) kids.push(h('div', { class: 'steer' }, h('button', { id: 'recalc', onclick: () => reroute(true) }, svg('refresh', 24), t('routeHere')), h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 24))));
   }
-  if (!on) kids.push(h('div', { class: 'sub', role: 'status' }, live() ? t(S.pos.accuracy > 1000 ? 'roughGps' : 'weakHand') : S.gps === 'wait' ? t('waitGps') : S.pos ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : t('byHand')), h('div', { class: 'steer' }, n.step > 0 && h('button', { id: 'navPrev', 'aria-label': t('prevStep'), onclick: () => goStep(n.step - 1) }, svg('prev', 26)), n.step === steps.length - 1 ? h('button', { id: 'navNext', onclick: finishByHand }, svg('flag', 24), t('end')) : h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 26))));
+  if (!on) kids.push(h('div', { class: 'sub', role: 'status' }, live() ? t(S.pos.accuracy > 1000 ? 'roughGps' : 'weakHand') : S.gps === 'wait' ? t('waitGps') : S.pos ? t('gpsStale', { n: Math.max(1, Math.round((Date.now() - S.posAt) / 60000)) }) : t('byHand')), h('div', { class: 'steer' }, h('button', { id: 'navPrev', disabled: n.step === 0, 'aria-label': t('prevStep'), onclick: () => goStep(n.step - 1) }, svg('prev', 26)), n.step === steps.length - 1 ? h('button', { id: 'navNext', onclick: finishByHand }, svg('flag', 24), t('end')) : h('button', { id: 'navNext', onclick: () => goStep(n.step + 1) }, t('nextStep'), svg('next', 26))));
   else if (v.weak) kids.push(h('div', { class: 'sub', role: 'status' }, t('weakGps')));
   return kids;
 }
