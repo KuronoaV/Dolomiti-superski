@@ -146,3 +146,12 @@ test('a second window of the app sends nothing more to a group that was left', a
     assert.deepEqual((await read(one, hub.log.slice(n))).filter((x) => x.p), [], 'no place in the old group'); assert.equal(await sees(a, ''), ''); alive(a, c);
   } finally { await end(all); }
 });
+test('the administrator can open the own old invitation too; a change of code says nothing about sharing; names of the second day', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna'), open(hub, 'Bruno'), open(hub, 'Carla')])) && all, code = await found(a, 'Ski'); await join(b, code); await join(c, code); await sees(a, 'Bruno,Carla'); await sees(b, 'Anna,Carla');
+    // Bruno is on the way to Anna while she changes the code
+    await to(b, '#btnClose'); await b.page.click('.pal:has(strong:text-is("Anna"))'); await b.page.click('#goHere'); if (await b.page.waitForSelector('#find, #startNav').then((e) => e.getAttribute('id')) === 'find') await b.page.click('#find'); await b.page.waitForSelector('#startNav'); await b.start(); await b.page.evaluate(() => { window.__said.splice(0); });
+    await to(a, '#manage'); await a.page.waitForSelector('[data-member=Carla]'); await to(a, '[data-member=Carla]'); await to(a, '#doIt'); await b.until(() => kept(b), (g) => g.code !== code.replace(/-/g, '')); await b.page.waitForTimeout(2500); assert.ok(!(await b.page.evaluate(() => window.__said)).some((x) => /no longer shares/.test(x)));
+    const fresh = (await kept(a)).code; await a.page.evaluate((x) => { location.hash = `#g=${x}`; }, code.replace(/-/g, '')); await a.page.waitForSelector('#shareOn'); assert.equal((await kept(a)).code, fresh); assert.ok((await kept(a)).adm, 'still the administrator'); assert.equal(await a.page.isVisible('#join'), false); alive(a, b);
+  } finally { await end(all); }
+});

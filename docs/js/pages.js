@@ -70,7 +70,7 @@ export function showItem(i, { fly = true, back = null } = {}) {
 export function statusOf(l) {
   const w = liftWindow(l, today()), now = rome().min, r = status.of(l.official);
   if (r && !r.open) return inDoubt(l, r) ? { k: 'doubt', label: t('repDoubt'), r } : { k: 'closed', label: t('repClosed'), r };
-  if (r && w.known && w.open && (now < w.from || now > w.to)) return { k: 'outside', label: t('outside'), r };
+  if (r && (w.known ? w.open && (now < w.from || now > w.to) : now < 480 || now > 1005)) return { k: 'outside', label: t('outside'), r };
   if (r) return { k: 'open', label: t('repOpen'), r };
   return { k: 'unknown', label: t(status.state === 'loading' ? 'statusLoad' : 'repUnknown') };
 }

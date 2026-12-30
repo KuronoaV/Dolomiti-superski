@@ -5,7 +5,7 @@ const with_ = async (opts, job) => { const app = await launch({ at, prefs, ...op
 const rec = (id, open, changed = '2026-12-28T08:30:00Z') => ({ Id: `urn:odhactivitypoi:dss:lift:${id}`, IsOpen: open, LastChange: changed, Active: true });
 /** The answer of the open data service: every lift open but these. */
 const feed = (closed = []) => { const ids = [...new Set(JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../docs/data/ski.json'))).lifts.map((l) => l.off).filter(Boolean))]; return { Items: ids.map((id) => rec(id, !closed.includes(id))) }; };
-const show = (app, name) => app.state('async (S, n) => { const g = await import(new URL("js/pages.js", document.baseURI).href), i = S.index.find((x) => x.name === n || (x.alt || []).includes(n)); g.showItem(i); }', name);
+const show = (app, name, type) => app.state('async (S, [n, type]) => { const g = await import(new URL("js/pages.js", document.baseURI).href), i = S.index.find((x) => (!type || x.type === type) && (x.name === n || (x.alt || []).includes(n))); g.showItem(i); }', [name, type || null]);
 const guide = (app) => app.state('(S) => S.nav && ({ to: S.nav.to.name, route: S.nav.route === S.route, goal: S.routeTo?.name, blind: S.nav.blind, step: S.nav.step, lifts: S.nav.route.steps.filter((s) => s.k === "lift").map((s) => S.net.lifts[s.lift].name) })');
 const share = (sel) => { const e = document.querySelector(sel), r = e?.getBoundingClientRect(); return r ? r.height : 0; };
 /** Share of the points of the route that lie in the free part of the map. */
@@ -95,4 +95,38 @@ test.describe('details', { concurrency: Number(process.env.TABS) || 3 }, () => {
     await app.open(); await p.waitForTimeout(1500); let cut = true; await app.context.route('**/data/**', (r) => (cut ? r.abort() : r.continue())); await app.state('(S) => S.map.map.jumpTo({ center: [12.13, 46.54], zoom: 13 })'); await p.waitForFunction(() => /not saved|not on the phone/.test(document.getElementById('notes').textContent), null, { timeout: 30000 });
     cut = false; await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForFunction(() => !/not saved|not on the phone/.test(document.getElementById('notes').textContent)); assert.ok(await app.until(() => app.state('(S) => S.map.map.areTilesLoaded()'), Boolean, 20000)); assert.doesNotMatch(await p.textContent('#notes'), /not saved|not on the phone/);
   }));
+  // ---- what six reviewers found in the first corrections
+  test('a run above the limit is said as such, and only for somebody who stands on it', T, () => with_({ here: { lon: 11.89115, lat: 46.59246 }, prefs: { intro: 1, max: 1 } }, async (app, p) => {
+    await app.open(); await app.plan(null, 'Badia'); assert.match(await p.textContent('#overLimit'), /already on this run.*above your limit/); assert.match(await p.textContent('#steps li:first-child'), /Red piste Sponata.*above your limit/); await p.click('#btnClose');
+    await p.evaluate(() => window.__fix({ lon: 11.861, lat: 46.5 })); await p.click('#dropRoute').catch(() => {}); await app.plan(null, 'Arabba'); assert.equal(await p.locator('#overLimit').count(), 0); assert.doesNotMatch(await p.textContent('#steps'), /Black piste|above your limit/);
+  }));
+  test('late in the afternoon the phone comes out of the pocket: the guidance is still there', T, () => with_({ here: SELVA, at: '2026-12-28T15:00:00Z' }, async (app, p) => {
+    await app.open(); await p.click('#btnGps'); await app.state('async (S) => { const l = S.net.lifts.find((x) => x.name === "Dantercëpies II"), q = l.line.at(-1); window.__fix({ lon: q[0], lat: q[1] }); }'); await app.plan(null, 'Selva'); await app.start(); await p.evaluate(() => window.__clock(Date.parse('2026-12-28T16:40:00Z'))); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(5600); assert.ok(await app.state('(S) => !!S.nav'));
+    // but not the next morning
+    await p.evaluate(() => window.__clock(Date.parse('2026-12-29T07:30:00Z'))); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(5600); assert.equal(await app.state('(S) => S.nav'), null); assert.equal(await p.locator('#resume').count(), 0, 'nothing of yesterday is asked');
+  }));
+  test('half past four: the lifts that still run are counted and found', T, () => with_({ status: feed(), at: '2026-12-28T15:31:00Z' }, async (app, p) => {
+    await app.open(); await p.click('#tabLifts'); await p.waitForSelector('#statusTimes .big'); const n = +await p.textContent('#statusTimes .big'); assert.ok(n > 5 && n < 200, String(n)); await p.click('#liftState [data-value=open]'); assert.doesNotMatch(await p.textContent('#liftList'), /Outside operating hours/);
+  }));
+  test('of a run in several parts the closed one counts, and a link that nobody checks is said', T, () => with_({ status: { Items: [...feed().Items, { ...rec('10_215946', true), Id: 'urn:odhactivitypoi:dss:slope:10_215946' }, { ...rec('10_215945', false), Id: 'urn:odhactivitypoi:dss:slope:10_215945' }] } }, async (app, p) => {
+    await app.open(); await show(app, 'Filler', 'piste'); await p.waitForFunction(() => /Reported closed/.test(document.getElementById('pisteStatus')?.textContent)); await p.click('#btnClose'); await show(app, 'Raccordo Piè Tofana', 'piste'); assert.ok(await p.isVisible('#uncontrolled'));
+  }));
+  test('the time that was set stays for tomorrow, and in the evening today can be chosen', T, () => with_({ at: '2026-12-28T12:00:00Z' }, async (app, p) => {
+    await app.open(); await p.click('#tabRoute'); await p.fill('#time', '08:30'); await p.selectOption('#day', { index: 2 }); assert.equal(await p.inputValue('#time'), '08:30'); await p.click('#btnClose'); await p.evaluate(() => window.__clock(Date.parse('2026-12-28T16:10:00Z'))); await app.state('(S) => { S.when = null; }');
+    await p.click('#tabRoute'); assert.equal(await p.inputValue('#time'), '09:00'); await p.selectOption('#day', { index: 1 }); assert.equal(await p.inputValue('#time'), '17:10'); assert.equal(await p.inputValue('#day'), '2026-12-28');
+  }));
+  test('seen from far away a tap on a lift comes closer, and stays there', T, () => with_({ here: SELVA }, async (app, p) => {
+    await app.open(); await p.click('#btnGps'); await p.waitForTimeout(1200); const at = await app.state('async (S) => { const m = S.map.map; m.jumpTo({ center: [11.95, 46.74], zoom: 9.4 }); await new Promise((r) => m.once("idle", r)); for (let y = 200; y < 560; y += 6) for (let x = 60; x < 320; x += 6) if (S.map.pick({ x, y })?.type === "closer") return [x, y]; }'); assert.ok(at);
+    await p.touchscreen.tap(...at); await p.waitForTimeout(900); const c = await app.state('(S) => [...S.map.center(), S.map.map.getZoom()]'); assert.ok(c[2] > 11, String(c)); await p.evaluate((h) => { window.__fix({ ...h, lon: h.lon + 1e-4 }); }, SELVA); await p.waitForTimeout(1200); const d = await app.state('(S) => S.map.center()'); assert.ok(Math.abs(d[0] - c[0]) < 0.002, `${c} ${d}`);
+  }));
+  test('a line that hangs: said after a while, and the map is whole when the answer comes', T, () => with_({}, async (app, p) => {
+    await app.context.route('**/data/basemap/**', async (r) => { await new Promise((ok) => setTimeout(ok, r.request().url().includes('again') ? 0 : app.quick ? 0 : 14000)); await r.continue().catch(() => {}); }); await p.goto(app.srv.url); await p.waitForFunction(() => /not saved/.test(document.getElementById('notes')?.textContent), null, { timeout: 40000 }); await app.ready(); app.quick = true; await p.evaluate(() => dispatchEvent(new Event('online')));
+    assert.ok(await app.until(() => app.state('(S) => S.map.map.areTilesLoaded()'), Boolean, 30000)); await p.waitForFunction(() => !/not saved/.test(document.getElementById('notes').textContent));
+  }));
+  test('the page for an emergency stays when the signal comes back; "Try again" keeps the link of a friend', T, async () => {
+    const app = await launch({ at, prefs }), p = app.page; try {
+      await app.context.route('**/data/ski.json*', (r) => r.abort()); await p.goto(app.srv.url); await p.waitForSelector('.note.late', { timeout: 30000 }); await p.click('#tabSos'); await app.context.unroute('**/data/ski.json*'); await p.evaluate(() => { window.same = 1; dispatchEvent(new Event('online')); }); await p.waitForTimeout(1500); assert.ok(await p.isVisible('#call112')); assert.equal(await p.evaluate(() => window.same), 1); await p.click('#btnClose'); await app.ready();
+      await app.context.route('**/js/voice.js*', (r) => r.abort()); await p.goto('about:blank'); await p.goto(`${app.srv.url}#p=46.55,11.78,${Date.parse(at) / 1000 - 60},Bruno`); await p.waitForSelector('#boot a:visible', { timeout: 20000 }); await app.context.unroute('**/js/voice.js*'); await p.click('#boot a'); await p.waitForFunction(() => /Bruno/.test(document.getElementById('sheetTitle')?.textContent), null, { timeout: 40000 });
+    } finally { await app.close(); }
+  });
 });
