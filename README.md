@@ -83,6 +83,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   so that pass has no limits in the app.
 - **The sun.** `sun.gz` holds, for every 120 m of piste and every place to eat beside one, how high the mountains stand in 39 directions, from the terrain of the app. The phone works out where the sun stands and compares.
   Checked against Sentinel-2 pictures of 26 February and 28 March 2026, taken at 11:18: of the points that should lie in the shade 97 % are dark there, of those well inside it all are.
+- **Hotels and addresses.** `stays.gz` holds about 3500 places to stay and 50,000 house numbers near the lifts (OpenStreetMap), so that a hotel or a pasted address is found on the phone: what is typed is sent nowhere. If a number is not mapped, the closest one is offered and named as such.
 - **The link of a hotel** holds the name and the place of the house after the #, which no server gets to see. An iPhone keeps Safari and the app on the Home Screen apart; so that the house is there too,
   the page takes its manifest away as long as the day ends there, and the icon then starts with the link. This could not be tried on a real iPhone.
 - **The best place to meet** is never over the last pass after 15:30, nor after 16:30, when the pistes close, nor one that is known to be closed at that hour. Where the group can meet only over a harder run than somebody likes, it says for whom.
@@ -203,6 +204,7 @@ build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
 eat_hours.py         daily hours of places to eat from OpenStreetMap
+build_stays.py       stays.gz      hotels and house numbers near the lifts
 build_sun.py         sun.gz        how high the mountains stand around every piste and hut
 build_webcams.py     webcams.json  webcams that work, with the names of webcam_names.json; run it now and then, cameras come and go
 add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json

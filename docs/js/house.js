@@ -33,12 +33,12 @@ links.h = (x) => {
 };
 let manifest = null;
 /**
- * An iPhone keeps what Safari knows apart from the app on the Home Screen. Without the manifest that begins with the address it was put there from: with the house in it as long as the day ends there.
+ * An iPhone keeps what Safari knows apart from the app on the Home Screen. Without the manifest that begins with the address it was put there from: with the house in it as long as the day ends there. An address somebody typed for themselves is not put into the link.
  * Called when the app has started, and whenever the finish of the day changes.
  */
 export function carry() {
   starting = false; if (!ios || standalone) return; const i = homeItem(), link = document.querySelector('link[rel=manifest]');
-  if (i?.id === 'house') { if (link) { manifest = link; link.remove(); } history.replaceState(history.state, '', write({ n: i.name, p: i.p })); } else if (manifest) { document.head.append(manifest); manifest = null; history.replaceState(history.state, '', base()); }
+  if (i?.id === 'house' && !S.home.own) { if (link) { manifest = link; link.remove(); } history.replaceState(history.state, '', write({ n: i.name, p: i.p })); } else if (manifest) { document.head.append(manifest); manifest = null; history.replaceState(history.state, '', base()); }
 }
 PAGES.house = ({ house, back = null } = {}) => {
   const on = mine(house), place = village(house.p), done = () => { know(house, true); close(); }, set = () => { know(house, true); setHome(houseOf(house)); app.changed(); app.homeChanged(); if (ios && !standalone) { offline.offer = false; open('install', { house: 1 }); } else { close(); toast(t('houseSet', { n: house.n }), 6000); } };
@@ -63,7 +63,7 @@ async function here() {
 /** Of a name in several languages one that fits, and never cut in the middle of a word. */
 const called = (s) => clean([s, ...s.split(/ [-/–] /)].find((x) => x.trim() && x.length <= LONG) || s.slice(0, LONG + 1).replace(/\s+\S*$/, ''), LONG);
 const where = () => openSearch({ title: t('houseWhere'), home: true, first: ['hut', 'food', 'bar', 'town'], back: () => open('houses'), rows: () => [row({ sign: plainSign('locate'), title: t('houseHere'), sub: t('houseHereS'), more: false, attrs: { id: 'houseHere' }, onclick: here })],
-  choose: (i) => { put(i.p, itemName(i)); if (!form.n && !['town', 'hamlet', 'lift'].includes(i.kind)) form.n = called(itemName(i)); open('houses'); } });
+  choose: (i) => { put(i.p, itemName(i)); if (!form.n && !['town', 'hamlet', 'lift'].includes(i.kind) && (i.kind !== 'house' || i.hotel)) form.n = called(itemName(i)); open('houses'); } });
 async function make(link, n, key) {
   const { qr } = await import('./qr.js'), { paintSign } = await import('./sign.js'), code = qr(link), c = document.createElement('canvas'); if (!code) { toast(t('houseLong'), 7000); return; } paintSign(c, { name: n, code, app: t('app'), foot: FOOT() });
   c.toBlob((b) => { c.width = c.height = 0; if (sign) URL.revokeObjectURL(sign.url); sign = b && { key, url: URL.createObjectURL(b), file: new File([b], 'ski-home.png', { type: 'image/png' }) }; redraw('houses'); }, 'image/png');

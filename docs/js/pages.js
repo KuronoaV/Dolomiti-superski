@@ -1,5 +1,5 @@
 // The pages of the app: search, places, directions, Sellaronda, ski pass, lifts, emergency, menu.
-import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, placeName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, houseItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay, mine, around, sameItem } from './core.js';
+import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, placeName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, houseItem, stayItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay, mine, around, sameItem } from './core.js';
 import { metres } from './net.js';
 import { liftWindow, locate, project, ridesDown, level } from './router.js';
 import { search, fold, partsOf, WHERE } from './search.js';
@@ -8,7 +8,7 @@ import { t, setLang, getLang, LANGS, cap, both, pisteKind } from './i18n.js';
 import { h, svg, dist, mb, LIFT_ICON } from './ui.js';
 import { iconUrl } from './style.js';
 import { OFFICIAL_PAGES } from './status.js';
-import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
+import { PAGES, open, close, redraw, isOpen, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
 import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome, inRing } from './plans.js';
 import { apart } from './plan.js';
@@ -19,6 +19,8 @@ import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './o
 import { weatherRow, wxName, wxSign, camOf, areaHere } from './weather.js';
 import { sunFact } from './sunny.js';
 import { Offline } from './offline.js';
+import { loadBuffer } from './store.js';
+import { gunzip } from './gunzip.js';
 
 /** set by app.js */
 export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {}, wrong: () => null, houseRow: () => null };
@@ -37,6 +39,13 @@ export function showArea(a) {
   const own = S.net.lifts.filter((l) => l.area === a), mid = (k) => own.map((l) => l.line[0][k]).sort((x, y) => x - y)[own.length >> 1], c = own.length ? [mid(0), mid(1)] : null, far = (l) => metres(...l.line[0], ...c), half = c && own.map(far).sort((x, y) => x - y)[own.length >> 1];
   close(); S.follow = false; S.map?.fit(c ? own.filter((l) => far(l) <= Math.max(5000, half * 2.2)).flatMap((l) => l.line) : S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)), room()); app.changed();
 }
+let stays = null, refill = () => {};
+/** Hotels and house numbers: read when somebody looks for one. They come after what is on the ski map, or first when an address was typed. */
+function loadStays() { stays ||= Promise.all([import('./stays.js'), loadBuffer('data/stays.gz').then(gunzip)]).then(([{ Stays }, b]) => { stays = new Stays(JSON.parse(new TextDecoder().decode(b))); if (isOpen('search')) refill(); }).catch(() => { stays = null; }); }
+function stayRows(near, pick) {
+  if (query.trim().length < 3) return []; if (!stays?.find) { loadStays(); return []; }
+  return stays.find(query, { near }).map((x) => { const v = S.index.find((i) => i.kind === 'town' && i.name === x.town) || S.index.find((i) => i.name === x.town), town = v ? itemName(v) : x.town; return row({ sign: plainSign('home'), title: x.name, sub: x.wish ? `${town}. ${t('stayNear', { n: x.wish })}` : town, more: false, attrs: { 'data-stay': x.name }, onclick: () => pick(stayItem({ ...x, town })) }); });
+}
 PAGES.search = (arg) => {
   const choose = arg && arg.choose, me = mine(), near = me || from, list = h('ul', { class: 'cells', id: 'results' });
   const pick = (i) => { document.activeElement.blur(); if (choose) choose(i); else showItem(i, { back: () => open('search', arg) }); };
@@ -51,11 +60,12 @@ PAGES.search = (arg) => {
     if (choose && idle && arg.rows) rows.unshift(...arg.rows());
     const said = fold(query); if (!choose && !kinds && said.length > 2) for (const a of AREAS.filter((x) => [...both(x), ...both(`s_${x}`), WHERE[x]].some((n) => ` ${fold(n)}`.includes(` ${said}`))).reverse()) rows.splice(found[0]?.kind === 'town' ? 1 : 0, 0, row({ sign: plainSign('peaks'), title: areaName(a), sub: cap(t('areaT')), more: false, attrs: { 'data-area': a }, onclick: () => showArea(a) }));
     const own = houseItem(); if (own && !kinds && said.length > 1 && (!choose || arg.home || arg.gps) && ` ${fold(own.name)}`.includes(` ${said}`)) { rows.unshift(app.houseRow((i) => (choose ? choose(i) : open('house', { house: { n: i.name, p: i.p }, back: () => open('search', arg) })))); found.like = false; } // the one whose link was opened here
+    if (choose && !kinds && !arg.pistes && (arg.home || arg.to)) { const more = stayRows(near, pick); if (more.length) { if (found.like || /\d/.test(query)) rows.splice(found.like ? 0 : rows.length, found.like ? rows.length : 0, ...more); else rows.splice(Math.min(rows.length, 5), 0, ...more); found.like = false; } }
     list.replaceChildren(...(found.like && rows.length === found.length ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
-  const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
+  const input = h('input', { type: 'search', id: 'q', placeholder: t(arg?.home && !arg.pistes ? 'searchStay' : 'search'), 'aria-label': t(arg?.home && !arg.pistes ? 'searchStay' : 'search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
   const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]).filter(([i]) => !arg?.home || arg.pistes || CHIPS[i][0] !== 'chPiste'), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === String(chip)))); fill(); });
-  fill();
+  refill = fill; fill();
   return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0 && !returning()) input.focus(); } };
 };
 const choosePlace = (title, back, gps, done, extra) => openSearch({ title, gps, back: () => open(back), choose: (i) => { done(i); open(back); }, ...extra });
@@ -178,8 +188,8 @@ export function showRoute() {
   fitRoute();
 }
 const fitRoute = () => S.map?.fit(S.route.legs.flatMap((l) => l.line || []), room());
-const chooseFrom = () => choosePlace(t('fromQ'), 'directions', true, (i) => { S.from = i; S.fail = null; });
-const chooseTo = () => choosePlace(t('toQ'), 'directions', false, (i) => { S.to = i; S.fail = null; });
+const chooseFrom = () => choosePlace(t('fromQ'), 'directions', true, (i) => { S.from = i; S.fail = null; }, { to: true });
+const chooseTo = () => choosePlace(t('toQ'), 'directions', false, (i) => { S.to = i; S.fail = null; }, { to: true });
 /** The way home is offered as the destination, but not to somebody who is there, nor in the morning when nobody knows where they are. */
 const homeward = () => { const i = homeItem(); return i && (S.pos ? metres(S.pos.lon, S.pos.lat, ...i.p) > 1500 : rome().min > 12 * 60) ? i : null; };
 PAGES.directions = () => (S.to ||= homeward(), {

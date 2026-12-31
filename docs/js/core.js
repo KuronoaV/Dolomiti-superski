@@ -65,7 +65,7 @@ export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${
 export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
 export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
 export function kindIcon(i, cls = '') {
-  if (i.type === 'spot') return plainSign({ meet: 'flag', house: 'home' }[i.id] || 'friends', cls);
+  if (i.type === 'spot') return plainSign({ meet: 'flag', house: 'home' }[i.id] || (i.kind === 'house' ? 'home' : 'friends'), cls);
   if (i.kind === 'lift') return liftSign(i.sub, cls);
   if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
   const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
@@ -92,7 +92,7 @@ function beside(i) {
   return i.by;
 }
 export function itemSub(i) {
-  if (i.type === 'spot') return t({ meet: 'meetT', house: 'homeTown' }[i.id] || 'spotT');
+  if (i.type === 'spot') return i.town || t({ meet: 'meetT', house: 'homeTown' }[i.id] || 'spotT');
   if (i.type === 'poi' && !placeName(S.pois[i.id])) { // the title already says what it is
     const by = beside(S.index.find((x) => x.type === 'poi' && x.id === i.id) || i);
     if (by) return cap(t('beside', { n: itemName(by) }));
@@ -127,8 +127,10 @@ export function lies(p) {
   for (const i of S.index) { const d = metres(...p, ...i.p); if (i.type === 'lift' && d < near) { near = d; area = i.area; } if (i.type === 'poi' && !['peak', 'pass'].includes(i.kind)) { by(d, i.z); if (['town', 'hamlet'].includes(i.kind) && Number.isFinite(i.z) && d < v) { v = d; village = i.z; } } }
   for (const n of S.net.nodes) by(metres(...p, n.lon, n.lat), n.ele); return { z: z ?? village, area, village: v < 1000 && Math.abs((z ?? village) - village) < 100 };
 }
+/** An address or a hotel from the list on the phone, as a place to go to. */
+export const stayItem = ({ name, town, p, hotel }) => ({ type: 'spot', kind: 'house', id: `stay ${p}`, name, town, p, hotel, ...lies(p) });
 export const homeName = () => { const i = homeItem(); return i ? itemName(i) : ''; };
-export function setHome(i) { S.home = i?.id === 'house' ? { t: 'house', n: i.name, p: i.p } : i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); }
+export function setHome(i) { S.home = i?.kind === 'house' ? { t: 'house', n: i.name, p: i.p, ...(i.town !== undefined && { own: 1 }) } : i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); }
 
 // ---------------------------------------------------------------- ski pass
 export const passOf = () => (S.pass && S.passes ? S.passes.passes.find((p) => p.id === S.pass) || null : null);

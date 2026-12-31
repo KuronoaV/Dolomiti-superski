@@ -1,6 +1,6 @@
 """Download OpenStreetMap ski, service and place data for the map area (ODbL) through public Overpass servers.
 
-usage: fetch_osm.py OUTDIR [ski food service place hut]
+usage: fetch_osm.py OUTDIR [ski food service place hut stay address]
 """
 import json, os, sys, time, urllib.parse, urllib.request
 from region import BBOX
@@ -18,6 +18,8 @@ QUERIES = {
     "place": """(node["place"~"^(city|town|village|hamlet|suburb|locality)$"];node["natural"~"^(peak|saddle)$"];
       node["mountain_pass"="yes"];);out tags center qt;""",
     "hut": f'nwr["tourism"~"^(hotel|guest_house|chalet)$"]["name"~"{HUT}",i];out tags center qt;',
+    "stay": 'nwr["tourism"~"^(hotel|guest_house|apartment|chalet|hostel|motel|alpine_hut|camp_site)$"]["name"];out tags center qt;',
+    "address": 'nwr["addr:housenumber"]["addr:street"];out tags center qt;',
 }
 
 
