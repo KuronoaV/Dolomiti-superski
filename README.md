@@ -26,8 +26,8 @@ versions "Add to Home screen"), then the same download.
 - 102 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
-- About 130 webcams in the twelve areas, most with their picture.
-  A forecast for one mountain point of each area is built in, but switched off (`ON` in `docs/js/forecast.js`) until the terms of its source have been accepted.
+- Weather on the mountain: the bulletin of South Tyrol's weather service for today and tomorrow (degrees at 2000 and 3000 m, wind, freezing level, snow line, a few words) and the four days after, in the language of the app.
+  The last one can be read without a signal, with its time, as long as it says something about today. And about 130 webcams in the twelve areas, most with their picture.
 - The day or the season as a picture to share, drawn on the phone. The way done is on it only if one likes, and only where it ran along pistes and lifts, from the first station or piste to the last.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
   The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
@@ -99,7 +99,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **If the map stops the browser** twice in a row, the app opens without it: directions, search, places and the emergency page still work,
   and one tap tries the map again.
 - **Privacy.** The position stays in memory: never saved, never logged. It leaves the phone in two cases only, both started by the skier: while it is shared with friends, encrypted,
-  and in a message sent by hand to a person of their choice. No analytics. Every file is served from this site. The only other outside requests are the lift status, without any
+  and in a message sent by hand to a person of their choice. No analytics. Every file is served from this site. The only other outside requests are the lift status and the weather bulletin, without any
   information about the user; the pictures of the webcams of one area, asked for when their page is opened (those servers see the internet address and which area is looked at, no referrer and nothing else);
   and, on a phone that is in a group, the relays below.
 - **Sharing with friends** needs something in the middle that passes notes on: two phones cannot find each other by themselves, and this app has no server.
@@ -178,7 +178,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
 | 45 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
-| Weather (not switched on yet) | Based on data from [MET Norway](https://www.met.no/en), asked for with one fixed mountain point of the area on the map | CC BY 4.0 |
+| Weather | Mountain bulletin of the [weather service of South Tyrol](https://weather.province.bz.it/en) via Open Data Hub: one for the whole region, asked for with the language only | CC0 |
 | Webcams | Dolomiti Superski via Open Data Hub: the list (names written by hand); the pictures come from the cameras' own servers while the page is open | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |

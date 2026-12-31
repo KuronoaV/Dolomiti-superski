@@ -16,7 +16,6 @@ import { startNav } from './nav.js';
 import { eatDetails, eatLinks, reviewsUrl } from './eat.js';
 import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './offices.js';
 import { weatherRow, wxName, wxSign, camOf, areaHere } from './weather.js';
-import { ON as forecastOn } from './forecast.js';
 import { sunFact } from './sunny.js';
 import { Offline } from './offline.js';
 
@@ -379,7 +378,7 @@ PAGES.about = (arg = {}) => ({ title: t('aboutT'), back: arg.menu && (() => open
   cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) }), row({ sign: plainSign('home'), title: t('housesT'), sub: t('housesS'), attrs: { id: 'btnHouses' }, onclick: () => open('houses') })), quiet(t('notOfficial'))] });
 PAGES.licences = (arg = {}) => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), osm = () => ['© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'], hub = () => [' / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'], from = (what, ...x) => h('li', { class: 'pad' }, h('b', {}, what), h('span', { class: 'mute src' }, x));
-  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), forecastOn && from(t('weather'), `${t('basedOn')} `, a('https://www.met.no/en', 'MET Norway'), ' (', a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), ')'), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
+  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), from(t('weather'), 'Landeswetterdienst Südtirol / Ufficio Meteorologia Alto Adige', hub()), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
     from(t('srcPhoto'), 'Contains modified Copernicus Sentinel data 2026', `. ${t('photoNote')}. `, 'Provincia Autonoma di Bolzano 2023 (CC0), Provincia Autonoma di Trento 2015 (CC BY 4.0)'),
     from(t('srcRelief'), a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0, doi:10.13127/tinitaly/1.1); BEV, Land Kärnten, Land Salzburg, Regione Lombardia (CC BY 4.0); produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
     from(t('srcCode'), a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), ', a('https://github.com/paulmillr/noble-secp256k1', 'noble-secp256k1'), ' (MIT), Noto Sans (SIL OFL 1.1)'))] };

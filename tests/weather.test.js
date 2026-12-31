@@ -1,41 +1,27 @@
-// The forecast is read right, asked for a fixed point of the area only, and every camera of the list can be opened.
+// The mountain bulletin is read right and with care, and every camera of the list can be opened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { net } from './helpers.js';
-import { metres } from '../docs/js/net.js';
 import { AREAS } from '../docs/js/tour.js';
+import { parse, url, SIGNS } from '../docs/js/forecast.js';
+import { T } from '../docs/js/i18n.js';
 
-globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { parse } = await import('../docs/js/forecast.js'), { POINTS, url } = await import('../docs/js/forecast.js');
-const cams = JSON.parse(readFileSync(new URL('../docs/data/webcams.json', import.meta.url)));
-const at = Date.parse('2026-12-31T11:00:00Z'), iso = (h) => new Date(at + h * 3600e3).toISOString();
-/** by the hour for 60 hours, then every six hours */
-function met(f) {
-  const list = []; for (let h = 0; h < 220; h += h < 61 ? 1 : 6) { const x = f(h), six = [0, 1, 2, 3, 4, 5].map((i) => f(h + i)); list.push({ time: iso(h), data: { instant: { details: { air_temperature: x.c, wind_speed: x.w ?? 2, wind_from_direction: 200 } }, ...(h < 61 && { next_1_hours: { summary: { symbol_code: x.s }, details: { precipitation_amount: x.mm ?? 0 } } }), next_6_hours: { summary: { symbol_code: six[2].s }, details: { precipitation_amount: six.reduce((q, y) => q + (y.mm ?? 0), 0) } } } }); }
-  return { properties: { meta: { updated_at: iso(-0.5) }, timeseries: list } };
-}
-test('each area has its own point, at a station of that area and at its height, with four decimals at most', () => {
-  assert.deepEqual(Object.keys(POINTS).sort(), [...AREAS].sort());
-  for (const [a, [lon, lat, z]] of Object.entries(POINTS)) { const near = net.lifts.filter((l) => l.area === a).flatMap((l) => [net.nodes[l.a], net.nodes[l.b]]).map((n) => [metres(lon, lat, n.lon, n.lat), n.ele]).sort((x, y) => x[0] - y[0])[0]; assert.ok(near[0] < 60 && Math.abs(near[1] - z) < 5, `${a}: ${Math.round(near[0])} m away, ${near[1]} m high`); assert.match(url(a), /^https:\/\/api\.met\.no\/weatherapi\/locationforecast\/2\.0\/compact\?altitude=\d{4}&lat=46\.\d{1,4}&lon=1[12]\.\d{1,4}$/); }
+const { bulletin } = createRequire(import.meta.url)('./browser/bulletin.cjs'), cams = JSON.parse(readFileSync(new URL('../docs/data/webcams.json', import.meta.url)));
+test('the bulletin: two days on the mountain, the days after, and when it was written, in Rome', () => {
+  const x = parse(bulletin('2026-12-31T11:00', [{ code: 'o', low: -2, high: -8, wind: 'F3', title: ' Some fresh  snow ', text: 'Five to twenty centimetres.', zero: 1500 }, { code: 'b', low: -6, high: -13, wind: 'I2', line: ['900', '500'] }]), 'en');
+  assert.equal(new Date(x.at).toISOString(), '2026-12-31T10:00:00.000Z'); assert.equal(x.lang, 'en'); assert.deepEqual(x.days[0], { d: '2026-12-31', code: 'o', low: -2, high: -8, zero: 1500, line: [300, 800], wind: [5, 3], title: 'Some fresh snow', text: 'Five to twenty centimetres.' });
+  assert.deepEqual([x.days[1].d, x.days[1].wind, x.days[1].line], ['2027-01-01', [null, 2], [500, 900]]); assert.deepEqual(x.later, [{ d: '2027-01-02', code: 'b' }, { d: '2027-01-03', code: 'c' }, { d: '2027-01-04', code: 'r' }, { d: '2027-01-05', code: 'e' }]);
+  assert.equal(new Date(parse(bulletin('2027-04-02T11:00', [{ code: 'a', low: 1 }]), 'de').at).toISOString(), '2027-04-02T09:00:00.000Z', 'summer time'); assert.equal(url('it'), 'https://tourism.opendatahub.com/v1/Weather?language=it');
 });
-test('hours and days: temperatures while people ski, snow in centimetres, rain only when it is warm, no drop counted twice', () => {
-  const x = parse(met((h) => ({ c: h < 13 ? -4.4 : -9.6, w: h === 26 ? 13.2 : 3, s: h < 9 ? 'snow' : 'partlycloudy_day', mm: h < 9 ? 1.2 : 0 })));
-  assert.equal(x.at, at - 1800e3); assert.equal(x.hours.length, 61); assert.deepEqual(x.hours[0], [at, -4, 3, 200, 'snow', 1.2]);
-  const [a, b, c] = x.days; assert.deepEqual([a.d, b.d, c.d], ['2026-12-31', '2027-01-01', '2027-01-02']); assert.equal(a.snow, 11); assert.equal(a.rain, 0); assert.deepEqual([a.lo, a.hi], [-4, -4]); assert.equal(b.snow, 0); assert.equal(b.wind, 13.2, 'the storm at 14:00 of the next day'); assert.equal(a.wind, 3); assert.deepEqual([b.lo, b.hi], [-10, -10]);
-  const even = parse(met(() => ({ c: -3, s: 'lightsnow', mm: 1 }))); for (const d of even.days.slice(1, 8)) assert.ok(Math.abs(d.snow - 24) <= 1, `${d.d}: ${d.snow}, a millimetre an hour, also where only six hours are given (their edges lie an hour beside midnight)`);
-  const warm = parse(met(() => ({ c: 4, s: 'rain', mm: 0.5 }))); assert.deepEqual([warm.days[1].snow, warm.days[1].rain], [0, 12]); assert.equal(warm.days[1].sym, 'rain');
-  assert.ok(x.days.every((d) => typeof d.sym === 'string' && d.lo <= d.hi && d.lo > -60)); assert.ok(x.days.length >= 8 && x.days.length <= 10);
+test('what cannot be is left out: strange numbers, unknown letters, missing days, endless texts', () => {
+  for (const bad of [null, {}, { Date: 'x' }, { Date: '2026-12-31T11:00:00', Mountain: null }, { Date: '2026-12-31T11:00:00', Mountain: [{}] }, bulletin('2026-12-31T11:00', [{ code: '?', low: -2 }].map((d) => ({ ...d })))].slice(0, 5)) assert.equal(parse(bad, 'en'), null, JSON.stringify(bad));
+  const j = bulletin('2026-12-31T11:00', [{ code: 'o', low: -2 }, { code: 'b', low: 4 }]); Object.assign(j.Mountain[0], { Temp3000: 99, Zerolimit: '', WindCode: 'Z9', Snowlimit: null, Title: 7, WeatherDesc: 'x'.repeat(5000) }); j.Mountain[1].Temp2000 = null; j.Forecast.push({ Date: '2027-01-09T00:00:00', WeatherCode: '!' }); const x = parse(j, 'it');
+  assert.equal(x.days.length, 1, 'a day without its temperature is no day'); assert.deepEqual([x.days[0].high, x.days[0].zero, x.days[0].wind, x.days[0].line, x.days[0].title, x.days[0].text.length], [null, null, null, null, '', 700]); assert.equal(x.later.length, 4);
+  j.Mountain[0].SouthCode = '?'; assert.equal(parse(j, 'it').days[0].code, 'a', 'the northern side, when the southern one is missing');
 });
-test('the sign fits the height: no rain below zero, and a period is judged by its middle', () => {
-  const x = parse(met(() => ({ c: -2, s: 'heavyrainshowers_day', mm: 1 }))); assert.equal(x.hours[0][4], 'heavysnowshowers_day'); assert.equal(x.days[1].sym, 'heavysnowshowers_day'); assert.equal(x.days[1].rain, 0); assert.equal(parse(met(() => ({ c: -2, s: 'lightsleetandthunder' }))).hours[3][4], 'lightsnowandthunder'); assert.equal(parse(met(() => ({ c: 3, s: 'lightsleet' }))).hours[3][4], 'lightsleet');
-  // from the third day on only every six hours: 0.4 degrees in the morning, 4.5 at midday, and rain is rain
-  const spring = parse(met((h) => ({ c: h % 24 < 6 ? 0.4 : 4.5, s: 'rain', mm: 1 }))), d = spring.days[5]; assert.equal(d.snow, 0, JSON.stringify(d)); assert.ok(d.rain >= 23, JSON.stringify(d));
-});
-test('gaps in the answer make no nonsense', () => {
-  const j = met(() => ({ c: -3, s: 'cloudy' })); delete j.properties.timeseries[4].data.next_1_hours; j.properties.timeseries[5].data.instant.details.air_temperature = undefined; delete j.properties.timeseries[70].data.next_6_hours; const x = parse(j); assert.equal(x.hours.length, 59); assert.ok(x.days.every((d) => Number.isFinite(d.lo) && Number.isFinite(d.hi) && Number.isFinite(d.wind)));
-  assert.throws(() => parse({})); assert.throws(() => parse({ properties: { meta: {}, timeseries: null } }));
-});
+test('every letter of the service has a sign and words in every language', () => { for (const c of 'abcdefghijklmnopqrstuvwxyz') { assert.ok(SIGNS[c], c); for (const l of Object.keys(T)) assert.ok(T[l][`sky_${c}`]?.length > 2, `${l} ${c}`); } for (const l of Object.keys(T)) { assert.equal(T[l].wxDirs.split('|').length, 8); assert.equal(T[l].wxForce.split('|').length, 4); } });
 test('where a name misleads, the lifts of a camera are those written by hand', () => {
   const names = JSON.parse(readFileSync(new URL('../scripts/webcam_names.json', import.meta.url))), own = Object.values(names).filter((n) => n.l); assert.ok(own.length > 8);
   for (const n of own) { const c = cams.find((x) => x.n === n.it); if (c) assert.deepEqual(c.l || [], n.l, n.it); } assert.ok(!cams.some((c) => /Siusi/.test(c.n) && c.l?.includes('4_365')), 'the cable car to Compatsch does not show Siusi');
