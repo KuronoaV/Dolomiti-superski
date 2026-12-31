@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { net, adj, find, index, DAY } from './helpers.js';
-import { T, t, LANGS } from '../docs/js/i18n.js';
+import { T, t, LANGS, setLang } from '../docs/js/i18n.js';
 import { search, partsOf } from '../docs/js/search.js';
 import { readCode, spell } from '../docs/js/relay.js';
 import { rome, hm, nextDay, plannedStart } from '../docs/js/time.js';
@@ -157,4 +157,14 @@ test('loading: a slow line that goes on delivering has all its time, a silent on
     const { buf, type } = await read(`${base}/slow`); assert.equal(new TextDecoder().decode(buf), `ab${'c'.repeat(12)}d`); assert.equal(type, 'x/y'); // 2.4 s in all, never more than 0.2 s of silence
     await assert.rejects(read(`${base}/stops`), /slow$/); await assert.rejects(read(`${base}/silent`), /slow$/); assert.deepEqual(await loadJson(`${base}/once`), { a: 'è' }); await assert.rejects(loadJson(`${base}/silent`, 2), /slow$/);
   } finally { globalThis.setTimeout = real; srv.closeAllConnections(); srv.close(); }
+});
+
+test('German as it is spoken there: towns by the names of today, words of the app found by the search, one full stop at the end', () => {
+  const town = (n) => index.find((i) => i.kind === 'town' && i.name.startsWith(n)); setLang('de');
+  try {
+    for (const [n, want] of [['Canazei', 'Canazei'], ['Moena', 'Moena'], ['Cavalese', 'Cavalese'], ['Pozza di Fassa', 'Pozza di Fassa'], ['Rocca Pietore', 'Rocca Pietore'], ['Sëlva', 'Wolkenstein in Gröden'], ['La Ila', 'Stern'], ['Bruneck', 'Bruneck']]) { const o = town(n).poi; assert.equal(o.nm?.de || o.nm?.it || o.n, want); }
+    assert.equal(search(index, 'Kanzenei')[0].name, 'Canazei - Cianacei', 'still found by the old one'); assert.equal(t('publishedHours', { d: '28. Dez.' }), 'Liftzeiten vom 28. Dez.');
+    for (const [q, kind] of [['Erste Hilfe', 'clinic'], ['Skipass kaufen', 'tickets'], ['Hütte', 'hut'], ['Essen', 'food'], ['Toiletten', 'toilets'], ['Apotheke', 'pharmacy'], ['Seilbahn', 'lift'], ['Pisten', 'piste']]) assert.equal(search(index, q, { near: [11.76, 46.55] })[0]?.kind, kind, q);
+    for (const [q, name] of [['Sessellift Costoratta', 'Costoratta'], ['Gondelbahn Frara', 'Frara'], ['chairlift Costoratta', 'Costoratta'], ['cable car Lagazuoi', 'Falzarego - Lagazuoi'], ['Abfahrt Saslong', 'Saslong'], ['seggiovia Costoratta', 'Costoratta']]) assert.equal(search(index, q)[0]?.name, name, q);
+  } finally { setLang('en'); }
 });

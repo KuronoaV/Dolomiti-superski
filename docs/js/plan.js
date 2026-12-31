@@ -2,7 +2,7 @@
 import { findRoute, startsFrom, toSteps, checkRoute, liftWindow, ridesDown, usable, limitOf, VALLEY } from './router.js';
 import { metres } from './net.js';
 import { partsOf } from './search.js';
-import { DEADLINE, beyond, busStations, endsFor, passCheck, planTour, restOfTour, runEnds, topsOf, tourLifts } from './tour.js';
+import { DEADLINE, beside, beyond, busStations, doorsOf, endsFor, passCheck, planTour, restOfTour, runEnds, topsOf, tourLifts } from './tour.js';
 
 /** Are lift hours usable for this date? In summer every lift is shut and hours only get in the way of looking at routes. */
 export const inSeason = (net, date) => net.lifts.filter((l) => liftWindow(l, date).open).length >= 5;
@@ -75,7 +75,7 @@ export function startSets(net, from, max = 3) {
   }
   if (from.type === 'piste') return { sets: [topsOf(net, net.pistes[from.id]).map((n) => ({ kind: 'node', n }))], distance: 0 };
   const s = startsFrom(net, ...from.p), w = startsFrom(net, ...from.p, { wide: true });
-  if (from.kind === 'town' || from.kind === 'hamlet') { // the valley station of the village, not a middle or top station up the mountain
+  if (from.kind === 'town' || from.kind === 'hamlet' || (from.kind === 'house' && !beside(net, from))) { // the valley station of the village, not a middle or top station up the mountain
     const at = w.starts.filter(near(net, from.z)), more = w.starts.filter((x) => x.kind !== 'node' || !Number.isFinite(from.z) || Math.abs(net.nodes[x.n].ele - from.z) < 200), bus = at.length + more.length ? [] : busStations(net, { ...from, kind: 'town' });
     return { sets: at.length + more.length ? [at, more] : [bus.filter((x) => !x.spare), bus.filter((x) => x.spare)], distance: s.distance };
   }
@@ -111,7 +111,7 @@ export function planRoute(net, adj, from, to, opts) {
   const { sets: mine, distance } = startSets(net, from, max), byMax = new Map([[max, mine]]);
   const sets = (m) => { if (!byMax.has(m)) byMax.set(m, startSets(net, from, m).sets); return byMax.get(m); }; // whoever may ski harder runs begins, and comes down, elsewhere
   if (!mine.some((s) => s.length)) return { ok: false, reason: 'far', distance };
-  const beside = endsFor(net, to), every = beside.length || to.type !== 'spot' ? beside : endsFor(net, to, true), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
+  const by = doorsOf(net, adj, to).ends, every = by.length || to.type !== 'spot' ? by : endsFor(net, to, true), close = every.filter((x) => !x.spare), ends = close.length ? close : every;
   if (!ends.length) return { ok: false, reason: 'offnet' };
   const useHours = inSeason(net, date);
   let way = [sets, ends];
@@ -157,7 +157,7 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
   if (out.length) return { ok: false, reason: 'pass', lifts: out };
   const { sets, distance } = startSets(net, from, max);
   if (!sets.some((s) => s.length)) return { ok: false, reason: 'far', distance };
-  const ends = endsFor(net, home).filter((x) => !x.spare);
+  const every = doorsOf(net, adj, home).ends, ends = every.filter((x) => !x.spare);
   const useHours = inSeason(net, date);
   let last = null;
   // Already on the way: home may be round the corner, or the rest of the circuit may not be possible in time any more.
@@ -166,7 +166,8 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
     if (!s.length) continue;
     const sequence = opts.sequence || (rest ? restOfTour(net, adj, dir, s, home, { max, closed, closedPistes, openPistes, pass }) : null);
     if (rest && !sequence) continue;
-    const go = (o) => planTour(net, adj, dir, s, ends, { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, sequence, ...o }), r = skiFirst(net, go);
+    const by = (to) => (o) => planTour(net, adj, dir, s, to, { max, depart: min, date, useHours, closed, closedPistes, openPistes, pass, doubt, doubtPistes, sequence, ...o }); let go = by(ends), r = skiFirst(net, go);
+    if (!r.ok && r.reason === 'finish' && ends.length < every.length) { go = by(every); r = skiFirst(net, go); }
     if (r.ok) {
       const x = finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, tour: dir, skipped: r.skipped.map((l) => l.id), byLift: whyDown(net, r, go, max) }, max);
       if (!straight || straight.pass || !x.ok) return x.ok || !straight ? x : straight;
@@ -179,8 +180,10 @@ export function planSellaronda(net, adj, dir, from, home, opts) {
   return { ok: false, reason: 'tour', detail: last ? last.reason : 'start', at: last && last.at ? last.at.id : null, time: last ? last.time : null };
 }
 
+/** Not a matter of the hour: no lift or piste joins the two at all. */
+export const apart = (x) => !!x && !x.ok && (x.reason === 'none' || x.reason === 'offnet');
 /** Most lifts stop by 16:30 and the pistes close with them: nobody is told that there is time until later, also where the way home needs no lift. */
-const LAST_START = 16 * 60 + 30;
+export const LAST_START = 16 * 60 + 30;
 /**
  * The way home from somewhere: is there one that day, when is its last Sella pass, and until when can one leave?
  * latest: minutes after midnight, rounded down to 5; the last lifts must still run and the last pass is crossed by 15:30.

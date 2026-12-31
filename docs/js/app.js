@@ -11,14 +11,15 @@ import { open, close, redraw, toast, setDock, room, events, isOpen, announce } f
 import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, checkRide, ringHome, drawRoute } from './plans.js';
 import { app, offline, openSearch, showItem, showArea, showRoute, dropRoute, failText, find, sosMoved } from './pages.js';
-import { recheck, nav, restore, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat, unpocket, awake as navAwake } from './nav.js';
+import { recheck, nav, restore, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat, unpocket, awake as navAwake, remap } from './nav.js';
 import './eat.js';
 import './tap.js';
 import { say, unlock } from './voice.js';
 import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, linked, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
 import './share.js';
-import './house.js';
-import { showSun, hideSun, sunBar, paint as paintSun } from './sunny.js';
+import { carry, houseRow } from './house.js';
+import { showSun, hideSun, sunBar, sunKey, paint as paintSun } from './sunny.js';
+import { apart } from './plan.js';
 import { sunny } from './weather.js';
 import { wrongRow } from './wrong.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
@@ -50,9 +51,9 @@ function mid() {
 function startTrack() { if (!S.map) sayNoMap(); track(); if (S.track && S.pos) centre(); render(); }
 function dock() {
   const tab = (id, icon, label, page) => h('button', { id, onclick: () => { S.fail = null; open(page); } }, svg(icon, 27), h('span', {}, t(label)));
-  if (S.sun && !S.nav) { fill($('dock'), `${getLang()} sun ${S.sun.date}`, () => [sunBar(render)]); requestAnimationFrame(setDock); return; }
-  fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')),
-    h('div', { class: 'credit' }, h('button', { id: 'btnCredit', onclick: () => open('licences') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'))]);
+  const credit = () => h('div', { class: 'credit' }, h('button', { id: 'btnCredit', onclick: () => open('licences') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'));
+  if (S.sun && !S.nav) { fill($('dock'), `${getLang()} sun ${sunKey()} ${S.photo}`, () => [sunBar(render), credit()]); requestAnimationFrame(setDock); return; }
+  fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')), credit()]);
   requestAnimationFrame(setDock);
 }
 const note = (cls, icon, head, text, onclick, attrs) => h(onclick ? 'button' : 'div', { class: `glass note ${cls}`, role: onclick ? null : cls === 'late' ? 'alert' : 'status', onclick, ...attrs }, svg(icon, 28), h('span', { class: 'grow' }, head, text && h('small', {}, text)), onclick && svg('next', 22));
@@ -61,6 +62,7 @@ const note = (cls, icon, head, text, onclick, attrs) => h(onclick ? 'button' : '
 function homeNote() {
   const p = S.homeInfo, min = rome().min, home = homeName();
   if (S.gps !== 'on' || !p || min < 7 * 60 || min > 18 * 60) return null;
+  if (apart(p)) return min >= 14 * 60 && !S.sheet ? note('ok', 'home', t('homeApart', { h: home }), null, goHome) : null; // came by ski bus or car: no alarm all day, a word in time for the way back
   if (!p.ok) return p.reason === 'difficulty' || p.reason === 'pass' ? note('caution', 'warn', t('homeNoLimit', { h: home }), failText(p, true).text, goHome) : note('late', 'warn', t('homeNo', { h: home }), t('homeNoText'), goHome);
   if (p.pass && p.pass.time > DEADLINE) return note('late', 'warn', t('passLate'), t('passLateHome', { p: t(`over_${p.pass.pass}`), t: hm(p.pass.time) }), goHome);
   const by = p.latest ? t('leaveBy', { t: hm(p.latest), h: home }) : null;
@@ -130,7 +132,7 @@ function resumeRoute() {
 }
 
 // ---------------------------------------------------------------- wiring
-events.change = () => { restart(); if (S.nav && !S.sheet) restore(); if (S.net) render(); };
+events.change = () => { restart(); if (S.nav && !S.sheet) restore(); if (S.net) render(); if (!S.sheet) setTimeout(offer); };
 day.offChanged = (until) => newEnd(until); day.changed = () => { if (!S.track) chalk(true); render(); };
 gps.changed = () => { if (S.gps === 'off') untrack(true); render(); redraw('sos', 'menu', 'friends'); };
 gps.moved = (first) => {
@@ -148,9 +150,11 @@ status.changed = (home) => { redraw('lifts', 'place'); if (home === true) top();
 function later(fn) { if (document.hidden) fn(); else requestAnimationFrame(() => setTimeout(fn, 0)); }
 for (const [e, on] of [['touchstart', true], ['touchend', false], ['touchcancel', false]]) addEventListener(e, (x) => { if (!x.target.closest?.('#map')) S.map?.hold(on); }, { capture: true, passive: true });
 addEventListener('click', () => S.map?.hold(null), true);
-offline.changed = () => { if (offline.offer && offline.map.state !== 'unknown') { offline.offer = false; if (offline.map.state === 'partial' && !S.sheet && !S.nav && !S.route && !S.track) open('install'); } redraw('menu', 'install'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready' && S.gaps) { S.gaps = false; S.map?.retry(); } top(); };
-app.changed = () => render(); app.homeChanged = () => { S.homeInfo = null; later(() => { checkHome(true); top(); }); };
-sunny.show = () => { if (!S.map) sayNoMap(); else showSun(render); }; app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.wrong = wrongRow; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
+/** Once, as soon as nothing else is open: the page that puts the app on the Home Screen, or downloads the map. */
+function offer() { if (!offline.offer || S.sheet || linked() || (offline.map.state === 'unknown' && !(ios && !standalone))) return; offline.offer = false; if (((ios && !standalone) || offline.map.state === 'partial') && !S.nav && !S.route && !S.track) open('install'); }
+offline.changed = () => { offer(); redraw('menu', 'install'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready' && S.gaps) { S.gaps = false; S.map?.retry(); } top(); };
+app.changed = () => render(); app.homeChanged = () => { carry(); S.homeInfo = null; later(() => { checkHome(true); top(); }); };
+sunny.show = () => { if (!S.map) sayNoMap(); else showSun(render); }; app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.wrong = wrongRow; app.houseRow = houseRow; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
 setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), meetLine() || (top ? `${t('topSpeed')} ${top}` : ''), x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => later(() => { offLifts(); recheck(); });
@@ -228,7 +232,7 @@ async function start() {
     if (S.home && !homeItem()) { S.home = null; saved.set('home', null); }
   } catch { S.mapState = 'fail'; if (!isOpen('sos')) close(); top(); keepOnPhone(); return; }
   if (!isOpen('intro')) { if (!saved.get('intro') && !S.sheet) open('intro'); else { redraw(); if (isOpen('lifts', 'place')) status.refresh(); } } // a page asked for too early opens now
-  render(); offline.check(); resume(); trackOn(); if (!isOpen('intro')) readLink();
+  render(); offline.check(); resume(); trackOn(); if (!isOpen('intro')) readLink(); carry();
   try {
     if (died > 1) throw new Error('off');
     const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('webgl');
@@ -252,7 +256,7 @@ async function start() {
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
-      onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.route) drawRoute(); drawTrace(true); if (S.sun) paintSun(); },
+      onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.nav) remap(); else if (S.route) drawRoute(); else S.map?.setRoute(null); drawTrace(true); if (S.sun) paintSun(); else S.map?.setSun(null); },
       onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); friends.next?.(); friends.next = null; render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
     });
   } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; keepOnPhone(); goOn(); }
@@ -285,7 +289,7 @@ function tick() {
   beat++; const a = shareBeat(), b = trackBeat(); if (a || b) ended(a, b); pocketBeat();
   if (S.pos && stale()) drawPosition(); if (beat % 6 === 0 && navigator.onLine) { if (S.gaps) mend(); extra('passes', 1); extra('eat', 1); }
   if (S.nav) { navBeat(); if (!S.nav) return; if (beat % 4 === 0 || stale()) showNav(); return; }
-  mid(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }
+  mid(); if (S.sun) dock(); redraw('day'); if (beat % 4 === 0) { checkHome(false); top(); }
   if (isOpen('lifts', 'place') && !status.current && status.state === 'ok') { status.data = null; status.state = 'idle'; status.refresh(); }
   if (S.resume?.hand && !S.sheet && (seen += 5) > 120) { S.resume = null; saved.set('dest', null); top(); } // asked long enough: whoever wanted to go on has said so
 }

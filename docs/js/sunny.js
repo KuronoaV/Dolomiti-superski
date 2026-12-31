@@ -38,11 +38,13 @@ export function paint() { cancelAnimationFrame(due); due = requestAnimationFrame
 const day = () => (rome().min > TO - 30 ? nextDay(today()) : today());
 /** The map with the sun: from now on, or from the next morning when the day is over. */
 export async function showSun(changed) {
-  if (!S.map) return false; const date = day(), min = date === today() ? Math.min(TO, Math.max(FROM, Math.round(rome().min / 10) * 10)) : 600; S.sun = { date, min }; close(); changed(); if (!await loadSun()) { S.sun = null; changed(); toast(t('loadFail'), 6000); return false; } paint(); return true;
+  if (!S.map) return false; const date = day(), min = date === today() ? Math.min(TO, Math.max(FROM, Math.round(rome().min / 10) * 10)) : 600; S.sun = { date, min }; close(); changed(); const ok = await loadSun(); if (!S.sun) return false; if (!ok) { S.sun = null; toast(t('notLoaded'), 6000); } changed(); paint(); return ok;
 }
+/** What the bar shows besides the hour. A day that is over is followed by the new one. */
+export function sunKey() { if (S.sun.date < today()) { S.sun.date = today(); paint(); } return `${S.sun.date} ${today()} ${!!sun}`; }
 export function hideSun(changed) { S.sun = null; cancelAnimationFrame(due); S.map?.setSun(null); changed(); }
 /** In place of the row of pages at the foot of the map. */
 export function sunBar(changed) {
   const word = () => `${S.sun.date === today() ? t('today') : t('tomorrow')}, ${hm(S.sun.min)}`, slide = h('input', { type: 'range', id: 'sunTime', min: FROM, max: TO, step: 10, value: S.sun.min, 'aria-label': t('sunMap'), 'aria-valuetext': word(), oninput: (e) => { S.sun.min = +e.target.value; $('sunAt').textContent = word(); e.target.setAttribute('aria-valuetext', word()); paint(); } });
-  return h('div', { class: 'glass sunbar' }, h('div', {}, svg('sun', 26), h('span', {}, h('b', { id: 'sunAt' }, word()), h('small', {}, t('sunMapS'))), h('button', { class: 'round', id: 'sunOff', 'aria-label': t('close'), onclick: () => hideSun(changed) }, svg('close', 26))), slide);
+  return h('div', { class: 'glass sunbar' }, h('div', {}, svg('sun', 26), h('span', {}, h('b', { id: 'sunAt' }, word()), h('small', {}, t(sun ? 'sunMapS' : 'oneMoment'))), h('button', { class: 'round', id: 'sunOff', 'aria-label': t('close'), onclick: () => hideSun(changed) }, svg('close', 26))), slide);
 }

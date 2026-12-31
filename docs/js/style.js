@@ -1,7 +1,7 @@
 // How the map looks: colours, symbols, and which layer shows at which zoom. Behaviour is in map.js.
 import { metres } from './net.js';
 
-export const COLORS = { 1: '#0a58ca', 2: '#d90f26', 3: '#15171b', 0: '#667085', lift: '#6a1b9a', cw: '#ff7a00', ccw: '#00963f', route: '#ffd60a', now: '#19d3ff', done: '#c3ccd6' };
+export const COLORS = { 1: '#0a58ca', 2: '#d90f26', 3: '#15171b', 0: '#667085', lift: '#6a1b9a', cw: '#ff7a00', ccw: '#00963f', route: '#ffd60a', dark: '#0d2347', now: '#19d3ff', done: '#c3ccd6' };
 export const BOUNDS = [11.36, 46.18, 12.54, 46.90];
 const AROUND = [10.6, 45.65, 13.3, 47.45]; // coarse surroundings for the far view
 const FONT = ['medium'];
@@ -189,6 +189,9 @@ const NO_STAR = ['!=', ['get', 'icon'], 'star'];
 /** The two directions of the Sellaronda run beside the slope or lift, each on its own right hand side. */
 const LOOP_SIDE = zoomed(8, 1, 10, 1.7, 12, 3.2, 13.2, 7.3, 14, 8.6, 16, 12.7, 18, 18.5);
 
+/** The way to somewhere, and the same over the sunny pistes. */
+export const WAY = { 'route-case': { 'line-color': ['case', ['get', 'done'], '#8a95a2', '#8f6400'], 'line-width': zoomed(8, 5.4, 11, 8, 13, 13.8, 16, 23, 18, 30.4) }, route: { 'line-color': ['case', ['get', 'done'], COLORS.done, COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } };
+export const WAY_THIN = { 'route-case': { 'line-color': COLORS.dark, 'line-width': 0 }, route: { 'line-color': COLORS.dark, 'line-width': zoomed(8, 3.2, 11, 5.4, 13, 9, 16, 15, 18, 20) } }; // a dark edge around the run, narrower than the sun
 export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
   const f = skiFeatures(net, { lang }), geo = (data, o = {}) => ({ type: 'geojson', data, tolerance: 0.2, ...o });
   const dem = () => ({ type: 'raster-dem', tiles: ['pack://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 7, maxzoom: 12, bounds: AROUND });
@@ -237,8 +240,8 @@ export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
       { id: 'piste-case', type: 'line', source: 'pistes', minzoom: 10.6, filter: ['==', ['get', 'kind'], 'piste'], layout: ROUND, paint: { 'line-color': '#fff', 'line-width': CASE_W, 'line-opacity': zoomed(10.6, 0, 11.2, 0.96) } },
       { id: 'sun-glow', type: 'line', source: 'sun', layout: ROUND, paint: { 'line-color': '#ffb300', 'line-width': zoomed(8, 7, 11, 13, 13, 24, 16, 44), 'line-blur': zoomed(8, 3, 11, 6, 13, 11, 16, 20), 'line-opacity': 0.8 } },
       { id: 'sun', type: 'line', source: 'sun', layout: ROUND, paint: { 'line-color': '#ffd84d', 'line-width': zoomed(8, 4, 11, 7, 13, 12.5, 16, 22) } },
-      { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#8a95a2', '#8f6400'], 'line-width': zoomed(8, 5.4, 11, 8, 13, 13.8, 16, 23, 18, 30.4) } },
-      { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], COLORS.done, COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } },
+      { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: WAY['route-case'] },
+      { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: WAY.route },
       { id: 'current', type: 'line', source: 'current', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 5, 11, 7, 13, 12.6, 16, 22, 18, 29) } },
       { id: 'picked', type: 'line', source: 'picked', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 6, 11, 8, 13, 13.5, 16, 23, 18, 30), 'line-opacity': 0.85 } },
       { id: 'conn', type: 'line', source: 'pistes', minzoom: 12.2, filter: ['match', ['get', 'kind'], ['conn', 'foot'], true, false], paint: { 'line-color': ['case', ['get', 'out'], '#a3acb7', ['>', ['get', 'd'], 0], byD, COLORS[0]], 'line-width': zoomed(12.2, 1.4, 16, 4.4), 'line-dasharray': [1.6, 1.1] } },

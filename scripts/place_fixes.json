@@ -389,5 +389,6 @@
   [["caffe mahl", 11.94277, 46.7976], "Caffe Mahl"],
   [["tobià", 11.74062, 46.47654], "Tobià"]
  ],
+ "historic": ["Cavalese", "Tesero", "Panchià", "Ziano di Fiemme", "Moena", "Soraga", "Pozza di Fassa - Poza", "Canazei - Cianacei", "Rocca Pietore", "Colle Santa Lucia"],
  "seasonSource": "https://www.fassa.com/02-file-documenti-APT/COSA%20FARE/MANGIARE%20E%20BERE/RIFUGI/Rifugi-aperti-inverno_Mountain-huts-open-in-winter.pdf"
 }

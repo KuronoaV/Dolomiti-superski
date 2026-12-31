@@ -133,3 +133,14 @@ test('the best place for all: three huts with everybody\'s minutes, each planned
     await to(a, '[data-best]'); const at = await a.page.inputValue('#meetTime'); assert.ok(Math.abs(+at.slice(0, 2) * 60 + +at.slice(3) - 695 - mins[0]) <= 8, `${at}, ${mins[0]} min`); await to(a, '#meetTell'); assert.match(await b.until(() => text(b, '#meet'), (x) => x.includes(rows[0][0])), new RegExp(at)); alive(...all);
   } finally { await end(all); }
 });
+
+test('the best place for all: my position counts as long as one of a friend, whoever is far away is named, and everybody has their own ski pass', async () => {
+  const hub = relay(), all = []; try {
+    const [a, b, c] = all.push(...await Promise.all([open(hub, 'Anna', { prefs: { pass: 'gardena' } }), open(hub, 'Bruno', { here: { lon: 11.8829, lat: 46.4868 } }), open(hub, 'Carla', { here: { lon: 11.354, lat: 46.498 } })])) && all, code = await found(a); await join(b, code); await join(c, code);
+    const list = '(await import(new URL("js/friends.js", document.baseURI).href)).friends.list', ask = async () => { await to(a, '#meet'); await to(a, '#bestPlace'); return a.until(() => text(a, '#sheet'), (x) => !/Working out/.test(x)); }; await a.until(() => a.state(`async () => ${list}.size`), (n) => n === 2); assert.equal(await b.until(() => b.state(`async () => [...${list}.values()].find((f) => f.name === "Anna")?.pass`), Boolean), 'gardena', 'the pass comes with the position');
+    const first = await ask(); assert.match(first, /You \d+ min, Bruno \d+ min/); assert.match(first, /Without Carla: too far from the pistes/); assert.ok(!/no hut now/.test(first)); await to(a, '#btnBack'); await to(a, '#btnBack');
+    // twelve minutes in a hut without a new position, while the friends have one
+    const later = Date.parse('2026-12-28T10:47Z'); await a.page.evaluate((t) => window.__clock(t), later); await b.page.evaluate(([t, p]) => { window.__clock(t); window.__fix(p); }, [later, { lon: 11.8835, lat: 46.4872 }]); await c.page.evaluate(([t, p]) => { window.__clock(t); window.__fix(p); }, [later, { lon: 11.8839, lat: 46.4875 }]);
+    assert.ok(await a.until(() => a.state(`async () => [...${list}.values()].every((f) => f.p[0] > 11.88 && f.time >= ${later} - 60000)`), Boolean)); const second = await ask(); assert.match(second, /Bruno \d+ min, Carla \d+ min|Carla \d+ min, Bruno \d+ min/); assert.match(second, /Without you: no fresh position/); alive(...all);
+  } finally { await end(all); }
+});

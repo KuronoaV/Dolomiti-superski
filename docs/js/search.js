@@ -7,9 +7,9 @@ const saint = (s) => s.replace(/\b(sankt|sanct|santa|santo|sant|san|st)\b(?= .)/
 /** Words that may be missing or different in the name on the map ("Alpe Lusia" is there as "Passo Lusia"). */
 const SMALL = /^(di|de|del|della|dei|delle|dal|da|d|la|il|le|lo|i|al|alla|in|im|am|the|of|val|valle|alpe|alp|monte|mont|passo|pass|rifugio|rif|hutte|hut|baita|malga|utia|ristorante|restaurant|bar|hotel|albergo|gasthof)$/;
 /** Typing only one of these means: the nearest ones. */
-const KINDS = [[/^(wc|(public )?toilets?|toilettes?|bagn[oi]( pubblic[oi])?|servizi( i\w*)?|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt)$/, ['doctor', 'clinic']],
-  [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|huts?|hutten?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']],
-  [/^((ufficio|uffici|cassa|casse|biglietteria) )?(ski ?pass(es)?|skipasse|biglietteri[ae]|biglietti|cass[ae]|tickets?|ticket (office|desk|shop|machine)s?|ski ?pass (office|desk|machine)s?|kassen?|skipassburo)$/, ['tickets']]];
+const KINDS = [[/^(wc|(public )?toilets?|toilettes?|bagn[oi]( pubblic[oi])?|servizi( i\w*)?|bathroom|restroom|gabinetto|klo)$/, ['toilets']], [/^(ospedale|hospital|clinica?|(pronto )?soccorso|first aid|krankenhaus|spital|erste hilfe|notaufnahme)$/, ['clinic', 'firstaid']], [/^(medic[oi]|dottore|doctor|arzt|arzte|praxis)$/, ['doctor', 'clinic']],
+  [/^(farmaci[ae]|pharmacy|apotheke)$/, ['pharmacy']], [/^(defibrillator[ei]?|dae|aed)$/, ['aed']], [/^(rifugi?o?|(mountain )?huts?|(berg|ski|schutz)?hutten?|almen?|bait[ae])$/, ['hut']], [/^(ristorant[ei]|restaurants?|mangiare|food|lunch|pranzo|essen|mittagessen|gasthaus|gasthauser)$/, ['food', 'hut']], [/^(bars?|caffe|cafe)$/, ['bar']],
+  [/^(buy (a )?|compra(re)? (lo )?|acquista(re)? (lo )?)?((ufficio|uffici|cassa|casse|biglietteria) )?(ski ?pass(es)?( kaufen)?|skipasse|biglietteri[ae]|biglietti|cass[ae]|tickets?|ticket (office|desk|shop|machine)s?|ski ?pass (office|desk|machine)s?|kassen?|liftkassen?|skipass(kassen?|buro|buros|automat|automaten))$/, ['tickets']]];
 const RANK = { town: 0, lift: 1, piste: 1, pass: 2, hut: 2, hamlet: 3, food: 4, bar: 4, peak: 5, bivouac: 5, clinic: 3, doctor: 5, pharmacy: 5, rescue: 5, aed: 6, toilets: 6, firstaid: 3, tickets: 4 };
 
 /** A few metres of a run are not a run of their own where a longer part with the same name, or else the same number, lies right beside them: that part, or null. */
@@ -18,7 +18,7 @@ function longPart(net, p) {
   return net.pistes.filter((x) => x !== p && x.len > Math.max(300, p.len * 3) && x.area === p.area && !x.freeride && !x.foot && !x.connection && ((p.ref && x.ref === p.ref) || same(x)) && ends(x).some((a) => own.some((b) => metres(a.lon, a.lat, b.lon, b.lat) < 300))).sort((a, b) => !!same(b) - !!same(a) || b.len - a.len)[0] || null;
 }
 /** The areas as one says them, for "14 Alta Badia". */
-const WHERE = { gardena: 'val gardena groden gherdeina', badia: 'alta badia', arabba: 'arabba marmolada', fassa: 'val di fassa carezza', kronplatz: 'plan de corones kronplatz', cortina: 'cortina ampezzo', dreizinnen: 'tre cime dolomiti 3 zinnen', civetta: 'civetta zoldo alleghe', sanpellegrino: 'alpe lusia san pellegrino', fiemme: 'val di fiemme obereggen', sanmartino: 'san martino di castrozza passo rolle', pusteria: 'rio pusteria bressanone gitschberg jochtal plose' };
+export const WHERE = { gardena: 'val gardena groden gherdeina', badia: 'alta badia', arabba: 'arabba marmolada marmolata', fassa: 'val di fassa carezza fassatal', kronplatz: 'plan de corones kronplatz', cortina: 'cortina ampezzo', dreizinnen: 'tre cime dolomiti 3 zinnen', civetta: 'civetta zoldo alleghe', sanpellegrino: 'alpe lusia san pellegrino', fiemme: 'val di fiemme obereggen', sanmartino: 'san martino di castrozza passo rolle', pusteria: 'rio pusteria bressanone brixen gitschberg jochtal plose' };
 
 export function buildIndex(net, pois) {
   const items = [], short = new Map(); // the names of such short parts count for the long one
@@ -79,7 +79,7 @@ function likeness(k, words) {
 const SORT = /^(rifugio|rif|baita|malga|malghetta|agritur|agriturismo|capanna|chalet|ristoro|ristorante|restaurant|pizzeria|bar|caffe|cafe|berggasthof|berggasthaus|gasthof|gasthaus|albergo|hotel|hof|utia|ucia|hut|hutte|huette|skihutte|schutzhutte|alm|schwaige)$/;
 const bare = (q) => q.split(' ').map((w) => w.replace(/^(.{3,})(hutte|huette|alm|stube|schwaige)$/, '$1')).filter((w) => !SORT.test(w)).join(' ');
 
-const LIFTS = /^(lift|impianto|seggiovia|funivia|cabinovia|skilift)$/, RUNS = /^(piste|pista|slope|run)$/;
+const LIFTS = /^(lifte?|chairlift|gondola|funicular|impianto|seggiovia|funivia|cabinovia|telecabina|ovovia|funicolare|sciovia|skilift|sessell?ift|sesselbahn|(stand)?seilbahn|(gondel|kabinen|umlauf|kombi)?bahn|gondel|(schlepp|teller|anker|seil)lift)$/, RUNS = /^(pisten?|pista|slope|run|(tal)?abfahrt)$/;
 /** The result has like: true when nothing fits exactly and these are only similar names. */
 export function search(items, text, opts = {}) {
   const exact = find(items, text, opts, false), q = fold(text), short = bare(q);
@@ -92,7 +92,7 @@ export function search(items, text, opts = {}) {
   return all;
 }
 function find(items, text, { near = null, kinds = null, limit = 30 }, loose) {
-  let q = fold(text).replace(/\b(n|nr|no|num|numero|number)\s+(?=\d)/g, '');
+  let q = fold(text).replace(/\b(n|nr|no|num|numero|number)\s+(?=\d)/g, '').replace(/\b(cable car|(chair|drag) lift)\b/g, 'lift');
   const kind = KINDS.find(([re]) => re.test(q)); if (kind && (!kinds || kinds.some((k) => kind[1].includes(k)))) { q = ''; kinds = kinds ? kinds.filter((k) => kind[1].includes(k)) : kind[1]; }
   let wantLift = false, wantPiste = false;
   const words = q.split(' ').filter((w) => {

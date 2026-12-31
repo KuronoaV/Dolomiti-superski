@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { net, adj, find, lift, DAY, index } from './helpers.js';
 import { metres } from '../docs/js/net.js';
-import { planRoute, planSellaronda, startSets, wayHome } from '../docs/js/plan.js';
+import { apart, planRoute, planSellaronda, startSets, wayHome } from '../docs/js/plan.js';
 import { VALLEY, checkRoute, findRoute, liftWindow, limitOf, ridesDown, toSteps, usable } from '../docs/js/router.js';
-import { busStations, crossings, endsFor, findHomes, runEnds, tourLifts, AREAS } from '../docs/js/tour.js';
+import { busStations, crossings, doorsOf, endsFor, findHomes, reachable, runEnds, tourLifts, AREAS } from '../docs/js/tour.js';
 
 const homes = findHomes(index), T = (n) => (homes.find((h) => h.n === n) || { i: find('town', n) }).i, L = (n, a) => find('lift', n, a), H = (n) => find('hut', n), P = (n, a) => find('piste', n, a);
 
@@ -46,10 +46,10 @@ function connected(r, max, what) {
   assert.deepEqual(r.steps.flatMap((s) => s.legs).filter((l) => l.k === 'lift').map((l) => l.l.id), r.legs.filter((l) => l.k === 'lift').map((l) => l.l.id), `${what}: lift missing from the steps`);
 }
 /** The end of the route really is at the destination. */
-function arrives(r, to, what) {
+function arrives(r, to, what, most = 310) {
   const line = [...r.legs].reverse().find((l) => l.line)?.line, e = line[line.length - 1];
   const targets = to.type === 'lift' ? [net.nodes[net.lifts[to.id].a]].map((n) => [n.lon, n.lat]) : to.type === 'piste' ? net.pistes[to.id].edges.map((i) => net.edges[i].line[0]) : [to.p];
-  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.name === 'Moena' ? 2600 : to.kind === 'town' || to.kind === 'hamlet' ? 1300 : to.kind === 'tickets' ? 420 : 310; // the last bit is shown as a walk
+  const d = Math.min(...targets.map((t) => metres(...t, ...e))), max = to.name === 'Moena' ? 2600 : to.kind === 'town' || to.kind === 'hamlet' ? 1300 : to.kind === 'tickets' ? 420 : most; // the last bit is shown as a walk
   assert.ok(d <= max, `${what}: ends ${d.toFixed()} m away`);
 }
 
@@ -182,9 +182,9 @@ test('every hut, restaurant and bar beside a piste can be reached', () => {
   for (const i of index.filter((x) => ['hut', 'food', 'bar'].includes(x.kind) && x.near <= 200)) {
     const near = lifts.filter((l) => metres(...l.p, ...i.p) < 12000).sort((a, b) => metres(...a.p, ...i.p) - metres(...b.p, ...i.p));
     const r = near.map((l) => () => planRoute(net, adj, l, i, o)).reduce((x, f) => (x && (x.ok || x.reason === 'near') ? x : f()), null);
-    if (!r || !(r.ok || r.reason === 'near')) none.push(i.name); else if (r.ok) { connected(r, 3, i.name); arrives(r, i, i.name); }
+    if (!r || !(r.ok || r.reason === 'near')) none.push(i.name); else if (r.ok) { connected(r, 3, i.name); arrives(r, i, i.name, doorsOf(net, adj, i).village ? 1300 : 310); }
   }
-  assert.deepEqual(none, ['Alpen Cafè', 'Ristorante Patzenfeld']); // beside the practice carpet of a village without pistes; beside a run that is used only while it is reported open
+  assert.deepEqual(none, ['Ristorante Patzenfeld']); // beside a run that is used only while it is reported open. Beside a practice slope that nothing leads to: like the village around it
   for (const [a, b] of [['Badia', 'Heiligkreuz-Hospitz'], ['Ortisei', 'Edlweiss Hütte']]) { const x = T(a), y = index.find((i) => i.name === b); for (const [f, t] of [[x, y], [y, x]]) connected(planRoute(net, adj, f, t, o), 3, `${f.name} → ${t.name}`); } // the slope next to these is on its own
   assert.ok(planRoute(net, adj, lift('Falzarego - Lagazuoi'), index.find((i) => i.name === 'Capanna Alpina'), o).ok, 'beside a run of 7 km without a junction');
 });
@@ -461,4 +461,21 @@ test('from the black 9 over the strip to the red 5: the turn is an instruction o
   const at = (n) => (e) => net.pistes[e.piste].name === n, nine = net.edges.find((e) => at('Diego')(e) && e.len > 100), five = net.edges.find((e) => at('Col dei Rossi')(e) && net.nodes[e.a].ele < 2160 && net.nodes[e.a].ele > 2100);
   const x = findRoute(net, adj, [{ kind: 'node', n: nine.a }], [{ kind: 'node', n: five.a }], { max: 3 }); assert.ok(x.ok); const s = toSteps(net, x.legs); assert.deepEqual([s[0], s.at(-1)].map((y) => net.pistes[y.piste].name), ['Diego', 'Col dei Rossi']);
   const turn = x.legs.find((l) => net.pistes[l.piste].traced); assert.ok(turn); assert.ok(s[0].legs.every((l) => l.piste === s[0].piste), 'the first step ends where the 9 is left'); assert.equal(s[1].legs[0], turn);
+});
+
+/** A house as its link gives it: a name and a place, nothing else. */
+const house = (p, z) => ({ type: 'spot', kind: 'house', id: 'house', name: 'House', p, z });
+test('the link of a hut leads to the same door as the hut on the map, within the same limits', () => {
+  let n = 0; for (const i of index.filter((x) => ['hut', 'food', 'bar'].includes(x.kind) && x.name && x.near < 250).filter((x, k) => k % 9 === 0)) {
+    const l = net.lifts.filter((x) => x.area === i.area && metres(...x.line.at(-1), ...i.p) > 1500 && metres(...x.line.at(-1), ...i.p) < 6000).sort((a, b) => metres(...a.line.at(-1), ...i.p) - metres(...b.line.at(-1), ...i.p))[0]; if (!l) continue; const q = net.nodes[l.b], from = { type: 'gps', p: [q.lon, q.lat], z: q.ele };
+    for (const max of [1, 3]) { const o = { max, date: DAY, min: 600, quiet: true }, a = planRoute(net, adj, from, i, o), b = planRoute(net, adj, from, house(i.p, i.z), o); assert.equal(b.ok, a.ok, `${i.name}, limit ${max}`); if (a.ok) { n++; assert.deepEqual(b.legs.at(-1).line?.at(-1) ?? b.legs.at(-2).line.at(-1), a.legs.at(-1).line?.at(-1) ?? a.legs.at(-2).line.at(-1), i.name); } }
+  } assert.ok(n > 80, String(n));
+  const top = net.nodes[net.lifts.find((x) => x.name === 'Falzarego - Lagazuoi').b], r = planRoute(net, adj, { type: 'gps', p: [top.lon, top.lat], z: top.ele }, house([11.9984, 46.5531], 1985), { max: 2, date: DAY, min: 660 }); connected(r, 2, 'Lagazuoi → Scotoni'); assert.ok(r.arrive - 660 < 30, `${Math.round(r.arrive - 660)} min`); arrives(r, house([11.9984, 46.5531]), 'Scotoni', 60);
+});
+test('a house counts where one gets to it from the pistes: in the village, with a short bus ride, but not beside a practice slope or in another valley', () => {
+  for (const [n, yes] of [['Selva', 1], ['Corvara', 1], ['Arabba', 1], ['Canazei', 1], ['Moena', 1], ['Bruneck', 1], ['San Vigilio', 1], ['Cavalese', 1], ['Toblach', 0], ['Brixen', 0], ['Völs am Schlern', 0], ['Welsberg', 0], ['Kastelruth', 0]]) { const i = T(n); assert.equal(reachable(net, adj, house(i.p, i.z)), !!yes, n); if (yes) assert.ok(reachable(net, adj, house(i.p, undefined)), `${n}, height unknown: not taken for sea level`); }
+});
+test('no way home at all is told apart from one that is only too late', () => {
+  const o = { max: 3, date: DAY, min: 11 * 60 }; for (const n of ['Brixen', 'Völs am Schlern']) assert.ok(apart(wayHome(net, adj, lift('Ciampinoi'), T(n), o)), n); assert.ok(apart(wayHome(net, adj, lift('Ciampinoi'), T('Cortina'), o)), 'only with the bus'); assert.ok(!apart(wayHome(net, adj, lift('Ciampinoi'), T('Arabba'), o)));
+  const late = wayHome(net, adj, lift('Burz'), T('Selva'), { ...o, min: 16 * 60 + 20 }); assert.ok(!late.ok && !apart(late), JSON.stringify(late));
 });

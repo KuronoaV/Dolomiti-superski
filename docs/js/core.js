@@ -104,29 +104,38 @@ export function itemSub(i) {
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
   return cap(bits.join(', '));
 }
-export const item = (type, id) => (type === 'spot' ? homeItem() : S.index.find((i) => i.type === type && i.id === id)) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
+export const item = (type, id) => (type === 'spot' ? houseItem() : S.index.find((i) => i.type === type && i.id === id)) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
 
 /** What is known about a place to eat, or null. */
 export const eatOf = (o) => (o && o.e !== undefined && S.eat && S.eat.places[o.e]) || null;
 
 // ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position; a hotel that gave its link comes with the place that stands in it
 let places = null, placesOf = null; export const homePlaces = () => { if (placesOf !== S.index) { placesOf = S.index; places = findHomes(S.index); } return places; };
-let homeKey = null, homeHit = null;
+let homeKey = null, homeHit = null, houseKey = null, houseHit = null;
+/** The house whose link was opened on this phone, if there was one: it stays in the lists also while the day ends somewhere else. */
+export const houseItem = () => { const w = S.home?.t === 'house' ? S.home : saved.get('house'); return w?.p && w.n && S.index ? houseOf(w) : null; };
+export function houseOf({ n, p }) { const key = JSON.stringify([n, p]); if (key !== houseKey) { houseKey = key; houseHit = { type: 'spot', kind: 'house', id: 'house', name: n, p, ...lies(p) }; } return houseHit; }
 export function homeItem() {
-  const w = S.home; if (!w || !S.index) return null;
+  const w = S.home; if (!w || !S.index) return null; if (w.t === 'house') return houseItem();
   const key = JSON.stringify(w);
-  if (key !== homeKey) { homeKey = key; homeHit = w.t === 'house' ? { type: 'spot', kind: 'town', id: 'house', name: w.n, p: w.p, ...lies(w.p) } : S.index.find((i) => i.type === w.t && i.kind === w.k && i.area === w.a && i.name === w.n && (i.ref || '') === (w.r || '')) || null; }
+  if (key !== homeKey) { homeKey = key; homeHit = S.index.find((i) => i.type === w.t && i.kind === w.k && i.area === w.a && i.name === w.n && (i.ref || '') === (w.r || '')) || null; }
   return homeHit;
 }
-/** The area of a house, and about how high it stands: like the closest lift and the closest place on the map. */
-function lies(p) { let z, m = 500, area = '', near = Infinity; for (const i of S.index) { const d = metres(...p, ...i.p); if (i.type === 'lift' && d < near) { near = d; area = i.area; } if (i.type === 'poi' && !['peak', 'pass'].includes(i.kind) && Number.isFinite(i.z) && d < m) { m = d; z = i.z; } } return { z, area }; }
+/** The area of a house, and about how high it stands: like the closest lift, and the closest place, station or junction of runs; farther out like the next village. */
+export function lies(p) {
+  let z, m = 500, area = '', near = Infinity, village, v = 2500; const by = (d, h) => { if (Number.isFinite(h) && d < m) { m = d; z = h; } };
+  for (const i of S.index) { const d = metres(...p, ...i.p); if (i.type === 'lift' && d < near) { near = d; area = i.area; } if (i.type === 'poi' && !['peak', 'pass'].includes(i.kind)) { by(d, i.z); if (['town', 'hamlet'].includes(i.kind) && Number.isFinite(i.z) && d < v) { v = d; village = i.z; } } }
+  for (const n of S.net.nodes) by(metres(...p, n.lon, n.lat), n.ele); return { z: z ?? village, area };
+}
 export const homeName = () => { const i = homeItem(); return i ? itemName(i) : ''; };
-export function setHome(i) { S.home = i?.house ? { t: 'house', n: i.house.n, p: i.house.p } : i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); if (S.resume?.type === 'spot') { S.resume = null; saved.set('dest', null); } }
+export function setHome(i) { S.home = i?.id === 'house' ? { t: 'house', n: i.name, p: i.p } : i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); }
 
 // ---------------------------------------------------------------- ski pass
 export const passOf = () => (S.pass && S.passes ? S.passes.passes.find((p) => p.id === S.pass) || null : null);
 export const passName = (p = passOf()) => (p ? p[getLang()] || p.en : S.pass && !S.passes ? t('passWait') : 'Dolomiti Superski');
 let coverKey, cover = null;
+/** The lifts of a pass by its short name; null: all of them, or a pass that is not known. */
+export const liftsOf = (id) => { const p = id && S.passes?.passes.find((x) => x.id === id); return p ? new Set(p.lifts) : null; };
 /** Set of lifts the chosen pass covers, or null for all of them. */
 export function covered() { const p = passOf(), k = p ? p.id : ''; if (k !== coverKey) { coverKey = k; cover = p ? new Set(p.lifts) : null; } return cover; }
 

@@ -3,7 +3,7 @@ import { S, $, saved, ios, today, liftOf, liftName, ownName, pisteOf, pisteName,
 import { metres } from './net.js';
 import { liftWindow, project, UNKNOWN_HOURS } from './router.js';
 import { Tracker, turnTo, ridingLift, prompt } from './guide.js';
-import { planRoute, planSellaronda } from './plan.js';
+import { planRoute, planSellaronda, apart } from './plan.js';
 import { tourLifts, crossings, missedLift, DEADLINE, CAUTION } from './tour.js';
 import { rome, hm } from './time.js';
 import { t, cap } from './i18n.js';
@@ -43,6 +43,8 @@ const aside = () => !!S.nav && S.route !== S.nav.route;
 export function restore() { const n = S.nav; if (!aside()) return; Object.assign(S, n.own, { fail: null, startFail: null }); S.map?.setPicked(null); mapRoute(); }
 /** The route of the guidance on the map, with the step being done. */
 function mapRoute() { const n = S.nav; if (aside()) return; drawRoute(n.route, n.step, n.own.routeAt, n.to.p); current(); }
+/** The phone had taken the picture away: everything once more. */
+export const remap = () => (aside() ? drawRoute() : mapRoute());
 /** The same journey planned again for now; if there is no way, the old plan stays. of: the plan it is about. */
 async function again(from, wanted, of = kept()) {
   const old = of.route, now = rome(), keep = { ...of, when: S.when }, half = of.routeRest || (from.type === 'gps' && begun(old, now, of)); S.when = { ...now, now: true };
@@ -258,7 +260,7 @@ export function navPass() {
 const about = (min) => { const n = S.nav; if (n.about === undefined || min > n.about || n.about - min > 7) n.about = Math.ceil(min / 5) * 5; return hm(n.about); }; // and it stands still while the estimate wavers around a step
 /** Already on the way home there is nothing to turn back to. */
 const homeward = () => { const i = homeItem(), to = S.nav.to; return !!i && !S.nav.route.tour && to.type === i.type && to.id === i.id; };
-const lateText = (p) => t(homeward() ? 'passLateHome' : 'passLateText', { p: p.name, t: about(p.time) }), lateSay = () => t(homeward() ? 'sayLateHome' : 'sayLate');
+const lateText = (p) => t(homeward() ? 'passLateHome' : 'passLateText', { p: t(`over_${p.pass}`), t: about(p.time) }), lateSay = () => t(homeward() ? 'sayLateHome' : 'sayLate');
 /** The one warning that matters most while moving: a late pass still ahead, then a lift about to close. Never a push over the pass. */
 /** The friend one is on the way to is somewhere else now: that stays on the screen, and is itself the button for the new way. text: what has happened, null: back at the goal; off: there is no new place. True if it was said. */
 export function movedAway(text, off = false) { const n = S.nav; if (!n || (n.gone || null) === text || (n.done && text)) return false; n.gone = text; n.goneOff = off; if (text) { navigator.vibrate?.([200, 100, 200]); speak(text); announce(text); } show(true); return !!text; }
@@ -273,10 +275,9 @@ export function navWarning() {
     const next = n.route.steps.find((s, i) => i >= n.step && s.k === 'lift' && !(i === n.step && n.view.riding)), k = over ? 'liftShut' : next && next.lift === miss.lift.id ? 'missLift' : 'missLater';
     return { level: 'late', key: k + miss.lift.id, head: t(k, v), say: t(k, { ...v, l: callName(miss.lift) }) };
   }
-  if (after && !after.ok && homeItem()) return { level: 'late', key: 'home', head: t('homeAfterNo', { h: homeName() }) };
-  if (!p) return null;
-  if ((n.lateNow = p.time > DEADLINE - (n.lateNow ? 5 : 0))) return { level: 'late', key: 'pass', head: t('passLate'), text: lateText(p), say: lateSay() };
-  if (p.time > CAUTION) return { level: 'caution', key: 'tight', head: t('passCaution', { p: p.name, t: about(p.time) }) };
+  if ((n.lateNow = !!p && p.time > DEADLINE - (n.lateNow ? 5 : 0))) return { level: 'late', key: 'pass', head: t('passLate'), text: lateText(p), say: lateSay() }; // the pass ahead comes before what follows after the arrival
+  if (after && !after.ok && !apart(after) && homeItem()) return { level: 'late', key: 'home', head: t('homeAfterNo', { h: homeName() }) };
+  if (p && p.time > CAUTION) return { level: 'caution', key: 'tight', head: t('passCaution', { p: t(`over_${p.pass}`), t: about(p.time) }) };
   return null;
 }
 

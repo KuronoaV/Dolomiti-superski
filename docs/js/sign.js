@@ -3,7 +3,7 @@ import { rocks, FONT, INK, SOFT, BLUE } from './card.js';
 
 const W = 1240, H = 1748, M = 96;
 /** In the three languages of the valleys and in English, whatever the phone speaks: the guests come from everywhere. */
-const LINES = ['Si torna qui, sci ai piedi', 'Auf Skiern hierher zurück', 'Ski back here'], HOW = 'Inquadra il codice · Code scannen · Scan the code';
+const LINES = ['Dalle piste a casa', 'Von der Piste nach Hause', 'From the pistes back home'], HOW = 'Inquadra il codice · Code scannen · Scan the code';
 /** x: { name, code: rows of 0 and 1, app, foot } */
 export function paintSign(canvas, x) {
   canvas.width = W; canvas.height = H; const c = canvas.getContext('2d'), snow = 560;

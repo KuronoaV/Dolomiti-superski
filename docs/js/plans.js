@@ -2,7 +2,7 @@
 import { S, today, startTime, homeItem, covered, stale } from './core.js';
 import { metres } from './net.js';
 import { planRoute, planSellaronda, wayHome, inSeason } from './plan.js';
-import { RING } from './tour.js';
+import { RING, doorsOf, tourLifts } from './tour.js';
 import { rome } from './time.js';
 import { Status, doubtful, oldRunReport } from './status.js';
 import { needPosition, settle } from './gps.js';
@@ -45,7 +45,9 @@ export function fromHere() {
   const ride = S.pos && !stale() ? S.ride : null, q = ride && S.net.nodes[ride.node];
   return ride ? { ride, start: { type: 'gps', p: [q.lon, q.lat], z: q.ele }, wait: Math.ceil(ride.left) } : { ride: null, start: placeOf({ type: 'gps' }), wait: 0 };
 }
-export const ringHome = () => { const i = homeItem(); return i && RING.includes(i.area) ? i : null; };
+/** Can one come to a place from the Sellaronda? Vigo and Carezza lie in its valleys, but no piste or lift joins them. */
+export const inRing = (i) => { const from = doorsOf(S.net, S.adj, i).lifts; return tourLifts(S.net, 'cw').some((x) => from.has(x.l.id)); };
+export const ringHome = () => { const i = homeItem(); return i && RING.includes(i.area) && inRing(i) ? i : null; };
 
 /** Reaching a place is only half the day: check the way home from there as well. */
 export function afterHome(r, to) {

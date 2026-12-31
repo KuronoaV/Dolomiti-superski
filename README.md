@@ -27,16 +27,17 @@ versions "Add to Home screen"), then the same download.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
 - Weather on the mountain: the bulletin of South Tyrol's weather service for today and tomorrow (degrees at 2000 and 3000 m, wind, freezing level, snow line, a few words) and the four days after, in the language of the app.
-  The last one can be read without a signal, with its time, as long as it says something about today. And about 130 webcams in the twelve areas, most with their picture.
+  The last one can be read without a signal, with its time, as long as it says something about today or tomorrow. And about 130 webcams in the twelve areas, most with their picture.
 - The day or the season as a picture to share, drawn on the phone. The way done is on it only if one likes, and only where it ran along pistes and lifts, from the first station or piste to the last.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
   The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
-- In the group: a meeting point (a place on the map and a time) that anybody can set for all; the app proposes the three huts that the last of the group reaches soonest, with everybody's minutes. And a ranking of the day (top speed, runs, km, descent) for those who take part.
+- In the group: a meeting point (a place on the map and a time) that anybody can set for all; the app proposes the three huts that the last of the group reaches soonest, with everybody's minutes, within what each of them skis and their ski pass covers. And a ranking of the day (top speed, runs, km, descent) for those who take part.
 - Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, runs, distance, descent and lifts, worked out on the phone.
   My season adds up the days: a date and numbers for each, never a place, and only on that phone.
 - "Report a mistake" on every run, lift and place, and in the menu for what is missing: it becomes a normal message that is sent by hand, with the place and the way just skied only if one likes. The link at its end shows it on the map.
 - Sun on the pistes: on the page of every run and hut the hours at which the sun reaches it today, and on the map any hour of the day. Worked out on the phone from the height of the mountains around; clouds and trees are not in it.
 - For hotels and huts: a sign with a QR code (or the link alone), made in the app. Guests who scan it have the house as the finish of their day: the app says until when they have to start back, and shows the way.
+  A house that nobody reaches from the pistes is refused; it can name the valley station where its guests come down instead.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -83,7 +84,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **The sun.** `sun.gz` holds, for every 120 m of piste and every place to eat beside one, how high the mountains stand in 39 directions, from the terrain of the app. The phone works out where the sun stands and compares.
   Checked against Sentinel-2 pictures of 26 February and 28 March 2026, taken at 11:18: of the points that should lie in the shade 97 % are dark there, of those well inside it all are.
 - **The link of a hotel** holds the name and the place of the house after the #, which no server gets to see. An iPhone keeps Safari and the app on the Home Screen apart; so that the house is there too,
-  the page takes its manifest away once the guest has said yes, and the icon then starts with the link. This could not be tried on a real iPhone.
+  the page takes its manifest away as long as the day ends there, and the icon then starts with the link. This could not be tried on a real iPhone.
+- **The best place to meet** is never over the last pass after 15:30, nor after 16:30, when the pistes close, nor one that is known to be closed at that hour. Where the group can meet only over a harder run than somebody likes, it says for whom.
 - **Ski pass offices** are listed only where a lift starts within about 400 m; offices in towns away from the lifts are left out.
   Each one was found on a page or piste map of the lift company or tourist board for this winter and checked a second time.
   Where the source names only the lift, the mark stands at its station and the app says so.
@@ -104,7 +106,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   and, on a phone that is in a group, the relays below.
 - **Sharing with friends** needs something in the middle that passes notes on: two phones cannot find each other by themselves, and this app has no server.
   It uses four free open [Nostr](https://github.com/nostr-protocol/nips) relays at the same time (nos.lol, relay.primal.net, offchain.pub, relay.nostr.net); one that works is enough.
-  Names and positions leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
+  Names and positions, the hardest piste somebody skis and their ski pass leave the phone encrypted (AES-256-GCM) with a key made from the group's code (55 random bits, slowed down with PBKDF2). A relay sees an internet address,
   a room number that changes every day, a throwaway sender and notes of equal size. Whoever has the code can read along, so it is for friends only.
   It is off until switched on, sends every 20 seconds at most, ends at 17:00, or at the hour one chooses (after three hours for those who start later), and can be stopped at any time, which replaces the last note by an empty one.
   The empty note is written down on the phone before it goes out: without a signal, or when the phone stops the app at that moment, it goes out as soon as the app is open with a signal. A position is always shown with its age, disappears after three hours at most, and notes ask the relays to delete them by then.

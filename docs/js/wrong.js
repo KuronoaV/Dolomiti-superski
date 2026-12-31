@@ -26,7 +26,7 @@ const round = (m) => (m % 1000 ? dist(m) : `${m / 1000} km`);
 function message() {
   const i = form.of, k = kindOf(i), r = { what: form.what, k: k === 'none' ? undefined : k, name: i ? itemName(i) : undefined, area: i?.area, at: i?.p, right: form.what === 'colour' ? form.right : undefined, more: form.more, here: here() ? place() : undefined, way: way() ? tail(wayDone(), way()) : undefined, map: S.net.osm,
     route: form.what === 'route' && S.route ? `${itemName(S.routeFrom)} → ${S.route.tour ? t('sellaronda') : itemName(S.routeTo)}` : undefined };
-  const lines = [`${t('reportT')}: ${i ? `${itemName(i)}${i.area && i.area !== 'other' ? ` (${areaName(i.area)})` : ''}, ` : ''}${low(t(`wr_${form.what}`))}${r.right ? ` → ${low(t(`d${r.right}c`))}` : ''}.`, r.route && `${r.route}.`, form.more.trim() && `${form.more.trim()}`, form.what === 'app' && `${navigator.userAgent}${standalone ? ' (Home Screen)' : ''}`];
+  const lines = [`${t('reportT')}: ${i ? `${itemName(i)}${i.area && i.area !== 'other' ? ` (${areaName(i.area)})` : ''}. ` : ''}${t(`wr_${form.what}`)}${r.right ? ` → ${low(t(`d${r.right}c`))}` : ''}.`, r.route && `${r.route}.`, form.more.trim() && `${form.more.trim()}`, form.what === 'app' && `${navigator.userAgent}${standalone ? ' (Home Screen)' : ''}`];
   return `${lines.filter(Boolean).join('\n')}\n${base()}#r=${write(r)}`;
 }
 async function send(back) { if (await pass(message(), t('wrongT')) !== 'shared') return; form = null; if (back) back(); else close(); toast(t('wrongDone')); }

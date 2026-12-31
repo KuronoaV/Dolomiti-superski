@@ -181,7 +181,7 @@ export function runEnds(net) {
 }
 
 /** Where a destination can be reached on the network. */
-const VILLAGE = 4000; // metres from a valley station that can still be a walk or a short ski bus ride
+const VILLAGE = 4000, BESIDE = 250; // metres from a valley station that can still be a walk or a short ski bus ride; and to a slope at the door
 /** The top of a piste, or its tops. */
 export function topsOf(net, p) {
   const into = new Set(p.edges.map((i) => net.edges[i].b));
@@ -211,7 +211,7 @@ function entriesOf(net, p) {
 /** A village without a slope or lift of its own (Moena): the nearest valley stations farther up the road, a ski bus away. */
 export function busStations(net, place) {
   if (place.kind !== 'town') return [];
-  const st = locate(net, ...place.p, { reach: 0, liftReach: VILLAGE }).stations.filter((x) => x.n === x.l.a && x.l.type !== 'magic_carpet' && Math.abs(net.nodes[x.n].ele - (place.z ?? 0)) < 260);
+  const st = locate(net, ...place.p, { reach: 0, liftReach: VILLAGE }).stations.filter((x) => x.n === x.l.a && x.l.type !== 'magic_carpet' && (place.z === undefined || Math.abs(net.nodes[x.n].ele - place.z) < 260));
   return st.slice(0, 8).map((x) => (x.d <= st[0].d + 600 ? x : { ...x, spare: true })); // spare: counts only where the nearest ones lead nowhere (a practice lift on its own)
 }
 const WALKED = 700;
@@ -222,20 +222,9 @@ export function beyond(net, place) {
   const all = [...x.edges.filter((y) => z === undefined || Math.abs(up(y.e, y.t) - z) < 130), ...x.stations.filter((y) => z === undefined || Math.abs(net.nodes[y.n].ele - z) < 130)].sort((a, b) => a.d - b.d);
   return all.filter((y) => y.d <= all[0].d + 150).slice(0, 25); // the closest one may be a run that is often shut
 }
-/** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
-export function endsFor(net, place, around = false) {
-  if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
-  if (place.type === 'piste') { // its top; where that cannot be reached, the part that was chosen
-    const p = net.pistes[place.id], top = new Set(highest(net, p).flatMap((x) => entriesOf(net, x))); return [...[...top].map((n) => ({ kind: 'node', n })), ...entriesOf(net, p).filter((n) => !top.has(n)).map((n) => ({ kind: 'node', n, spare: true }))];
-  }
-  const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
-  if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
-  // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.
-  if (!town && place.type === 'poi' && place.near > 250 && !['hut', 'bivouac', 'peak', 'pass'].includes(place.kind)) {
-    const { stations } = locate(net, lon, lat, { reach: 0, liftReach: VILLAGE }), level = stations.filter((x) => place.z === undefined || Math.abs(net.nodes[x.n].ele - place.z) < 160);
-    return level.filter((x) => x.d <= level[0].d + 400).slice(0, 6);
-  }
-  const { edges, stations } = locate(net, lon, lat, { reach: town ? 700 : 250, liftReach: town ? 1300 : 250 });
+/** The pistes and stations around a place; of a village also those a walk away. */
+function nearby(net, place) {
+  const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet', { edges, stations } = locate(net, lon, lat, { reach: town ? 700 : BESIDE, liftReach: town ? 1300 : BESIDE });
   const near = Math.min(edges.length ? edges[0].d : Infinity, stations.length ? stations[0].d : Infinity);
   const max = town ? Math.max(near + 250, 600) : near + 40;
   const z = place.z;
@@ -246,13 +235,46 @@ export function endsFor(net, place, around = false) {
   // Other valley stations of the same village, a longer walk away (San Martino has three): they count only where no closer one can be reached.
   const own = ownStations(net, place).filter((x) => !at.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: near <= 500 })); // spare: there is a closer way to arrive, this one counts only where that cannot be reached
   const far = town ? stations.filter((x) => x.d > max && x.d <= 1300 && flat(x.n) && !own.some((y) => y.n === x.n)).map((x) => ({ ...x, spare: true })) : [];
-  const all = [
-    ...runs,
-    ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25),
-    ...at, ...own, ...far,
-  ];
-  return all.length ? all : town ? busStations(net, place) : beyond(net, place);
+  return [...runs, ...edges.filter((x) => x.d <= max && flat(x.e.b)).slice(0, 25), ...at, ...own, ...far];
 }
+/** Is there a slope or a station right beside a place? */
+export function beside(net, place) { const x = locate(net, ...place.p, { reach: BESIDE, liftReach: BESIDE }); return x.edges.length + x.stations.length > 0; }
+/** A house that gave its link says nothing about itself. Beside a slope it is reached like a hut, otherwise like a village, or, alone on the mountain, on foot from the closest run. */
+function houseEnds(net, place) {
+  const hut = { ...place, kind: 'hut' }, town = { ...place, kind: 'town' }; for (const find of [() => nearby(net, hut), () => nearby(net, town), () => beyond(net, hut)]) { const all = find(); if (all.length) return all; } return busStations(net, town);
+}
+/** around: every piste and station within 300 m, for a place beside a slope that nothing leads to. */
+export function endsFor(net, place, around = false) {
+  if (place.type === 'lift') return [{ kind: 'node', n: net.lifts[place.id].a }];
+  if (place.type === 'piste') { // its top; where that cannot be reached, the part that was chosen
+    const p = net.pistes[place.id], top = new Set(highest(net, p).flatMap((x) => entriesOf(net, x))); return [...[...top].map((n) => ({ kind: 'node', n })), ...entriesOf(net, p).filter((n) => !top.has(n)).map((n) => ({ kind: 'node', n, spare: true }))];
+  }
+  const [lon, lat] = place.p, town = place.kind === 'town' || place.kind === 'hamlet';
+  if (around) { const x = locate(net, lon, lat, { reach: 300, liftReach: 300 }); return [...x.edges, ...x.stations]; }
+  if (place.kind === 'house') return houseEnds(net, place);
+  // A restaurant or service down in a village: the nearest valley stations at about the same height, then on foot or by ski bus.
+  if (!town && place.type === 'poi' && place.near > 250 && !['hut', 'bivouac', 'peak', 'pass'].includes(place.kind)) {
+    const { stations } = locate(net, lon, lat, { reach: 0, liftReach: VILLAGE }), level = stations.filter((x) => place.z === undefined || Math.abs(net.nodes[x.n].ele - place.z) < 160);
+    return level.filter((x) => x.d <= level[0].d + 400).slice(0, 6);
+  }
+  const all = nearby(net, place); return all.length ? all : town ? busStations(net, place) : beyond(net, place);
+}
+
+const BACK = new WeakMap(), DOORS = new WeakMap(), ALONE = 3; // a practice slope on its own has one or two lifts
+/** The lifts from which one gets to one of these ends by piste and lift, whatever the hour. */
+function leading(net, adj, ends) {
+  if (!BACK.has(adj)) { const back = adj.map(() => []); adj.forEach((l, n) => l.forEach((x) => back[x.to].push([n, x]))); BACK.set(adj, back); }
+  const back = BACK.get(adj), seen = new Set(ends.map((x) => (x.kind === 'node' ? x.n : x.e.a))), todo = [...seen], lifts = new Set();
+  while (todo.length) for (const [n, x] of back[todo.pop()]) { if (x.k === 'l') lifts.add(x.l.id); if (!seen.has(n)) { seen.add(n); todo.push(n); } } return lifts;
+}
+/** { ends, lifts, village }: where one arrives at a place, and the lifts that lead there. A house or a restaurant beside a practice slope that nothing leads to is reached like the village around it. */
+export function doorsOf(net, adj, place) {
+  if (DOORS.has(place)) return DOORS.get(place); let ends = endsFor(net, place), lifts = leading(net, adj, ends), village = false;
+  if (lifts.size < ALONE && ends.length && (place.type === 'poi' || place.kind === 'house') && !['town', 'hamlet', 'peak', 'pass', 'bivouac'].includes(place.kind)) { const all = nearby(net, { ...place, kind: 'town' }), more = leading(net, adj, all); if (more.size > lifts.size) { ends = all; lifts = more; village = true; } }
+  const out = { ends, lifts, village }; DOORS.set(place, out); return out;
+}
+/** Can the day end there on skis, on foot or with a short ride on the ski bus? */
+export const reachable = (net, adj, place) => doorsOf(net, adj, place).lifts.size >= ALONE;
 
 /** Time of the last pass on the way home from here, on the slow, safe estimate. */
 export function homeCheck(net, adj, starts, ends, opts) {

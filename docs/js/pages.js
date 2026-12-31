@@ -1,8 +1,8 @@
 // The pages of the app: search, places, directions, Sellaronda, ski pass, lifts, emergency, menu.
-import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, placeName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay, mine, around, sameItem } from './core.js';
+import { S, saved, standalone, ios, today, saveShut, liftOf, pisteOf, liftName, pisteName, placeName, areaName, areaShort, niceDate, niceStamp, stale, pisteSign, liftSign, plainSign, kindIcon, itemName, itemSub, item, eatOf, homePlaces, homeItem, houseItem, homeName, setHome, passOf, passName, covered, hoursText, when, rome, hm, nextDay, mine, around, sameItem } from './core.js';
 import { metres } from './net.js';
 import { liftWindow, locate, project, ridesDown, level } from './router.js';
-import { search, fold, partsOf } from './search.js';
+import { search, fold, partsOf, WHERE } from './search.js';
 import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
 import { t, setLang, getLang, LANGS, cap, both, pisteKind } from './i18n.js';
 import { h, svg, dist, mb, LIFT_ICON } from './ui.js';
@@ -10,7 +10,8 @@ import { iconUrl } from './style.js';
 import { OFFICIAL_PAGES } from './status.js';
 import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
-import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome } from './plans.js';
+import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome, inRing } from './plans.js';
+import { apart } from './plan.js';
 import { stepText } from './words.js';
 import { startNav } from './nav.js';
 import { eatDetails, eatLinks, reviewsUrl } from './eat.js';
@@ -20,7 +21,7 @@ import { sunFact } from './sunny.js';
 import { Offline } from './offline.js';
 
 /** set by app.js */
-export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {}, wrong: () => null };
+export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {}, wrong: () => null, houseRow: () => null };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(OFFICIAL_PAGES[getLang()], t('official'), 'out');
@@ -46,9 +47,10 @@ PAGES.search = (arg) => {
     if (arg?.first && !idle) { const like = found.like; found = [...found.filter((i) => arg.first.includes(i.kind)), ...found.filter((i) => !arg.first.includes(i.kind))]; found.like = like; } // one meets at a hut rather than at a lift of the same name
     const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && me ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
-    if (!choose && !kinds && /^(sella ?ronda|sella ?r|giro|tour|ronda)/.test(fold(query))) rows.unshift(row({ sign: plainSign('loop'), title: t('sellaronda'), sub: t('showRoute'), attrs: { id: 'toSr' }, onclick: () => open('sellaronda') }));
+    if (!choose && !kinds && /^(sella ?ronda|sella ?r|giro|tour|ronda|runde|sellarunde)/.test(fold(query))) rows.unshift(row({ sign: plainSign('loop'), title: t('sellaronda'), sub: t('showRoute'), attrs: { id: 'toSr' }, onclick: () => open('sellaronda') }));
     if (choose && idle && arg.rows) rows.unshift(...arg.rows());
-    const said = fold(query); if (!choose && !kinds && said.length > 2) for (const a of AREAS.filter((x) => [...both(x), ...both(`s_${x}`)].some((n) => ` ${fold(n)}`.includes(` ${said}`))).reverse()) rows.splice(found[0]?.kind === 'town' ? 1 : 0, 0, row({ sign: plainSign('peaks'), title: areaName(a), sub: cap(t('areaT')), more: false, attrs: { 'data-area': a }, onclick: () => showArea(a) }));
+    const said = fold(query); if (!choose && !kinds && said.length > 2) for (const a of AREAS.filter((x) => [...both(x), ...both(`s_${x}`), WHERE[x]].some((n) => ` ${fold(n)}`.includes(` ${said}`))).reverse()) rows.splice(found[0]?.kind === 'town' ? 1 : 0, 0, row({ sign: plainSign('peaks'), title: areaName(a), sub: cap(t('areaT')), more: false, attrs: { 'data-area': a }, onclick: () => showArea(a) }));
+    const own = houseItem(); if (own && !kinds && said.length > 1 && (!choose || arg.home || arg.gps) && ` ${fold(own.name)}`.includes(` ${said}`)) { rows.unshift(app.houseRow((i) => (choose ? choose(i) : open('house', { house: { n: i.name, p: i.p }, back: () => open('search', arg) })))); found.like = false; } // the one whose link was opened here
     list.replaceChildren(...(found.like && rows.length === found.length ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
   const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
@@ -220,7 +222,7 @@ PAGES.route = () => {
       r.straight && box('', 'home', t('straightT'), t('straightS'), { id: 'straight' }),
       r.direct && btn('', t('directBtn', { t: hm(r.direct.arrive) }), () => { S.route = r.direct; showRoute(); }, 'home', { id: 'directHome' }),
       worst ? h('div', { class: 'box' }, pisteSign(worst, '', 's'), h('div', {}, h('b', {}, t('hardest', { c: t(`d${worst}`) })), r.unknown && h('span', {}, t('hardestUnknown')))) : null,
-      a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : a.latest && box('good', 'home', t('homeAfterOk', { h: homeName(), t: hm(a.latest) }))) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
+      a && (a.ok ? (a.pass && a.pass.time > CAUTION ? passBox(a.pass, 'lastPassHome') : a.latest && box('good', 'home', t('homeAfterOk', { h: homeName(), t: hm(a.latest) }))) : apart(a) ? box('', 'home', '', t('homeApart', { h: homeName() })) : box('late', 'warn', t('homeAfterNo', { h: homeName() }))),
       !homeItem() && cells(row({ sign: plainSign('home'), title: t('setHome'), sub: t('homeHint'), onclick: () => open('homepick', { back: 'route' }) })),
       avoided ? box('', 'avoid', '', t('avoidedN', { n: avoided })) : null,
       r.skipped && r.skipped.length ? box('caution', 'warn', '', t('skippedLifts', { n: r.skipped.map((i) => liftName(liftOf(i))).join(', ') })) : null,
@@ -250,9 +252,9 @@ PAGES.sellaronda = () => {
 };
 PAGES.homepick = (arg = {}) => {
   const back = arg.back ? () => open(arg.back, arg.arg) : null, now = homeItem(), done = (i) => { setHome(i); app.changed(); app.homeChanged(); if (back) back(); else close(); };
-  const areas = arg.ring ? RING : AREAS, all = homePlaces();
+  const areas = arg.ring ? RING : AREAS, fits = (i) => !arg.ring || (RING.includes(i.area) && inRing(i)), all = homePlaces().filter((x) => fits(x.i)), own = houseItem();
   return { title: t('homeTown'), sub: t('homeHint'), back, body: [
-    cells(now?.id === 'house' && row({ sign: plainSign('home'), title: now.name, sub: t('houseIs'), attrs: { id: 'homeHouse', 'aria-current': 'true' }, onclick: () => open('house', { house: { n: now.name, p: now.p }, back }) }), row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),
+    cells(own && fits(own) && app.houseRow((i) => (i === now ? open('house', { house: { n: i.name, p: i.p }, back }) : done(i)), { 'aria-current': now?.id === 'house' ? 'true' : null }), row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),
     areas.map((a) => [head(areaName(a)), cells(all.filter((x) => x.a === a).map((x) => row({ sign: plainSign('town'), title: itemName(x.i), more: false, right: now === x.i ? svg('check', 26) : null, attrs: { 'data-home': x.n, 'aria-current': now === x.i ? 'true' : null }, onclick: () => done(x.i) })))])] };
 };
 
@@ -375,7 +377,7 @@ PAGES.legend = () => {
 /** What has to be read once, in one place. Where the data come from, with the full credits, has a page of its own. */
 PAGES.about = (arg = {}) => ({ title: t('aboutT'), back: arg.menu && (() => open('menu')), body: [
   h('ul', { class: 'cells', id: 'safety' }, [t('signsFirst'), t('closing'), t('introLaw')].map((x) => h('li', { class: 'pad' }, x)), h('li', {}, linkRow('https://bollettini.aineva.it/', t('avalancheLink'), 'AINEVA'))),
-  cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) }), row({ sign: plainSign('home'), title: t('housesT'), sub: t('housesS'), attrs: { id: 'btnHouses' }, onclick: () => open('houses') })), quiet(t('notOfficial'))] });
+  cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) }), row({ sign: plainSign('home'), title: t('housesT'), sub: t('housesS'), attrs: { id: 'btnHouses' }, onclick: () => open('houses', { from: arg }) })), quiet(t('notOfficial'))] });
 PAGES.licences = (arg = {}) => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), osm = () => ['© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'], hub = () => [' / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'], from = (what, ...x) => h('li', { class: 'pad' }, h('b', {}, what), h('span', { class: 'mute src' }, x));
   return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), from(t('weather'), 'Landeswetterdienst Südtirol / Ufficio Meteorologia Alto Adige', hub()), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
@@ -383,6 +385,6 @@ PAGES.licences = (arg = {}) => {
     from(t('srcRelief'), a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0, doi:10.13127/tinitaly/1.1); BEV, Land Kärnten, Land Salzburg, Regione Lombardia (CC BY 4.0); produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
     from(t('srcCode'), a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), ', a('https://github.com/paulmillr/noble-secp256k1', 'noble-secp256k1'), ' (MIT), Noto Sans (SIL OFL 1.1)'))] };
 };
-const introDone = () => { saved.set('intro', 1); close(); if (S.net && app.readLink()) return; if (inSafari) open('install'); else if (['partial', 'unknown'].includes(offline.map.state)) offline.offer = true; offline.changed(); }; // next: put it on the Home Screen, or download; tapped before the list of files was there, the page comes a moment later
+const introDone = () => { saved.set('intro', 1); close(); offline.offer = inSafari || ['partial', 'unknown'].includes(offline.map.state); if (!S.net || !app.readLink()) offline.changed(); }; // next: put it on the Home Screen, or download. Tapped before the list of files was there, or with the page of a link first, it comes a moment later
 PAGES.install = (arg = {}) => ({ title: t(standalone ? 'offline' : 'install'), sub: standalone ? null : t('installWhy'), back: arg.menu && (() => open('menu')), body: [!standalone && install(), !inSafari && !arg.menu && [!standalone && head(t('offline')), offlineBox()]], foot: !arg.menu && btn('main', t('toTheMap'), close, 'peaks') });
 PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', LANGS, getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });

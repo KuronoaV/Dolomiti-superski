@@ -1,7 +1,7 @@
 // The map's behaviour: tiles from the phone, 2D/3D, taps, position, navigation camera. Its look is in style.js.
 import * as ml from '../vendor/maplibre-gl.js';
 import { baseTile, terrainTile, photoTile, font } from './store.js';
-import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point } from './style.js';
+import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point, WAY, WAY_THIN } from './style.js';
 
 const COARSER = 'only coarser tiles here';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.js', import.meta.url).href);
@@ -51,7 +51,7 @@ export class SkiMap {
     map.on('webglcontextlost', () => { clearTimeout(gone); const wait = () => { gone = setTimeout(() => (document.hidden ? wait() : onLost(true)), 4000); }; wait(); });
     map.on('webglcontextrestored', () => {
       clearTimeout(gone); onLost(false);
-      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(0); this.dirty = true; this.#refresh(); };
+      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(0); this.dirty = true; this.#refresh(); onStyle(); }; // and whatever has changed since it was gone
       setTimeout(again, 250);
     });
     // Tilting starts the terrain; back near flat it is switched off again to save battery and memory.
@@ -131,12 +131,12 @@ export class SkiMap {
     this.setWalk(route ? walks : []);
     this.#set('route', fc(route ? route.steps.map((s, i) => [s, i]).filter(([s]) => s.line && s.line.length > 1).map(([s, i]) => line(s.line, { done: i < done })).reverse() : []));
     this.way = route ? route.steps.map((s, i) => [s, i < done]).filter(([s]) => s.k === 'lift') : [];
-    this.#loops(route ? 0.35 : null); // the way is what counts now
+    this.routed = !!route; this.#loops();
     if (!route) this.setCurrent(null); else this.#edges();
   }
   /** Lifts have a white edge. On the route the edge takes the colour of the line below it, so that the way stays one band. */
   #edges(now = this.now) {
-    this.now = now; const to = new Map((this.way || []).map(([s, done]) => [s.lift, done ? COLORS.done : COLORS.route])); if (now?.k === 'lift') to.set(now.lift, COLORS.now);
+    this.now = now; const to = new Map((this.way || []).map(([s, done]) => [s.lift, done ? COLORS.done : this.sunny ? COLORS.dark : COLORS.route])); if (now?.k === 'lift') to.set(now.lift, COLORS.now);
     this.map.setPaintProperty('lift-case', 'line-color', to.size ? ['match', ['get', 'id'], ...[...to].flat(), '#fff'] : '#fff');
   }
   /** On foot to the first lift, or from the last piste to the door: dots, because nobody has drawn that way. */
@@ -148,10 +148,10 @@ export class SkiMap {
   }
   /** The way done today: drawn only, never kept. */
   setTrace(lines) { this.#set('trace', fc(lines.filter((l) => l.length > 1).map((l) => line(l)))); }
-  /** Stretches of piste in the sun. */
-  setSun(lines) { this.#set('sun', fc((lines || []).map((l) => line(l)))); this.#loops(this.way?.length ? 0.35 : lines ? 0.25 : null); }
-  /** The two Sellaronda bands step back for what counts now. */
-  #loops(o) { for (const [l, k, full] of [['loop-case', 'line-opacity', 0.95], ['loop', 'line-opacity', 1], ['loop-way', 'icon-opacity', 1]]) this.map.setPaintProperty(l, k, o ?? full); }
+  /** Stretches of piste in the sun. The way is as yellow as they are: over them it is a thin dark line, so that one sees where it lies in the sun. */
+  setSun(lines) { if (this.sunny !== !!lines) { this.sunny = !!lines; this.#edges(); } this.#set('sun', fc((lines || []).map((l) => line(l)))); this.#loops(); for (const [l, paint] of Object.entries(lines ? WAY_THIN : WAY)) for (const [k, v] of Object.entries(paint)) this.map.setPaintProperty(l, k, v); }
+  /** The two Sellaronda bands step back for what counts now: the way, or the sun. */
+  #loops() { const o = this.routed ? 0.35 : this.sunny ? 0.25 : null; for (const [l, k, full] of [['loop-case', 'line-opacity', 0.95], ['loop', 'line-opacity', 1], ['loop-way', 'icon-opacity', 1]]) this.map.setPaintProperty(l, k, o ?? full); }
   /** What was chosen: the lines of a lift or run, or a ring around a place among its neighbours. */
   setPicked(lines, at = null) { this.#set('picked', fc([...(lines || []).map((l) => line(l)), ...(at ? [point(at)] : [])])); }
   setLang(lang, regions) {

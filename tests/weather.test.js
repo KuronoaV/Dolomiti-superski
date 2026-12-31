@@ -32,3 +32,8 @@ test('every camera has a name, an area and a safe address; pictures come only fr
   for (const c of cams) { assert.ok(c.n.length > 2 && c.n.length < 46 && !/live|panocam|panomax|webcam/i.test(c.n), c.n); assert.ok(AREAS.includes(c.a), c.n); for (const u of [c.u, c.p].filter(Boolean)) assert.match(u, /^https:\/\/[\w.-]+(\/[^\s"'<>]*)?$/, c.n); for (const l of c.l || []) assert.equal(by.get(l)?.area, c.a, `${c.n} ${l}`); }
   for (const a of AREAS) assert.ok(cams.filter((c) => c.a === a && c.p).length >= 3, `${a}: pictures`); const seen = cams.map((c) => `${c.a} ${c.n}`); assert.equal(new Set(seen).size, seen.length, 'no name twice in one area');
 });
+
+test('an empty entry or the marks of a web page in the bulletin cost neither the other days nor the text', () => {
+  const x = bulletin('2027-01-02T11:00', [{ code: 'a', low: -3 }, { code: 'o', low: -9 }]); x.Mountain.unshift(null, 'x'); x.Forecast.push(null); x.Mountain[2].WeatherDesc = 'Sonne &amp; Wind,<br />oben&nbsp;5 &lt; 6 <b>Grad</b>'; const p = parse(x, 'de');
+  assert.deepEqual(p.days.map((d) => d.d), ['2027-01-02', '2027-01-03']); assert.equal(p.days[0].text, 'Sonne & Wind, oben 5 < 6 Grad'); assert.equal(p.later.length, 4);
+});

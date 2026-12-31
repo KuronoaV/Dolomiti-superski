@@ -47,6 +47,9 @@ for where, name in fix["spelling"]:
     if o is None: continue
     if o["k"] == "hamlet": o["nm"] = {"alt": o["nm"]["it"]}  # still found under the other name
     o["n"] = name
+for o in pois:  # German names from long ago that nobody uses today (Kanzenei for Canazei): the place is still found by them
+    if o["k"] == "town" and o["n"] in fix["historic"] and "de" in o.get("nm", {}):
+        o["nm"]["alt"] = "; ".join(filter(None, [o["nm"].get("alt"), o["nm"].pop("de")]))
 known = {o["n"] for o in pois}
 for a in fix["add"]:
     if a["poi"]["n"] in known: continue
