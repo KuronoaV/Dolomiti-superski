@@ -18,7 +18,9 @@ test('a group: made on one phone, joined on the other, both see each other; noth
     assert.deepEqual(await a.until(() => pals(a), (x) => x.length), ['Bruno, now']); assert.deepEqual(await b.until(() => pals(b), (x) => x.length), ['Anna, now']);
     assert.match(await a.until(() => text(a, '#sheet .cells .item:has(.friend)'), (x) => /km/.test(x)), /Bruno.*Now.*\d(\.\d)? km/);
     // what the relays get: right signatures, one room, no name and no place, always the same size, gone after three hours
-    assert.ok(hub.log.every((x) => x.good)); assert.equal(new Set(hub.log.map((x) => x.host)).size, 4); const raw = JSON.stringify(hub.log); assert.ok(!/anna|bruno|11\.75|11\.8|46\.53|46\.4/i.test(raw)); assert.ok(!raw.includes(code.replace(/-/g, '')));
+    assert.ok(hub.log.every((x) => x.good)); assert.equal(new Set(hub.log.map((x) => x.host)).size, 4); const raw = JSON.stringify(hub.log); assert.ok(!raw.includes(code.replace(/-/g, '')));
+    // The sealed part is looked at as the bytes it is: written in letters for the journey, it spells "anna" by chance once in some fifty runs.
+    for (const s of [JSON.stringify(hub.log.map((x) => ({ ...x, e: { ...x.e, content: '' } }))), ...hub.log.map((x) => Buffer.from(x.e.content, 'base64').toString('latin1'))]) assert.ok(!/anna|bruno|11\.75|11\.8|46\.53|46\.4/i.test(s), s);
     assert.equal(new Set(hub.log.map((x) => x.e.content.length)).size, 2, 'one size for positions, one for names'); assert.equal(new Set(hub.log.map((x) => x.e.tags[0][1])).size, 2); for (const { e } of hub.log) { const s = +e.tags.find((x) => x[0] === 'expiration')[1] - e.created_at; assert.ok(e.content.length < 550 ? s > 10700 && s <= 10800 : s === 30 * 86400, `${s}`); assert.equal(e.tags.length, 2); }
     // a friend moves on: seen after the pause between two notes
     const n = hub.log.length; await move(a, { ...ANNA, lat: 46.5325 }, '2026-12-28T09:00:05Z'); await a.page.waitForTimeout(400); assert.equal(hub.log.length, n, 'not more often than every 20 seconds');
