@@ -17,6 +17,7 @@ import './tap.js';
 import { say, unlock } from './voice.js';
 import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, linked, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
 import './share.js';
+import { wrongRow } from './wrong.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
@@ -145,7 +146,7 @@ for (const [e, on] of [['touchstart', true], ['touchend', false], ['touchcancel'
 addEventListener('click', () => S.map?.hold(null), true);
 offline.changed = () => { if (offline.offer && offline.map.state !== 'unknown') { offline.offer = false; if (offline.map.state === 'partial' && !S.sheet && !S.nav && !S.route && !S.track) open('install'); } redraw('menu', 'install'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready' && S.gaps) { S.gaps = false; S.map?.retry(); } top(); };
 app.changed = () => render(); app.homeChanged = () => { S.homeInfo = null; later(() => { checkHome(true); top(); }); };
-app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
+app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.wrong = wrongRow; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
 setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), meetLine() || (top ? `${t('topSpeed')} ${top}` : ''), x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => later(() => { offLifts(); recheck(); });

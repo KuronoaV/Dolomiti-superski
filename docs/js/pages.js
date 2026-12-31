@@ -19,7 +19,7 @@ import { weatherRow, camOf, areaHere } from './weather.js';
 import { Offline } from './offline.js';
 
 /** set by app.js */
-export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {} };
+export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {}, wrong: () => null };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
@@ -126,6 +126,7 @@ PAGES.place = ({ i, back }) => {
     if (food) body.push(eatLinks(o)); else if (sells) body.push(officeLinks(o));
   }
   if (['lift', 'town', 'hamlet', 'hut', 'food', 'bar'].includes(i.kind) && app.grouped()) body.push(btn('', t('meetHere'), () => app.meetAt(i, () => open('place', { i, back })), 'flag', { id: 'meetHere' }));
+  body.push(app.wrong(i, () => open('place', { i, back })));
   // Only names that say something new: not the same with the number in front, with I for 1 or ue for ü.
   const title = itemName(i), like = (n) => fold(n).replace(/\b(iii|ii|i)\b/g, (x) => x.length).replace(/([aou])e/g, '$1').split(' ').sort().join(' '), own = like(title).split(' '), other = names.filter((n, k) => n && !like(n).split(' ').every((w) => own.includes(w)) && names.findIndex((x) => like(x) === like(n)) === k);
   return { title, sub: [sub, other.join(', ')].filter(Boolean).join(' · '), part: true, back, body, after: (el, fresh) => { if (fresh && ['lift', 'piste'].includes(i.type) && !status.current) status.refresh(); } };
@@ -355,7 +356,7 @@ PAGES.menu = () => ({
     !standalone && cells(row({ sign: plainSign('phone2'), title: t('install'), sub: t('installWhy'), attrs: { id: 'toInstall' }, onclick: () => open('install', { menu: true }) })), cells(row({ sign: plainSign('friends'), title: t('friends'), sub: t('friendsS'), attrs: { id: 'menuFriends' }, onclick: () => open('friends', { menu: true }) }), row({ sign: plainSign('speed'), title: t('day'), sub: t('dayS'), attrs: { id: 'menuDay' }, onclick: () => open('day', { menu: true }) }), row({ sign: plainSign('suncloud'), title: t('wxTitle'), sub: t('wxS'), attrs: { id: 'menuWeather' }, onclick: () => open('weather', { back: { name: 'menu' } }) })), head(t('offline')), offlineBox(),
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), officesRow({ name: 'menu' }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
     group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
-    cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); app.gpsOff(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about', { menu: true }) }))],
+    cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); app.gpsOff(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('mistake'), title: t('wrongT'), sub: t('wrongS'), attrs: { id: 'menuWrong' }, onclick: () => open('wrong', { back: () => open('menu') }) }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about', { menu: true }) }))],
 });
 PAGES.areas = () => {
   const sum = new Map(AREAS.map((a) => [a, { l: 0, m: 0 }]));

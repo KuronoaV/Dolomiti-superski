@@ -331,13 +331,16 @@ export function show() {
 }
 
 // ---------------------------------------------------------------- messages that go out by hand
-const base = () => new URL('.', location.href).href.split('#')[0];
+export const base = () => new URL('.', location.href).href.split('#')[0];
+/** Links of other parts of the app: letter -> what opens them. */
+export const links = {};
 /** The phone opens its share sheet, or copies, only directly after a tap. If that was too long ago because the position had to be found first, a page asks for one more. */
-async function pass(text) {
-  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { if (isOpen('message')) toast(t('sendNot'), 7000); else open('message', { text, from: S.sheet && { ...S.sheet } }); }
+export async function pass(text, title = t('spotSend')) {
+  if (navigator.share) { try { await navigator.share({ text }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return ''; } }
+  try { await navigator.clipboard.writeText(text); toast(t('copied')); return 'copied'; } catch { if (isOpen('message')) toast(t('sendNot'), 7000); else open('message', { text, title, from: S.sheet && { ...S.sheet } }); }
+  return '';
 }
-PAGES.message = ({ text, from }) => ({ title: t('spotSend'), part: true, back: from && (() => open(from.name, from.arg)), body: [btn('main', t('sendNow'), () => pass(text), 'send', { id: 'sendNow' }), h('p', { class: 'box words' }, text)] });
+PAGES.message = ({ text, title, from }) => ({ title, part: true, back: from && (() => open(from.name, from.arg)), body: [btn('main', t('sendNow'), () => pass(text, title), 'send', { id: 'sendNow' }), h('p', { class: 'box words' }, text)] });
 /** One message with the place where somebody stands now, for any messenger. It is not updated afterwards. */
 export async function sendSpot() {
   if (!S.pos || stale()) { toast(t('waitGps'), 16000); await needPosition(); if (S.gps === 'off') return; $('toast')?.remove(); }
@@ -347,12 +350,12 @@ export async function sendSpot() {
 }
 /** An invitation or a place in the address. The part after # never reaches a server; it is taken out of the address at once, before the first page adds an entry to the history. */
 let asked = '';
-function take() { if (/^#[gp]=/i.test(location.hash)) { asked = location.hash; history.replaceState(history.state, '', location.pathname + location.search); } }
+function take() { if (/^#[gpr]=/i.test(location.hash)) { asked = location.hash; history.replaceState(history.state, '', location.pathname + location.search); } }
 take();
 /** A link was tapped and its page is not open yet. */
 export const linked = () => !!asked;
 export function readLink() {
-  take(); const x = asked; asked = ''; if (!x) return false;
+  take(); const x = asked; asked = ''; if (!x) return false; const more = links[x[1].toLowerCase()]; if (more) return more(x.slice(3));
   if (/^#g=/i.test(x)) { const code = readCode(x); if (code) { if (group()?.code === code || (group()?.was || []).includes(code) && !group().out) open('friends'); // also with an invitation from before the code was changed
      else { typedCode = showCode(code); open('friends', { code }); } } else toast(t('codeWrong'), 7000); return true; }
   const [lat, lon, time, name] = x.slice(3).split(','), p = [num(parseFloat(lon), -180, 180), num(parseFloat(lat), -90, 90)]; if (p.includes(null)) return false;

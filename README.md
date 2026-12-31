@@ -33,6 +33,7 @@ versions "Add to Home screen"), then the same download.
 - In the group: a meeting point (a place on the map and a time) that anybody can set for all, and a ranking of the day (top speed, runs, km, descent) for those who take part.
 - Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, runs, distance, descent and lifts, worked out on the phone.
   My season adds up the days: a date and numbers for each, never a place, and only on that phone.
+- "Report a mistake" on every run, lift and place, and in the menu for what is missing: it becomes a normal message that is sent by hand, with the place and the way just skied only if one likes. The link at its end shows it on the map.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -196,6 +197,8 @@ build_webcams.py     webcams.json  webcams that work, with the names of webcam_n
 add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```
+
+Reports about mistakes: `node scripts/read_report.mjs < messages.txt` prints what each link in the messages says and which runs the way touches.
 
 Tests: `npm test` (data, routes, guidance, privacy), `node --test tests/browser/*.test.cjs` (phone-sized browser, needs Playwright; `BROWSER=webkit`
 uses Safari's engine) and `node tests/iphone/run.mjs` (Safari in the iPhone simulator, on a Mac). The first two run on GitHub for every change,
