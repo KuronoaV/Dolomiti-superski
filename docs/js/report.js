@@ -1,7 +1,7 @@
 // What a report about a mistake says, as the end of a link: written and read here, without any page. Nothing in it is trusted when it is read.
 const KINDS = ['lift', 'piste', 'poi'];
 /** What can be wrong, by what it is about. 'none': something that is not on the map, or the app itself. */
-export const WHAT = { piste: ['gone', 'colour', 'line', 'join', 'dir', 'name', 'other'], lift: ['gone', 'line', 'hours', 'dir', 'name', 'other'], poi: ['shut', 'place', 'hours', 'name', 'other'], thing: ['gone', 'place', 'name', 'other'], none: ['link', 'piste', 'lift', 'poi', 'route', 'app', 'other'] }; // thing: a peak, a town, toilets, a defibrillator
+export const WHAT = { piste: ['gone', 'colour', 'line', 'join', 'dir', 'name', 'poi', 'other'], lift: ['gone', 'line', 'hours', 'dir', 'name', 'poi', 'other'], poi: ['shut', 'place', 'hours', 'name', 'other'], thing: ['gone', 'place', 'name', 'other'], none: ['link', 'piste', 'lift', 'poi', 'route', 'app', 'other'] }; // thing: a peak, a town, toilets, a defibrillator
 const ALL = [...new Set(Object.values(WHAT).flat())], round = (v) => Math.round(v * 1e5) / 1e5;
 
 /** Lines the way Google does it: differences of hundred-thousandths of a degree as letters. A point takes four to six of them. */

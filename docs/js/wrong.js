@@ -41,10 +41,10 @@ PAGES.wrong = (arg = {}) => {
       far > 60 && toggle('wrongWay', way() > 0, t('wrongWay'), t('wrongWayS', { m: round(Math.min(far, way() || 1000)) }), (v) => { form.way = v ? 1000 : 0; redraw(); })),
     way() > 0 && far > 1300 && seg('wrongFar', [[1000, '1 km'], [3000, '3 km'], [1e6, t('wrongAll')]], way(), (v) => { form.way = v; redraw(); }),
     form.what && quiet(t('wrongTo'))],
-  foot: done && btn('main', t('sendNow'), () => send(arg.back), 'send', { id: 'wrongSend' }) };
+  foot: done && btn('main', t('wrongSend'), () => send(arg.back), 'send', { id: 'wrongSend' }) };
 };
 /** On the page of a lift, run or place, and in the menu. */
-export const wrongRow = (i, back) => h('button', { class: 'mini', id: 'wrong', onclick: () => { form = null; open('wrong', { i, back }); } }, svg('mistake', 20), h('span', {}, t('wrongT')));
+export const wrongRow = (i, back) => btn('', t('wrongT'), () => { form = null; open('wrong', { i, back }); }, 'mistake', { id: 'wrong' });
 
 // ---------------------------------------------------------------- a report that came with a link
 PAGES.report = ({ r }) => {

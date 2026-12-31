@@ -285,8 +285,8 @@ export const meetAt = (i, back) => { const m = meeting(); meetTime = m && (m.t =
 /** For the dark screen. */
 export const meetLine = () => { const m = meeting(); return m ? `${meetWhen(m)}, ${m.n}` : ''; };
 let meetTime = '';
-/** At a lift people meet at the bottom: that is where the point is. */
-const meetName = (i) => (i.type === 'lift' ? t('valleyAt', { n: itemName(i) }) : itemName(i));
+/** At a lift people meet at the bottom, at a run where it begins: that is where the point is. */
+const meetName = (i) => (i.type === 'lift' ? t('valleyAt', { n: itemName(i) }) : i.type === 'piste' ? t('topAt', { n: itemName(i) }) : itemName(i));
 function setMeet(x) { const g = group(), at = Math.max(now(), (g.meet?.at || 0) + 1); keep({ ...g, due: 2, meet: { ...x, at, day: skiDay(), by: g.name, own: 1 } }); show(); onTheWay(meeting(), t('meetCancelled')); setTimeout(() => redraw('friends'), 5000); return tell(); }
 PAGES.meet = ({ i, back } = {}) => {
   const g = group(), m = meeting(), home = () => open('friends'); if (!g) return { title: t('friends'), back: home, body: [quiet(t('nobody'))] };
@@ -302,7 +302,7 @@ PAGES.meet = ({ i, back } = {}) => {
   after: (el, first) => { if (first && inside) { S.follow = false; friends.changed(); S.map?.fly(m.p, 14, room()); } } };
 };
 /** from: the page where the time is being chosen; it keeps its time. */
-const pickMeet = (from) => openSearch({ title: t('meetWhere'), rows: () => (everyone().length > 1 ? [row({ sign: plainSign('friends'), title: t('bestT'), sub: t('bestS'), attrs: { id: 'bestPlace' }, onclick: () => { best = null; open('best', { from }); } })] : []), back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
+const pickMeet = (from) => openSearch({ title: t('meetWhere'), rows: () => [row({ sign: plainSign('friends'), title: t('bestT'), sub: t(everyone().length > 1 ? 'bestS' : 'bestNeeds'), attrs: { id: 'bestPlace' }, onclick: () => { best = null; open('best', { from }); } })], pistes: true, back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
 const mineOld = () => !S.pos || Date.now() - S.posAt > 10 * 60000; // the same patience as with a friend
 /** Who can be counted: whoever has a fresh position, on a lift from its next station on; each with their own limit and ski pass. */
 function everyone() {
@@ -326,7 +326,7 @@ PAGES.best = ({ from } = {}) => {
   }
   const back = () => { best = null; pickMeet(from); }, left = best.job ? [] : [...best.out.map((x) => t(x.why === 'far' ? 'bestFar' : 'bestStuck', { n: x.me ? t('youOf') : x.name })), ...(best.without.length ? [t('bestWithout', { n: best.without.join(', ') })] : [])];
   return { title: t('bestT'), sub: t('bestS'), back, body: [
-    best.job ? box('', 'refresh', t('bestWork')) : !best.best.length ? (best.left > 1 || best.shut) && box('caution', 'warn', '', t(best.shut ? 'bestShut' : 'bestNone'), { id: 'bestNone' })
+    best.job ? box('', 'refresh', t('bestWork')) : !best.best.length ? box('caution', 'warn', '', t(best.shut ? 'bestShut' : best.left > 1 ? 'bestNone' : 'bestNeeds'), { id: 'bestNone' })
       : cells(best.best.map((x) => row({ cls: 'tallrow', sign: kindIcon(x.i), title: itemName(x.i), sub: cap(x.each.map((e) => `${e.name} ${e.min} ${t('min')}${e.over ? ` (${t('pisteOf', { c: t(`d${e.over}`) })})` : ''}`).join(', ')), right: `${x.last} ${t('min')}`, attrs: { 'data-best': x.i.name }, onclick: () => { meetAt(x.i, () => open('best', { from })); meetTime = hm(Math.min(Math.ceil((rome().min + x.last + 2) / 5) * 5, 23 * 60 + 55)); redraw(); } }))),
     left.map((x) => box(best.best.length ? 'quiet' : 'caution', best.best.length ? null : 'warn', '', x, { 'data-without': '' }))] };
 };

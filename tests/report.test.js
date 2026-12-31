@@ -25,6 +25,7 @@ test('a report says all of it, and nothing that was not given', () => {
   const r = { what: 'colour', k: 'piste', name: 'Çiampac – Übung (9)', area: 'fassa', at: line[0], right: 3, more: '  It is black,\nnot red ✓ ', here: [11.80182, 46.47471, 7.6], way: [skied], map: '2026-12-28' }, x = read(write(r));
   assert.deepEqual({ ...x, way: x.way.length, at: x.at.slice(0, 2).map((v) => v.toFixed(4)) }, { what: 'colour', k: 'piste', name: 'Çiampac – Übung (9)', area: 'fassa', at: line[0].map((v) => v.toFixed(4)), right: 3, more: 'It is black, not red ✓', here: [11.80182, 46.47471, 8], way: 1, route: '', map: '2026-12-28' }); assert.match(write(r), /^[\w-]+$/);
   const bare = JSON.parse(Buffer.from(write({ what: 'app' }), 'base64url')); assert.deepEqual(Object.keys(bare).sort(), ['v', 'w'], 'no place, no way unless they are given'); assert.deepEqual(read(write({ what: 'app' })).here, null);
+  for (const k of ['lift', 'piste']) assert.ok(WHAT[k].includes('poi'), 'a toilet that is missing beside it');
   for (const w of new Set(Object.values(WHAT).flat())) assert.equal(read(write({ what: w })).what, w);
 });
 test('a link that is cut off, made up or hostile is no report, or a harmless one', () => {

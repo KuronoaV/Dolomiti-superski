@@ -43,7 +43,7 @@ PAGES.search = (arg) => {
   const fill = () => {
     const kinds = chip < 0 ? null : CHIPS[chip][1], idle = !query.trim() && !kinds, first = idle && near && arg?.first;
     let found = idle && !first ? homePlaces().map((x) => ({ ...x.i, dist: null })) : search(S.index, query, { near, kinds: kinds || first || undefined, limit: 50 });
-    if (arg && arg.home) found = found.filter((i) => i.kind !== 'piste');
+    if (arg?.home && !arg.pistes) found = found.filter((i) => i.kind !== 'piste');
     if (arg?.first && !idle) { const like = found.like; found = [...found.filter((i) => arg.first.includes(i.kind)), ...found.filter((i) => !arg.first.includes(i.kind))]; found.like = like; } // one meets at a hut rather than at a lift of the same name
     const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && me ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
@@ -54,7 +54,7 @@ PAGES.search = (arg) => {
     list.replaceChildren(...(found.like && rows.length === found.length ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
   const input = h('input', { type: 'search', id: 'q', placeholder: t('search'), 'aria-label': t('search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
-  const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === chip))); fill(); });
+  const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]).filter(([i]) => !arg?.home || arg.pistes || CHIPS[i][0] !== 'chPiste'), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === String(chip)))); fill(); });
   fill();
   return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0 && !returning()) input.focus(); } };
 };

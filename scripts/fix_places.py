@@ -52,8 +52,9 @@ for o in pois:  # German names from long ago that nobody uses today (Kanzenei fo
         o["nm"]["alt"] = "; ".join(filter(None, [o["nm"].get("alt"), o["nm"].pop("de")]))
 known = {o["n"] for o in pois}
 for a in fix["add"]:
-    if a["poi"]["n"] in known: continue
-    o = dict(a["poi"], x=1); pois.append(o); recs[id(o)] = dict(a["eat"])
+    if a["poi"]["n"] in known if a["poi"]["n"] else any(o["k"] == a["poi"]["k"] and o["p"] == a["poi"]["p"] for o in pois): continue  # toilets have no name
+    o = dict(a["poi"], x=1); pois.append(o)
+    if "eat" in a: recs[id(o)] = dict(a["eat"])
 pois = [o for o in pois if id(o) not in gone]
 url = fix["seasonSource"]
 if url not in eat["urls"]: eat["urls"].append(url)
