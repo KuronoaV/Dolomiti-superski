@@ -37,7 +37,7 @@ function make(x, key, of) {
 const canShare = () => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch { return false; } };
 async function give() {
   await making; if (!made) return;
-  if (canShare()) { try { await navigator.share({ files: [made.file] }); return; } catch (e) { if (e.name === 'AbortError') return; } } // whoever changes their mind is asked nothing more
+  if (canShare()) { try { await navigator.share({ files: [made.file] }); } catch { /* given up, or tapped twice */ } return; } // never the download as well: in an installed app on an iPhone it opens in place of the app, with no way back
   h('a', { href: made.url, download: made.file.name }).click();
 }
 PAGES.card = (arg = {}) => {

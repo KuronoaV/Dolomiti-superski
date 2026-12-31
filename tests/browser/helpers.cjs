@@ -42,7 +42,7 @@ exports.launch = async (opts = {}) => {
   if (opts.prefs) await context.addInitScript(`for (const [k, v] of Object.entries(${JSON.stringify(opts.prefs)})) if (localStorage.getItem('ski.' + k) === null) localStorage.setItem('ski.' + k, JSON.stringify(v));`);
   if (opts.init) await context.addInitScript(opts.init);
   await context.route(/tourism\.opendatahub\.com/, (r) => (opts.status ? r.fulfill({ json: opts.status, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); // tests never depend on, or load, the outside source
-  await context.route(/api\.met\.no/, (r) => (opts.weather ? r.fulfill({ json: typeof opts.weather === 'function' ? opts.weather(r.request().url()) : opts.weather, headers: { 'access-control-allow-origin': '*', ...(opts.weatherUntil && { expires: new Date(opts.weatherUntil).toUTCString() }) } }) : r.abort()));
+  await context.route(/api\.met\.no/, (r) => { const json = typeof opts.weather === 'function' ? opts.weather(r.request().url()) : opts.weather; return json ? r.fulfill({ json, headers: { 'access-control-allow-origin': '*', ...(opts.weatherUntil && { expires: new Date(opts.weatherUntil).toUTCString() }) } }) : r.abort(); });
   await context.route(CAMS, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="496" height="279"><rect width="496" height="279" fill="#8fa9c4"/><path d="M0 279V190l120-90 90 70 80-60 206 130v39z" fill="#f4f8fc"/></svg>' })); // nor the cameras
   if (opts.relay) await opts.relay.attach(context); else await context.routeWebSocket(/^wss:/, (ws) => ws.close());
   const page = await context.newPage(), errors = [], requests = [];

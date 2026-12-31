@@ -45,7 +45,7 @@ export function paint(canvas, x) {
   const text = (s, px, py, size, { weight = 700, color = '#fff', align = 'left', most = W - 2 * M } = {}) => { c.textAlign = align; c.fillStyle = color; c.textBaseline = 'alphabetic'; for (let z = size; ; z -= 2) { c.font = `${weight} ${z}px ${FONT}`; const w = c.measureText(s).width; if (w <= most || z < 16) { c.fillText(s, px, py); return w; } } };
   const down = (y0, y1, ...stops) => { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, k]) => g.addColorStop(o, k)); return g; };
   // sky, mountain, snow
-  c.fillStyle = down(0, snow + 40, [0, '#003f86'], [0.45, '#0a66c2'], [0.8, '#6fb1ec'], [1, '#d6eafd']); c.fillRect(0, 0, W, H);
+  c.fillStyle = down(0, snow + 40, [0, '#003f86'], [figure ? 0.66 : 0.45, '#0a66c2'], [figure ? 0.86 : 0.8, '#6fb1ec'], [1, '#d6eafd']); c.fillRect(0, 0, W, H);
   const k = figure ? 0.53 : 0.72, ox = W - 1010 * k, oy = snow - 800 * k; // on the right, so that the words have the sky to themselves
   const shape = (p) => { c.beginPath(); points(p).forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](ox + a * k, oy + b * k)); c.closePath(); c.fill(); };
   c.fillStyle = down(oy + 200 * k, snow, [0, '#fffaf0'], [0.5, '#ffe6b8'], [1, '#f3c587']); ROCK.forEach(shape); c.fillStyle = down(oy + 200 * k, snow, [0, '#7f95c0'], [0.5, '#4d69a2'], [1, '#34508c']); DARK.forEach(shape);

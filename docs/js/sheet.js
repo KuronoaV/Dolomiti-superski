@@ -53,17 +53,17 @@ export function redraw(...names) {
   if (!a.dataset.wait) { a.dataset.wait = 1; a.addEventListener('blur', () => setTimeout(() => { delete a.dataset.wait; redraw(S.sheet?.name); }, 400), { once: true }); } // after the tap that ended the typing
 }
 
-function keepPlace() { const el = $('sheet'); if (el && drawn === S.sheet.name) left.set(drawn, { top: el.querySelector('.body').scrollTop, chips: [...el.querySelectorAll('.chips')].map((c) => c.scrollLeft) }); }
+function keepPlace() { const el = $('sheet'); if (el && drawn === S.sheet.name) left.set(drawn, { top: el.querySelector('.body').scrollTop, chips: [...el.querySelectorAll('.chips, .wxhours')].map((c) => c.scrollLeft) }); }
 /** Back, one page: what it shows stands where it stood. */
 const returns = (go) => () => { coming = true; try { go(); } finally { coming = false; } };
 
 /** The first row that is seen: when news changes what stands above it, it stays where it is, under the finger that is on its way. */
-const rowName = (b) => b.querySelector('b')?.textContent || b.id;
-function firstRow(body) { if (!body?.scrollTop) return null; const y = body.getBoundingClientRect().top, l = [...body.querySelectorAll('button')], b = l.find((x) => x.getBoundingClientRect().top >= y && rowName(x)); return b && { name: rowName(b), nth: l.filter((x) => rowName(x) === rowName(b)).indexOf(b), top: b.getBoundingClientRect().top }; }
+const rowName = (b) => b.querySelector('b')?.textContent || b.id || (b.tagName === 'A' ? b.textContent : '');
+function firstRow(body) { if (!body?.scrollTop) return null; const y = body.getBoundingClientRect().top, l = [...body.querySelectorAll('button, a')], b = l.find((x) => x.getBoundingClientRect().top >= y && rowName(x)); return b && { name: rowName(b), nth: l.filter((x) => rowName(x) === rowName(b)).indexOf(b), top: b.getBoundingClientRect().top }; }
 function draw(fresh) {
   if (!S.sheet) return;
   const { name, arg } = S.sheet, page = S.net || ['sos', 'intro', 'install', 'message'].includes(name) ? PAGES[name](arg) : { title: t('loading'), body: [] }, old = $('sheet'), same = !fresh && old && drawn === name;
-  const was = fresh && coming && left.get(name), top = same ? old.querySelector('.body').scrollTop : was?.top || 0, chips = same ? [...old.querySelectorAll('.chips')].map((c) => c.scrollLeft) : was?.chips || [];
+  const was = fresh && coming && left.get(name), top = same ? old.querySelector('.body').scrollTop : was?.top || 0, chips = same ? [...old.querySelectorAll('.chips, .wxhours')].map((c) => c.scrollLeft) : was?.chips || [];
   const part = page.part && !S.sheet.big, done = page.close || close, kept = same ? [tapped(), document.activeElement].find((x) => old.contains(x) && x.matches('button, a, #sheetTitle')) : null;
   const head = h('header', {}, page.back && h('button', { class: 'round', id: 'btnBack', 'aria-label': t('back'), onclick: returns(page.back) }, svg('prev', 28)),
     h('h2', { id: 'sheetTitle', tabindex: '-1', class: String(page.title).length > 44 || /[^\s-]{13}/.test(String(page.title)) ? 'long' : null }, page.title, page.sub && h('small', {}, page.sub)), h('button', { class: 'round', id: 'btnClose', 'aria-label': t('close'), onclick: done }, svg('close', 26)));
@@ -75,8 +75,8 @@ function draw(fresh) {
   const seen = same ? firstRow(old.querySelector('.body')) : null;
   const like = (r) => [...r.querySelectorAll(kept.tagName)].filter((x) => (kept.id ? x.id === kept.id : x.textContent === kept.textContent)), nth = kept ? like(old).indexOf(kept) : -1;
   if (old) old.replaceWith(el); else $('ui').append(el);
-  if (top) { const b = el.querySelector('.body'); b.scrollTop = top; const now = seen && [...b.querySelectorAll('button')].filter((x) => rowName(x) === seen.name)[seen.nth]; if (now) b.scrollTop += now.getBoundingClientRect().top - seen.top; }
-  el.querySelectorAll('.chips').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });
+  if (top) { const b = el.querySelector('.body'); b.scrollTop = top; const now = seen && [...b.querySelectorAll('button, a')].filter((x) => rowName(x) === seen.name)[seen.nth]; if (now) b.scrollTop += now.getBoundingClientRect().top - seen.top; }
+  el.querySelectorAll('.chips, .wxhours').forEach((c, i) => { if (chips[i]) c.scrollLeft = chips[i]; });
   document.documentElement.dataset.sheet = part ? 'part' : 'tall'; drawn = name; setDock();
   if (fresh) aim(el.querySelector('#sheetTitle')); else if (nth >= 0) aim(like(el)[nth]);
   if (page.after) page.after(el, fresh);
@@ -141,7 +141,7 @@ export const quiet = (...text) => h('p', { class: 'box quiet' }, h('span', {}, t
 export const head = (text) => h('h3', { class: 'h' }, text);
 export const cells = (...rows) => h('ul', { class: 'cells' }, rows.flat(3).filter(Boolean).map((r) => (r.tagName === 'LI' ? r : h('li', {}, r))));
 export const row = ({ sign, title, sub, right, rightSub, onclick, attrs, more = true, cls = '' }) => h('button', { class: `item ${cls}`, onclick, ...attrs }, sign, h('span', { class: 't' }, h('b', {}, title), sub && h('small', {}, sub)), (right || rightSub) && h('span', { class: 'r' }, right, rightSub && h('small', {}, rightSub)), more && svg('next', 22));
-export const facts = (list) => h('dl', { class: 'facts' }, list.filter((x) => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+export const facts = (list) => h('dl', { class: 'facts' }, list.filter((x) => x && x[1]).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v).length < 13 ? String(v).replace(/ /g, '\u00a0') : v)))); // a number and its unit stay together
 export const group = (label, ...kids) => h('div', { class: 'group', role: 'group', 'aria-label': label }, h('span', { class: 'lab', 'aria-hidden': 'true' }, label), kids);
 export const seg = (id, options, now, pick, cls = '') => h('div', { class: `seg ${cls}`, id, role: 'group' }, options.map(([value, label, extra]) => h('button', { 'aria-pressed': String(now === value), 'data-value': value, onclick: () => pick(value) }, extra, h('span', {}, label))));
 export const toggle = (id, on, label, sub, pick) => h('button', { class: 'switch', id, role: 'switch', 'aria-checked': String(!!on), onclick: () => pick(!on) }, h('span', { class: 't' }, label, sub && h('small', {}, sub)), h('i', {}));
