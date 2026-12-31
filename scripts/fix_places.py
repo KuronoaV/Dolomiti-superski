@@ -64,7 +64,10 @@ places = []
 for o in pois:
     o.pop("e", None)
     if id(o) in recs: o["e"] = len(places); places.append(recs[id(o)])
+german = eat.pop("de", {})
+for r in places:  # the German text of the same Italian one, next to it
+    if r.get("it") in german: r["de"] = german[r["it"]]
 eat["places"] = places
 json.dump(eat, open(f"{DATA}/eat.json", "w"), ensure_ascii=False, separators=(",", ":"))
 json.dump(pois, open(f"{DATA}/pois.json", "w"), ensure_ascii=False, separators=(",", ":"))
-print(len(pois), "places,", len(places), "with a food record; not found (already changed?):", missing)
+print(len(pois), "places,", len(places), "with a food record, German text missing for", sum("it" in r and "de" not in r for r in places), "; not found (already changed?):", missing)

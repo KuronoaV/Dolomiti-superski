@@ -1,6 +1,6 @@
 // How a step of a route is written and spoken. The hardest part of a step decides its colour, never the average.
 import { liftOf, pisteOf, liftName, pisteName, ownName, itemName, pisteSign, liftSign, plainSign } from './core.js';
-import { t, getLang, liftNoun, cap } from './i18n.js';
+import { t, getLang, liftNoun, cap, low } from './i18n.js';
 import { hm } from './time.js';
 import { dist } from './ui.js';
 import { limitOf } from './router.js';
@@ -56,5 +56,5 @@ export function spokenStep(s, turn = null) {
 }
 export const turnWord = (x) => t(x.side === 'straight' ? 'straight' : x.side === 'back' ? 'uturn' : x.slight ? x.side : `turn${x.side}`);
 export const turnIcon = (x) => (x.side === 'straight' ? 'straight' : x.side === 'back' ? 'uturn' : x.slight ? `half${x.side}` : x.side);
-export const lower = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
+export const lower = (s) => (s ? low(s[0]) + s.slice(1) : s);
 export const placeWords = (i) => (i ? itemName(i) : '');

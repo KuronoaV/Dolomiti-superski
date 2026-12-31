@@ -7,7 +7,7 @@ Open Data Hub, CC0). TEXTDIR/*.jsonl: short descriptions in our own words, writt
 page of its tourist board, with price level and source; awards.jsonl: published guide awards. CHECK: corrections made
 when the texts were compared with their sources. Unknown stays unknown: nothing here is guessed.
 """
-import collections, glob, json, math, re, sys, unicodedata
+import collections, glob, json, math, os, re, sys, unicodedata
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 from geo import Dem, dist, xy
@@ -210,6 +210,9 @@ for i, o in enumerate(pois):  # huts mapped only as such
 urls = {}
 for r in out:  # sources are repeated often: keep each one once
     for x in r.get("a", []): x[3] = urls.setdefault(x[3], len(urls))
-json.dump({"checked": "2026-12-28", "urls": list(urls), "places": out}, open(f"{OUT}/eat.json", "w"), ensure_ascii=False, separators=(",", ":"))
+# the German texts were written from the Italian ones and are kept by them: fix_places.py puts them back
+old = json.load(open(f"{OUT}/eat.json")) if os.path.exists(f"{OUT}/eat.json") else {"places": []}
+german = {**{r["it"]: r["de"] for r in old["places"] if "de" in r}, **old.get("de", {})}
+json.dump({"checked": "2026-12-28", "urls": list(urls), "places": out, "de": german}, open(f"{OUT}/eat.json", "w"), ensure_ascii=False, separators=(",", ":"))
 json.dump(pois, open(f"{OUT}/pois.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print(dict(stats)); print("records", len(out), "| with text", sum("it" in r for r in out), "| price", sum("p" in r for r in out), "| awards", sum(any(x[0] in RATED for x in r.get("a", [])) for r in out), "| types", collections.Counter(r["t"] for r in out))

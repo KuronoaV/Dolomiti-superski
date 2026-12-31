@@ -1,6 +1,6 @@
 // "Something is wrong here": a short form that becomes a normal message, sent by hand to whoever looks after the map. The link at its end shows the report on their map.
 import { S, standalone, plainSign, pisteSign, kindIcon, itemName, itemSub, areaName, mine } from './core.js';
-import { t, cap } from './i18n.js';
+import { t, cap, low } from './i18n.js';
 import { metres } from './net.js';
 import { h, svg, dist } from './ui.js';
 import { PAGES, open, close, redraw, isOpen, toast, btn, box, quiet, cells, group, row, seg, toggle, room } from './sheet.js';
@@ -26,7 +26,7 @@ const round = (m) => (m % 1000 ? dist(m) : `${m / 1000} km`);
 function message() {
   const i = form.of, k = kindOf(i), r = { what: form.what, k: k === 'none' ? undefined : k, name: i ? itemName(i) : undefined, area: i?.area, at: i?.p, right: form.what === 'colour' ? form.right : undefined, more: form.more, here: here() ? place() : undefined, way: way() ? tail(wayDone(), way()) : undefined, map: S.net.osm,
     route: form.what === 'route' && S.route ? `${itemName(S.routeFrom)} → ${S.route.tour ? t('sellaronda') : itemName(S.routeTo)}` : undefined };
-  const lines = [`${t('reportT')}: ${i ? `${itemName(i)}${i.area && i.area !== 'other' ? ` (${areaName(i.area)})` : ''}, ` : ''}${t(`wr_${form.what}`).toLowerCase()}${r.right ? ` → ${t(`d${r.right}c`).toLowerCase()}` : ''}.`, r.route && `${r.route}.`, form.more.trim() && `${form.more.trim()}`, form.what === 'app' && `${navigator.userAgent}${standalone ? ' (Home Screen)' : ''}`];
+  const lines = [`${t('reportT')}: ${i ? `${itemName(i)}${i.area && i.area !== 'other' ? ` (${areaName(i.area)})` : ''}, ` : ''}${low(t(`wr_${form.what}`))}${r.right ? ` → ${low(t(`d${r.right}c`))}` : ''}.`, r.route && `${r.route}.`, form.more.trim() && `${form.more.trim()}`, form.what === 'app' && `${navigator.userAgent}${standalone ? ' (Home Screen)' : ''}`];
   return `${lines.filter(Boolean).join('\n')}\n${base()}#r=${write(r)}`;
 }
 async function send(back) { if (await pass(message(), t('wrongT')) !== 'shared') return; form = null; if (back) back(); else close(); toast(t('wrongDone')); }
@@ -51,7 +51,7 @@ PAGES.report = ({ r }) => {
   // Many things share a name (every defibrillator is one), so of those the one at the place that was reported.
   const off = (i) => (r.at ? metres(...r.at.slice(0, 2), ...i.p) : 0), known = r.name && r.k ? S.index.filter((i) => i.type === r.k && i.area === r.area && itemName(i) === r.name).sort((p, q) => off(p) - off(q))[0] || null : null, sign = known ? kindIcon(known) : plainSign('mistake');
   return { title: t('reportT'), sub: known ? null : [r.name, AREAS.includes(r.area) && areaName(r.area)].filter(Boolean).join(', ') || null, part: true, body: [ // always headed as a report: anybody can write such a link
-    h('div', { class: 'box' }, sign, h('div', {}, h('b', {}, `${t(`wr_${r.what}`)}${r.right ? ` → ${t(`d${r.right}c`).toLowerCase()}` : ''}`), r.more && h('span', { id: 'reportText' }, r.more), r.route && h('span', {}, r.route))),
+    h('div', { class: 'box' }, sign, h('div', {}, h('b', {}, `${t(`wr_${r.what}`)}${r.right ? ` → ${low(t(`d${r.right}c`))}` : ''}`), r.more && h('span', { id: 'reportText' }, r.more), r.route && h('span', {}, r.route))),
     known && cells(row({ sign: sign.cloneNode(true), title: itemName(known), sub: itemSub(known), attrs: { id: 'reportItem' }, onclick: () => showItem(known, { back: () => open('report', { r }) }) })),
     (r.here || r.way.length > 0) && quiet(cap([r.here && t('reportHere', { c: `${r.here[1].toFixed(5)}, ${r.here[0].toFixed(5)}` }), r.way.length > 0 && t('reportWay')].filter(Boolean).join(', '))), !r.name && !r.more && !r.here && !r.way.length && box('', 'info', '', t('reportBare'))], after: (el, fresh) => { if (fresh) onMap(() => { if (isOpen('report')) mark(S.sheet.arg.r); }); } };
 };

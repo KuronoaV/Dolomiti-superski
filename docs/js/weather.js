@@ -32,8 +32,8 @@ const deg = (c) => `${c < 0 ? '−' : ''}${Math.abs(c)}°`, STRONG = 3, NB = '\u
 const icon = (code, size = 26) => { const s = svg(SIGNS[code], size); s.classList.add('wx', `wx-${SIGNS[code]}`); return h('span', { role: 'img', 'aria-label': sky(code) }, s); };
 const windy = ([from, force]) => { const f = t('wxForce').split('|')[force - 1]; return from === null ? f : t('wxFrom', { f, d: t('wxDirs').split('|')[from] }); };
 
-/** The area that is on the map: where the closest lift stands. */
-export function areaHere() { const p = S.map?.center() || around(); let best = null, m = Infinity; for (const l of S.net.lifts) { const x = metres(...p, ...l.line[0]); if (x < m && AREAS.includes(l.area)) { m = x; best = l.area; } } return best || 'gardena'; }
+/** The area where I am while the map follows me (it may still be on its way there), otherwise the one that is on the map: where the closest lift stands. */
+export function areaHere() { const p = S.follow || !S.map ? around() : S.map.center(); let best = null, m = Infinity; for (const l of S.net.lifts) { const x = metres(...p, ...l.line[0]); if (x < m && AREAS.includes(l.area)) { m = x; best = l.area; } } return best || 'gardena'; }
 
 let cams = null, lost = false; const loadCams = () => { cams ||= loadJson('data/webcams.json').then((x) => { cams = x; lost = false; redraw('weather', 'place'); return x; }).catch(() => { cams = null; if (!lost) { lost = true; redraw('weather'); } return []; }); return cams; };
 export const camName = (c) => (getLang() !== 'it' && (c[getLang()] || c.en)) || c.n;

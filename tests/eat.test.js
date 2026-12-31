@@ -26,12 +26,12 @@ test('names are written like names, not in capitals', () => {
   for (const o of places) for (const n of [o.n, ...Object.values(o.nm || {})]) assert.ok(!/(?<!\p{L})\p{Lu}{4,}(?!\p{L})|\*\*|pizzaria|  /u.test(n), n);
 });
 
-test('descriptions exist in both languages, are short and carry no contact details or prices of rooms', () => {
+test('descriptions exist in all three languages, are short and carry no contact details or prices of rooms', () => {
   let n = 0;
   for (const r of rows) {
     assert.ok(T.en[`ty_${r.t}`], r.t); for (const f of r.f || []) assert.ok(T.en[`f_${f}`], f);
-    assert.equal(!!r.it, !!r.en); if (!r.it) continue;
-    n++; for (const s of [r.it, r.en]) { assert.ok(s.length >= 40 && s.length <= 170, `${s.length}: ${s}`); assert.ok(!/@|https?:|\+39|\b0\d{3}\s?\d{4,}/.test(s), s); }
+    assert.equal(!!r.it, !!r.en); assert.equal(!!r.it, !!r.de, r.it); if (!r.it) continue;
+    n++; for (const s of [r.it, r.en, r.de]) { assert.ok(s.length >= 40 && s.length <= (s === r.de ? 180 : 170), `${s.length}: ${s}`); assert.ok(!/@|https?:|\+39|\b0\d{3}\s?\d{4,}/.test(s), s); }
     assert.match(r.u, /^https:\/\//);
   }
   assert.ok(n > 1000, `${n} descriptions`);
