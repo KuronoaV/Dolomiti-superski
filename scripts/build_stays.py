@@ -4,7 +4,7 @@ usage: build_stays.py OSMDIR SKI.json POIS.json OUTDIR     (OSMDIR: stay.json an
 
 { towns: [name], stays: [[name, town, lon, lat, address]], streets: [[name, town, lon, lat, "12 14a 16", [dx, dy, dx, dy, ...]]] }; places in hundred-thousandths of a degree, those of the numbers from the one before.
 """
-import collections, gzip, json, math, re, sys
+import collections, gzip, json, math, re, sys, unicodedata
 
 DIR, SKI, POIS, OUT = sys.argv[1:5]
 STAY, ADDRESS = 8000, 4500  # metres from the closest lift
@@ -40,6 +40,12 @@ for x in json.load(open(f"{DIR}/more.json")):  # what OpenStreetMap does not hav
     if near(x["p"], STAY) and not re.search(r"@|https?:|\+39", x["n"] + x["a"]): stays.append([x["n"], town(x["p"], {"addr:city": x["c"].split("/")[0].split(" - ")[0]}), *r5(x["p"]), tidy(x["a"])])
 NOT = re.compile(r"\bs\.?r\.?l\b|cabinovia|funivia|seggiovia|seilbahn|\blift\b|\bunion hotels\b", re.I)  # companies and lifts
 stays = sorted(s for s in stays if re.search(r"[^\W\d_]{2}", s[0]) and not NOT.search(s[0]) and not re.search(r"@|https?:|\+39", s[0] + s[4]))
+plain = lambda s: re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFD", s.lower().replace("ß", "ss")).encode("ascii", "ignore").decode()).strip()
+kept = collections.defaultdict(list)
+for s in sorted(stays, key=lambda s: not re.search(r"\d", s[4])):  # one house, two entries: the one with an address stays
+    q = (s[2] / 1e5, s[3] / 1e5)
+    if all(metres(q, (o[2] / 1e5, o[3] / 1e5)) > 1200 for o in kept[plain(s[0])]): kept[plain(s[0])].append(s)
+stays = sorted(s for l in kept.values() for s in l)
 streets = collections.defaultdict(dict)
 for x in els("address"):
     t, p = x["tags"], at(x)

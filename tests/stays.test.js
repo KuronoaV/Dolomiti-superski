@@ -22,3 +22,7 @@ test('a village or the word hotel lists the houses there, and what OpenStreetMap
   const p = [11.7985, 46.4555], near = stays.find('hotel', { near: p }); assert.ok(near.length > 20 && metres(...near[0].p, ...p) < 300); assert.ok(stays.stays.length > 7000);
   assert.ok(pois.some((o) => o.k === 'food' && o.n === 'Le Marmotte')); assert.ok(pois.some((o) => o.n === 'Caffè Symphony' && o.x)); // one from Overture
 });
+test('the name of a run is not the street of a hotel; one house is there once', () => {
+  assert.ok(stays.find('dantercepies').filter((x) => x.hotel).every((x) => /dantercepies/.test(x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())));
+  const seen = new Map(); for (const x of stays.stays) { const k = x.own.join(' '); for (const p of seen.get(k) || []) assert.ok(metres(...p, ...x.p) > 1200, x.name); seen.set(k, [...(seen.get(k) || []), x.p]); }
+});

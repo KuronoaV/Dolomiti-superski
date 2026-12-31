@@ -13,7 +13,7 @@ const words = (s) => fold(s).split(' ').filter(Boolean), DEG = 1e5;
 export class Stays {
   constructor(x) {
     const town = x.towns.map((n) => words(n)), called = x.towns.map((n) => n.split('|')[0] || n.slice(1));
-    this.stays = x.stays.map(([name, t, lon, lat, address]) => ({ name, town: called[t], p: [lon / DEG, lat / DEG], hotel: true, own: words(name), more: [...words(address), ...town[t]] }));
+    this.stays = x.stays.map(([name, t, lon, lat, address]) => ({ name, town: called[t], p: [lon / DEG, lat / DEG], hotel: true, own: words(name), more: [...words(address), ...town[t]], village: town[t] }));
     this.streets = x.streets.map(([name, t, lon, lat, numbers, d]) => ({ name, town: called[t], lon, lat, numbers: numbers.split(' '), d, own: words(name), more: town[t] }));
   }
   /** All places to stay, the closest first. */
@@ -33,7 +33,7 @@ export class Stays {
     const rate = (x) => { let own = 0, miss = 0; for (const w of core) if (x.own.includes(w)) own += 1.5; else if (fits(x.own, w)) own++; else if (!fits(x.more, w)) miss++; return own && miss <= slack ? miss * 10 - own + Math.max(0, x.own.filter((v) => !SMALL.test(v)).length - own) * 0.4 : null; };
     for (const x of this.stays) { const s = rate(x); if (s !== null) out.push({ s: s + (number && !x.more.includes(number) ? 2 : 0), name: x.name, town: x.town, p: x.p, hotel: true }); }
     for (const x of this.streets) { const s = rate(x); if (s === null) continue; const at = Stays.number(x, number); out.push({ s: s + (number ? (at.exact ? 0 : 1 + Math.min(at.off / 1000, 0.9)) : 1), street: x.own.join(' '), name: number ? `${x.name} ${at.n}` : x.name, town: x.town, p: at.p, hotel: false, wish: number && !at.exact ? number : null }); }
-    const there = number ? [] : this.stays.filter((x) => only.every((w) => x.more.includes(w))); // a village: whatever stands there, after the ones that carry the name
+    const there = number ? [] : this.stays.filter((x) => only.every((w) => x.village.includes(w))); // a village: whatever stands there, after the ones that carry the name
     if (there.length) { const has = new Set(out.map((x) => x.name + x.p)); for (const x of there) if (!has.has(x.name + x.p)) out.push({ s: asks ? 5 : 9, name: x.name, town: x.town, p: x.p, hotel: true }); }
     const seen = []; // one street lies in several parts of a village: its best one
     return out.sort((a, b) => a.s + d(a) - b.s - d(b)).filter((x) => !x.street || !(seen.some((y) => y.street === x.street && metres(...y.p, ...x.p) < 5000) || !seen.push(x))).slice(0, limit);
