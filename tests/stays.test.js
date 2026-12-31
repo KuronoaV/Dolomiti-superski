@@ -20,7 +20,7 @@ test('all of them lie near the lifts, and carry nothing but names, numbers and p
 test('a village or the word hotel lists the houses there, and what OpenStreetMap lacks is there too', () => {
   const inPenia = stays.find('hotel penia').map((x) => x.name); assert.ok(inPenia.length > 20, String(inPenia.length)); assert.ok(stays.find('Penia').length > 20); assert.ok(inPenia.includes('Dolomites Inn')); assert.ok(inPenia.some((n) => /Appartamenti Albert/.test(n)));
   const p = [11.7985, 46.4555], near = stays.find('hotel', { near: p }); assert.ok(near.length > 20 && metres(...near[0].p, ...p) < 300); assert.ok(stays.stays.length > 7000);
-  assert.ok(pois.some((o) => o.k === 'food' && o.n === 'Le Marmotte')); assert.ok(pois.some((o) => o.n === 'Caffè Symphony' && o.x)); // one from Overture
+  assert.ok(!pois.some((o) => o.n === 'Le Marmotte'), 'closed for good'); assert.ok(pois.some((o) => o.n === 'Caffè Symphony' && o.x)); // one from Overture
 });
 test('the name of a run is not the street of a hotel; one house is there once', () => {
   assert.ok(stays.find('dantercepies').filter((x) => x.hotel).every((x) => /dantercepies/.test(x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())));

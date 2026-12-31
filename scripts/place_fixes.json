@@ -209,6 +209,7 @@
   {"at": ["Baita Scoiattolo", 12.0454, 46.41188], "set": {}, "eat": {"t": "restaurant"}, "source": ["https://skicivetta.com/it/servizi/rifugi"], "new": 1}
  ],
  "remove": [
+  [["Le Marmotte", 11.79577, 46.45695], "reported by a skier: closed for good"],
   [["Ban Rutzner", 11.73333, 46.69556], "https://www.ban-rutzner.com/restaurant-plose/"],
   [["Haiti", 11.6948, 46.5853], "https://tourism.opendatahub.com/v1/ODHActivityPoi?tagfilter=gastronomy&source=lts"],
   [["Maso Trogler", 12.08947, 46.7534], "https://www.troglerhof.it"],

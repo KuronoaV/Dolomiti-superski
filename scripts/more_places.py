@@ -6,7 +6,7 @@ usage: more_places.py OVERTURE.json LTS.json OSMDIR DEMDIR SKI.json DATADIR     
 The position decides. Compared with OpenStreetMap, records that Meta or Microsoft are sure of lie about 12 metres off, others 500 and more: those are
 taken only where the house number of their address is on the map, and then stand there. Of these, names that may be those of a person are left out.
 """
-import collections, json, math, re, sys, unicodedata
+import collections, json, math, os, re, sys, unicodedata
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 from geo import Dem, xy
@@ -59,6 +59,8 @@ stays, eats, out, stats = Known(), Known(), [], collections.Counter()
 for x in els("stay"): stays.add(x["tags"]["name"], at(x))
 for o in pois:
     if o["k"] in ("food", "bar", "hut"): eats.add(o["n"], o["p"])
+
+for (n, *p), _ in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "place_fixes.json")))["remove"]: eats.add(n, p)  # closed or wrong: they do not come back
 
 for x in json.load(open(LTS)):
     if x["LicenseInfo.License"] != "CC0": continue
