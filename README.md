@@ -30,6 +30,7 @@ versions "Add to Home screen"), then the same download.
   The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
 - In the group: a meeting point (a place on the map and a time) that anybody can set for all, and a ranking of the day (top speed, runs, km, descent) for those who take part.
 - Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, runs, distance, descent and lifts, worked out on the phone.
+  My season adds up the days: a date and numbers for each, never a place, and only on that phone.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions

@@ -1,5 +1,5 @@
-// My day: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of today are kept.
-import { S, $, saved, ios, skiDay, rome, hm, plainSign } from './core.js';
+// My day and my season: top speed and what was skied, worked out on the phone while the app is open. Only the numbers of each day are kept, on this phone.
+import { S, $, saved, ios, standalone, skiDay, rome, hm, plainSign } from './core.js';
 // ---------------------------------------------------------------- sharing and the tracker end by themselves, at five in the afternoon or whenever one likes
 const FIVE = 17 * 60; export const offAt = () => { const x = saved.get('offAt'); return Number.isInteger(x) && x >= 0 && x < 1440 ? x : FIVE; };
 /** The end of what is switched on now; for those who start later, three hours. */
@@ -18,15 +18,18 @@ export const offRow = (until) => h('label', { class: 'item offat' }, plainSign('
 import { cabinDown } from './guide.js';
 import { t, getLang } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
-import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen } from './sheet.js';
+import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen, seg, chipRow } from './sheet.js';
 import { startGps, stopGps, keepAwake } from './gps.js';
 import { Tally, Trace, kmh, under } from './tally.js';
+import { readDays, withDay, winterOf, winters, sum } from './season.js';
 import { pocket } from './nav.js';
 
-let sure = 0, down = null, tally = null, date = null, wrote = 0, drew = 0;
+let down = null, tally = null, date = null, wrote = 0, drew = 0;
 const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
-if (saved.get('day') && saved.get('day').date !== skiDay()) saved.set('day', null); // only today's
-function now() { if (!tally || date !== skiDay()) { if (tally) { trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
+/** A day that is over goes into the season. */
+function ended(day, f) { const all = readDays(saved.get('season')), more = withDay(all, day, f); if (more !== all) saved.set('season', more); if (saved.get('day')?.date === day) saved.set('day', null); }
+if (saved.get('day') && saved.get('day').date !== skiDay()) ended(saved.get('day').date, saved.get('day'));
+function now() { if (!tally || date !== skiDay()) { if (tally) { ended(date, tally.figures()); trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
 /** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day and the end are kept, no place. */
 export function trackOn() { const x = saved.get('track'); if (x?.date === skiDay() && Date.now() < x.until) track(Math.min(x.until, endOfDay())); else if (x) saved.set('track', null); }
 /** Its time is over: 'now', or 'late' when the phone was locked then. */
@@ -76,9 +79,15 @@ export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} k
 const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
 
-PAGES.day = (arg = {}) => {
+const count = (n) => Math.round(n).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB');
+const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+let sure = 0;
+/** What cannot be undone asks for a second tap within five seconds. */
+const twice = (id, ask, label, act) => btn('', t(Date.now() - sure < 5000 ? ask : label), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; act(); redraw(); }, 'undo', { id });
+const fromZero = () => { tally = new Tally(null); reset = true; saved.set('day', null); trace.clear(); drawTrace(true); };
+function dayBody() {
   const x = now(), any = !!(x.top || x.dist || x.lifts), v = speedNow(x);
-  return { title: t('day'), back: arg.menu ? () => open('menu') : null, body: [
+  return [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
     facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('runsT'), any ? String(x.runs) : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
@@ -87,5 +96,21 @@ PAGES.day = (arg = {}) => {
     !S.track && trace.lines.length > 0 && btn('', t('trackClear'), () => { trace.clear(); drawTrace(true); redraw(); }, 'close', { id: 'trackClear' }),
     S.gps !== 'off' && cells(row({ sign: plainSign('pocket'), title: t('pocket'), sub: t('pocketDay'), attrs: { id: 'pocketDay' }, onclick: () => { document.getElementById('btnClose')?.click(); pocket(); } })),
     quiet(t('dayHow')),
-    any && btn('', t(Date.now() - sure < 5000 ? 'daySure' : 'dayReset'), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; tally = new Tally(null); reset = true; saved.set('day', null); trace.clear(); drawTrace(true); redraw(); }, 'undo', { id: 'dayReset' })] };
+    any && twice('dayReset', 'daySure', 'dayReset', fromZero)];
+}
+/** All days so far, today's too. */
+const allDays = () => withDay(readDays(saved.get('season')), skiDay(), now().figures());
+function seasonBody(arg, show) {
+  const all = allDays(), list = winters(all), winter = list.includes(arg.winter) ? arg.winter : list[0] || winterOf(skiDay()), x = sum(all, winter);
+  return [
+    list.length > 1 && chipRow('winters', list.map((w) => [w, w]), winter, (w) => show({ winter: w })),
+    h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, `${t('daysT')} ${winter}`), h('b', { class: 'speed', id: 'skiDays' }, String(x.days)))),
+    x.days ? facts([[t('skied'), `${count(x.dist / 1000)} km`], [t('downT'), `${count(x.down)} m`], [t('runsT'), count(x.runs)], [t('liftsT'), count(x.lifts)], [t('skiTime'), long(x.ski)], [t('topSpeed'), x.top ? `${kmh(x.top)} km/h` : '']]) : box('', 'info', '', t('winterWait')),
+    x.days > 0 && cells(x.list.map(([d, f]) => h('div', { class: 'item', 'data-day': d }, h('span', { class: 't' }, h('b', {}, nice(d)), h('small', {}, [dist(f.dist), `${count(f.down)} m`, `${f.runs} ${t(f.runs === 1 ? 'runOne' : 'runMany')}`].join(', '))), h('span', { class: 'r' }, f.top ? `${kmh(f.top)} km/h` : '')))),
+    quiet(t(ios && !standalone ? 'winterSafari' : 'winterKeep')),
+    x.days > 0 && twice('seasonReset', 'winterSure', 'winterReset', () => { saved.set('season', Object.fromEntries(Object.entries(readDays(saved.get('season'))).filter(([d]) => winterOf(d) !== winter))); if (winter === winterOf(skiDay())) fromZero(); })];
+}
+PAGES.day = (arg = {}) => {
+  const show = (more) => { sure = 0; S.sheet.arg = { ...arg, ...more }; redraw(); };
+  return { title: t(arg.season ? 'winterT' : 'day'), back: arg.menu ? () => open('menu') : null, body: [seg('dayOrSeason', [['day', t('today')], ['season', t('winterS')]], arg.season ? 'season' : 'day', (v) => show({ season: v === 'season' })), arg.season ? seasonBody(arg, show) : dayBody()] };
 };

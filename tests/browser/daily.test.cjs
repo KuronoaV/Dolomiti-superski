@@ -92,3 +92,18 @@ test('the guidance goes on after five, only sharing and the tracker end', () => 
   await a.page.click('#btnClose'); await a.page.click('#btnSearch'); await a.page.fill('#q', 'Emilio Comici'); await a.page.waitForTimeout(200); await a.page.click('#results li:first-child button'); await a.page.click('#goHere'); await a.page.waitForSelector('#startNav'); await a.start(); await clock(a, '2026-12-28T16:00:05Z');
   await a.until(() => a.state('async () => (await import(new URL("js/friends.js", document.baseURI).href)).sharing()'), (x) => !x); assert.deepEqual(await a.state((S) => [!!S.nav, S.gps]), [true, 'on']); assert.match(await a.until(() => text(a, '#toast'), Boolean), /It is 17:00: your position is no longer shared/);
 }));
+
+test('my season: yesterday goes into it by itself, today is in it at once, and it is deleted with two taps', () => {
+  const F = (dist, top, runs) => ({ top, dist, down: 4000, ski: 3600, lifts: 9, runs }), season = { '2026-12-26': F(21400, 15, 11), '2026-02-10': F(9000, 12, 4) }, day = { date: '2026-12-27', ...F(30200, 21.2, 17), topAt: 1, rode: 0, part: 0, partAt: 0 };
+  return with_({ prefs: { season, day } }, async (a, p) => {
+    const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('ski.season'))); assert.deepEqual(Object.keys(await kept()).sort(), ['2026-02-10', '2026-12-26', '2026-12-27'], 'the day before is not lost when the app is opened on the next one'); assert.equal(await p.evaluate(() => localStorage.getItem('ski.day')), null);
+    await p.click('#btnMenu'); await p.click('#menuDay'); assert.match(await text(a, '#sheetTitle'), /My day/); await p.click('#dayOrSeason [data-value=season]'); assert.match(await text(a, '#sheetTitle'), /My season/); assert.equal(await text(a, '#skiDays'), '2'); assert.match(await text(a, '#sheet .facts'), /Skied ?52 km.*Down ?8,000 m.*Runs ?28.*Lifts ?18.*76 km\/h/);
+    assert.deepEqual(await p.$$eval('[data-day]', (l) => l.map((x) => x.dataset.day)), ['2026-12-27', '2026-12-26']); assert.match(await text(a, '[data-day="2026-12-27"]'), /27 Dec.*30 km, 4,000 m, 17 runs.*76 km\/h/);
+    await p.click('#winters [data-value="2025/26"]'); assert.equal(await text(a, '#skiDays'), '1'); await p.click('#winters [data-value="2026/27"]');
+    // What is skied today is in it at once, and the night changes nothing but the list.
+    await p.evaluate(() => localStorage.setItem('ski.day', JSON.stringify({ date: '2026-12-28', top: 18, topAt: 1, dist: 12000, down: 2000, ski: 1500, lifts: 4, runs: 6, rode: 0, part: 0, partAt: 0 }))); await p.reload(); await a.ready();
+    await p.click('#btnMenu'); await p.click('#menuDay'); assert.match(await text(a, '#topSpeed'), /65 km/); await p.click('#dayOrSeason [data-value=season]'); assert.equal(await text(a, '#skiDays'), '3'); assert.equal(Object.keys(await kept()).length, 3); await clock(a, '2026-12-29T08:00Z'); await wake(a); await p.click('#dayOrSeason [data-value=day]'); assert.equal(await text(a, '#topSpeed'), '–'); await p.click('#dayOrSeason [data-value=season]'); assert.equal(await text(a, '#skiDays'), '3'); assert.equal(Object.keys(await kept()).length, 4);
+    await p.click('#seasonReset'); assert.equal(await text(a, '#skiDays'), '3'); assert.match(await text(a, '#seasonReset'), /Tap again/); await p.click('#seasonReset'); assert.equal(await text(a, '#skiDays'), '1', 'the other winter stays'); assert.deepEqual(Object.keys(await kept()), ['2026-02-10']);
+    assert.ok(!/1[12]\.\d{3}|46\.\d{3}/.test(await p.evaluate(() => JSON.stringify({ ...localStorage }))), 'no place in it');
+  });
+});

@@ -45,9 +45,9 @@ test('the app talks to named hosts only, stores no position, and sends one only 
   // One door to the relays, used by one module, which seals every note before it goes out.
   assert.deepEqual(src.filter(([, s]) => /WebSocket/.test(s)).map(([f]) => f), ['docs/js/relay.js']); assert.deepEqual(src.filter(([, s]) => /from '\.\/relay\.js'|import\('\.\/relay\.js'\)/.test(s)).map(([f]) => f), ['docs/js/friends.js']);
   const relay = read('docs/js/relay.js'); assert.equal((relay.match(/content: await seal\(place, from, note\)/g) || []).length, 1, 'one way to make a note, and it is sealed'); assert.equal((relay.match(/pubkey: /g) || []).length, 1); assert.equal((relay.match(/\.send\(/g) || []).length, 2, 'the question for the room and the sealed note, nothing else');
-  // everything kept on the phone: preferences, names of places chosen by hand, the group's code and the numbers of the day; one wrapper, no other access to storage
+  // everything kept on the phone: preferences, names of places chosen by hand, the group's code and the numbers of each day; one wrapper, no other access to storage
   const keys = [...new Set([...all.matchAll(/saved\.set\('([\w-]+)'/g)].map((m) => m[1]))].sort();
-  assert.deepEqual(keys.filter((k) => !['day', 'dest', 'group', 'home', 'intro', 'lang', 'mapIs', 'mapTry', 'max', 'offAt', 'offline', 'pass', 'photo', 'photoSaid', 'post', 'renewed', 'shut', 'solid', 'track', 'voice'].includes(k)), []);
+  assert.deepEqual(keys.filter((k) => !['day', 'dest', 'group', 'home', 'intro', 'lang', 'mapIs', 'mapTry', 'max', 'offAt', 'offline', 'pass', 'photo', 'photoSaid', 'post', 'renewed', 'season', 'shut', 'solid', 'track', 'voice'].includes(k)), []);
   assert.ok((all.match(/localStorage/g) || []).length <= 3, 'one wrapper only');
   for (const [f, s] of src) for (const line of s.split('\n')) if (/saved\.set\(|\bkeep\(\{|localStorage\.setItem|fetch\(|caches\.open|console\./.test(line)) assert.ok(!/S\.pos\b|S\.trail|trace\.lines|coords|latitude|longitude|\bp: \[/.test(line), `${f}: ${line.trim().slice(0, 120)}`);
 });
