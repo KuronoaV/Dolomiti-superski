@@ -3,28 +3,28 @@ import { S, eatOf, placeName, areaShort, kindIcon, today, niceDate, hm, mine, ar
 import { openSpans } from './time.js';
 import { metres } from './net.js';
 import { fold, search } from './search.js';
-import { t, getLang, cap } from './i18n.js';
+import { t, getLang, locale, cap } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { AREAS } from './tour.js';
 import { PAGES, open, redraw, row, box, cells, chipRow, quiet, btn, link, linkRow, rise } from './sheet.js';
 import { showItem } from './pages.js';
 
 const RATED = { mi: 0, green: 1, bib: 1, gm: 2, es: 3, gr: 3, sf: 2 };
-const words = (a, b) => (getLang() === 'it' ? b : a);
+const words = (en, it, de) => ({ en, it, de })[getLang()];
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 export function awardText([g, v, year]) {
   const n = (one, many) => `${v} ${v === 1 ? one : many}`, x = {
-    mi: `Michelin: ${words(n('star', 'stars'), n('stella', 'stelle'))}`, green: words('Michelin Green Star', 'Stella verde Michelin'), bib: 'Michelin Bib Gourmand', gm: `Gault&Millau: ${words(n('toque', 'toques'), n('cappello', 'cappelli'))}`,
-    gr: `Gambero Rosso: ${words(n('fork', 'forks'), n('forchetta', 'forchette'))}`, sf: words('Slow Food: snail award', 'Slow Food: chiocciola'), es: `L’Espresso: ${words(n('hat', 'hats'), n('cappello', 'cappelli'))}`, sg: 'Südtiroler Gasthaus', cg: words('A taste for skiing (gourmet hut programme)', 'Sciare con gusto (iniziativa dei rifugi gourmet)') }[g];
+    mi: `Michelin: ${words(n('star', 'stars'), n('stella', 'stelle'), n('Stern', 'Sterne'))}`, green: words('Michelin Green Star', 'Stella verde Michelin', 'Grüner Michelin-Stern'), bib: 'Michelin Bib Gourmand', gm: `Gault&Millau: ${words(n('toque', 'toques'), n('cappello', 'cappelli'), n('Haube', 'Hauben'))}`,
+    gr: `Gambero Rosso: ${words(n('fork', 'forks'), n('forchetta', 'forchette'), n('Gabel', 'Gabeln'))}`, sf: words('Slow Food: snail award', 'Slow Food: chiocciola', 'Slow Food: Schnecke'), es: `L’Espresso: ${words(n('hat', 'hats'), n('cappello', 'cappelli'), n('Hut', 'Hüte'))}`, sg: 'Südtiroler Gasthaus', cg: words('A taste for skiing (gourmet hut programme)', 'Sciare con gusto (iniziativa dei rifugi gourmet)', 'Skifahren mit Genuss (Programm der Gourmethütten)') }[g];
   return `${x}${year ? ` (${year})` : ''}`;
 }
 export const rated = (e) => !!(e && e.a && e.a.some((x) => x[0] in RATED));
 export const euro = (p) => (p ? h('span', { class: 'euro', role: 'img', 'aria-label': `${t('price')}: ${p} / 3` }, '€'.repeat(p), h('i', {}, '€'.repeat(3 - p))) : null);
 const best = (e) => (rated(e) ? awardText([...e.a].sort((a, b) => (RATED[a[0]] ?? 9) - (RATED[b[0]] ?? 9))[0]) : '');
 
-const CUISINE = { pizza: ['pizza', 'pizza'], regional: ['regional dishes', 'cucina regionale'], local: ['local dishes', 'cucina locale'], italian: ['Italian', 'cucina italiana'], burger: ['burgers', 'hamburger'], coffee_shop: ['coffee', 'caffè'], tyrolean: ['Tyrolean', 'cucina tirolese'], ice_cream: ['ice cream', 'gelato'], kebab: ['kebab', 'kebab'], mountain: ['mountain cooking', 'cucina di montagna'], steak_house: ['steaks', 'carne alla griglia'], asian: ['Asian', 'cucina asiatica'], chinese: ['Chinese', 'cucina cinese'], sushi: ['sushi', 'sushi'], japanese: ['Japanese', 'cucina giapponese'], cake: ['cakes', 'torte'], sandwich: ['sandwiches', 'panini'], barbecue: ['barbecue', 'barbecue'], grill: ['grill', 'griglia'], fish: ['fish', 'pesce'], seafood: ['seafood', 'pesce di mare'], mediterranean: ['Mediterranean', 'cucina mediterranea'], international: ['international', 'cucina internazionale'], indian: ['Indian', 'cucina indiana'], austrian: ['Austrian', 'cucina austriaca'], ladin: ['Ladin dishes', 'cucina ladina'], vegetarian: ['vegetarian', 'vegetariano'], pasta: ['pasta', 'pasta'], mexican: ['Mexican', 'cucina messicana'], american: ['American', 'cucina americana'], breakfast: ['breakfast', 'colazione'], wine: ['wine', 'vino'] };
-const about = (e) => (e ? e[getLang()] || (e.c ? cap(e.c.map((c) => words(...CUISINE[c])).join(', ')) : '') : '');
+const CUISINE = { pizza: ['pizza', 'pizza', 'Pizza'], regional: ['regional dishes', 'cucina regionale', 'regionale Küche'], local: ['local dishes', 'cucina locale', 'lokale Küche'], italian: ['Italian', 'cucina italiana', 'italienische Küche'], burger: ['burgers', 'hamburger', 'Burger'], coffee_shop: ['coffee', 'caffè', 'Kaffee'], tyrolean: ['Tyrolean', 'cucina tirolese', 'Tiroler Küche'], ice_cream: ['ice cream', 'gelato', 'Eis'], kebab: ['kebab', 'kebab', 'Kebab'], mountain: ['mountain cooking', 'cucina di montagna', 'Bergküche'], steak_house: ['steaks', 'carne alla griglia', 'Steaks'], asian: ['Asian', 'cucina asiatica', 'asiatische Küche'], chinese: ['Chinese', 'cucina cinese', 'chinesische Küche'], sushi: ['sushi', 'sushi', 'Sushi'], japanese: ['Japanese', 'cucina giapponese', 'japanische Küche'], cake: ['cakes', 'torte', 'Kuchen'], sandwich: ['sandwiches', 'panini', 'belegte Brote'], barbecue: ['barbecue', 'barbecue', 'Barbecue'], grill: ['grill', 'griglia', 'Grill'], fish: ['fish', 'pesce', 'Fisch'], seafood: ['seafood', 'pesce di mare', 'Meeresfrüchte'], mediterranean: ['Mediterranean', 'cucina mediterranea', 'mediterrane Küche'], international: ['international', 'cucina internazionale', 'internationale Küche'], indian: ['Indian', 'cucina indiana', 'indische Küche'], austrian: ['Austrian', 'cucina austriaca', 'österreichische Küche'], ladin: ['Ladin dishes', 'cucina ladina', 'ladinische Küche'], vegetarian: ['vegetarian', 'vegetariano', 'vegetarisch'], pasta: ['pasta', 'pasta', 'Pasta'], mexican: ['Mexican', 'cucina messicana', 'mexikanische Küche'], american: ['American', 'cucina americana', 'amerikanische Küche'], breakfast: ['breakfast', 'colazione', 'Frühstück'], wine: ['wine', 'vino', 'Wein'] };
+const about = (e) => (e ? e[getLang()] || e.en || (e.c ? cap(e.c.map((c) => words(...CUISINE[c])).join(', ')) : '') : '');
 
 /** Nearest town, only to tell a map search which of several places with this name is meant: not one in another valley. */
 function townOf(p) { let b = null, m = 4000; for (const i of S.index) if (i.kind === 'town') { const d = metres(...p, ...i.p); if (d < m) { m = d; b = i; } } return b ? b.name : ''; }
@@ -38,7 +38,7 @@ function typical(type) {
   const middle = (i) => Math.round(all.map((r) => r.pr[i]).sort((a, b) => a - b)[Math.floor(all.length / 2)]);
   return t('priceTypical', { k: cap(t(`many_${kind}`)), a: middle(0), b: middle(1) });
 }
-const weekday = (n) => new Date(Date.UTC(2027, 0, 3 + n)).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'long', timeZone: 'UTC' }); // 4 January 2027 is a Monday
+const weekday = (n) => new Date(Date.UTC(2027, 0, 3 + n)).toLocaleDateString(locale(), { weekday: 'long', timeZone: 'UTC' }); // 4 January 2027 is a Monday
 /** Open in winter? What the place itself or the list of its valley says, for one date. Nothing published: null. */
 export function season(e, date = today()) {
   if (!e || !e.w) return null;
@@ -46,7 +46,7 @@ export function season(e, date = today()) {
   if (!e.s) return { shut: false, head: t('winOpen') };
   const [, from, to, days = [], but = []] = e.s, shut = date < from || date > to || (days.includes(new Date(`${date}T12:00:00Z`).getUTCDay() || 7) && !but.includes(date));
   const it = getLang() === 'it', the = (d, a, b) => (it ? `${/-(08|11)$/.test(d) ? b : a}${niceDate(d)}` : niceDate(d)), names = days.map(weekday); // dal 5, dall'8 e dall'11; il martedì e il mercoledì
-  return { shut, head: t('season', { a: the(from, 'dal ', 'dall’'), b: the(to, 'al ', 'all’') }) + (days.length ? `, ${t('closedOn', { d: names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')}${it ? ' e il ' : ' and '}${names.at(-1)}` })}` : ''), short: t('shutToday') };
+  return { shut, head: t('season', { a: the(from, 'dal ', 'dall’'), b: the(to, 'al ', 'all’') }) + (days.length ? `, ${t('closedOn', { d: names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')}${words(' and ', ' e il ', ' und ')}${names.at(-1)}` })}` : ''), short: t('shutToday') };
 }
 /** Today's hours as OpenStreetMap has them, with the year somebody last looked: '' when nothing is known. */
 export function eatHours(e, date = today()) {

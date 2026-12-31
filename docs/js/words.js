@@ -37,7 +37,7 @@ export function stepText(s, size = '') {
 
 /** Distances the way one says them. */
 export function spokenDistance(m) {
-  if (m >= 950) { const k = Math.round(m / 100) / 10; return k === 1 ? t('oneKm') : t('kilometres', { n: getLang() === 'it' ? String(k).replace('.', ',') : k }); }
+  if (m >= 950) { const k = Math.round(m / 100) / 10; return k === 1 ? t('oneKm') : t('kilometres', { n: getLang() === 'en' ? k : String(k).replace('.', ',') }); }
   const n = m > 250 ? Math.round(m / 50) * 50 : Math.max(20, Math.round(m / 10) * 10);
   return t('metres', { n });
 }

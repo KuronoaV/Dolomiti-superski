@@ -52,7 +52,7 @@ def main():
             gone.append(i); continue
         if (only and (not ok or age > OLD)) or (not only and not there) or not (url or img).startswith('https://'):
             gone.append(i); continue
-        cam = {'n': n['it'], **({'en': n['en']} if 'en' in n else {}), 'a': n.get('area') or AREAS[x['Mapping']['dss'].get('skiarea_rid')], 'u': img if only else url}
+        cam = {'n': n['it'], **{k: n[k] for k in ('en', 'de') if k in n}, 'a': n.get('area') or AREAS[x['Mapping']['dss'].get('skiarea_rid')], 'u': img if only else url}
         if ok and kind.startswith('image/') and age <= OLD and size <= LARGE and urlparse(img).netloc in PICTURES and not n.get('link'):
             cam['p'] = img
         words = {w for w in fold(n['it']).split() if len(w) > 3} - plain

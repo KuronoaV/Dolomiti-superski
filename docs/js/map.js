@@ -131,8 +131,7 @@ export class SkiMap {
     this.setWalk(route ? walks : []);
     this.#set('route', fc(route ? route.steps.map((s, i) => [s, i]).filter(([s]) => s.line && s.line.length > 1).map(([s, i]) => line(s.line, { done: i < done })).reverse() : []));
     this.way = route ? route.steps.map((s, i) => [s, i < done]).filter(([s]) => s.k === 'lift') : [];
-    // The way is what counts now: the two Sellaronda bands step back.
-    for (const [l, k, full] of [['loop-case', 'line-opacity', 0.95], ['loop', 'line-opacity', 1], ['loop-way', 'icon-opacity', 1]]) this.map.setPaintProperty(l, k, route ? 0.35 : full);
+    this.#loops(route ? 0.35 : null); // the way is what counts now
     if (!route) this.setCurrent(null); else this.#edges();
   }
   /** Lifts have a white edge. On the route the edge takes the colour of the line below it, so that the way stays one band. */
@@ -149,6 +148,10 @@ export class SkiMap {
   }
   /** The way done today: drawn only, never kept. */
   setTrace(lines) { this.#set('trace', fc(lines.filter((l) => l.length > 1).map((l) => line(l)))); }
+  /** Stretches of piste in the sun. */
+  setSun(lines) { this.#set('sun', fc((lines || []).map((l) => line(l)))); this.#loops(this.way?.length ? 0.35 : lines ? 0.25 : null); }
+  /** The two Sellaronda bands step back for what counts now. */
+  #loops(o) { for (const [l, k, full] of [['loop-case', 'line-opacity', 0.95], ['loop', 'line-opacity', 1], ['loop-way', 'icon-opacity', 1]]) this.map.setPaintProperty(l, k, o ?? full); }
   /** What was chosen: the lines of a lift or run, or a ring around a place among its neighbours. */
   setPicked(lines, at = null) { this.#set('picked', fc([...(lines || []).map((l) => line(l)), ...(at ? [point(at)] : [])])); }
   setLang(lang, regions) {

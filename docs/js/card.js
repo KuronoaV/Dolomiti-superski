@@ -3,11 +3,16 @@ import { project } from './router.js';
 import { metres } from './net.js';
 
 export const W = 1080, H = 1350;
-const INK = '#0a1d36', SOFT = '#3a5273', BLUE = '#005eb8', FONT = 'system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
+export const INK = '#0a1d36', SOFT = '#3a5273', BLUE = '#005eb8', FONT = 'system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 // The mountain of the app's icon, 1024 units wide.
 const ROCK = ['64,830 116,752 146,700 160,600 184,470 214,356 252,276 292,236 314,252 342,206 384,232 404,300 430,270 452,290 464,360 484,410 506,444 520,398 536,392 548,428 564,404 580,408 594,452 616,486 636,440 662,416 690,424 716,474 738,520 764,470 800,430 832,424 872,492 910,590 938,690 962,764 990,830'],
   DARK = ['342,206 384,232 404,300 430,270 452,290 464,360 484,410 506,444 492,530 512,640 504,830 342,830 380,664 344,556 386,440 356,310', '520,398 536,392 548,428 564,404 580,408 594,452 616,486 604,570 622,680 614,830 540,830 560,670 532,556 548,470', '662,416 690,424 716,474 738,520 728,610 744,710 736,830 648,830 676,690 646,590 672,500', '832,424 872,492 910,590 938,690 962,764 990,830 842,830 880,700 838,610 862,520'];
 const points = (s) => s.split(' ').map((p) => p.split(',').map(Number));
+/** The mountain in the evening sun: its corner, its size (1 is 1024 wide) and where the snow begins. */
+export function rocks(c, ox, oy, k, snow) {
+  const down = (...stops) => { const g = c.createLinearGradient(0, oy + 200 * k, 0, snow); stops.forEach(([o, color]) => g.addColorStop(o, color)); return g; }, shape = (p) => { c.beginPath(); points(p).forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](ox + a * k, oy + b * k)); c.closePath(); c.fill(); };
+  c.fillStyle = down([0, '#fffaf0'], [0.5, '#ffe6b8'], [1, '#f3c587']); ROCK.forEach(shape); c.fillStyle = down([0, '#7f95c0'], [0.5, '#4d69a2'], [1, '#34508c']); DARK.forEach(shape);
+}
 
 /** Lines of [lon, lat] into a box, true to scale and in its middle: a function from a place to a point. */
 export function fit(lines, { x, y, w, h }) {
@@ -47,8 +52,7 @@ export function paint(canvas, x) {
   // sky, mountain, snow
   c.fillStyle = down(0, snow + 40, [0, '#003f86'], [figure ? 0.66 : 0.45, '#0a66c2'], [figure ? 0.86 : 0.8, '#6fb1ec'], [1, '#d6eafd']); c.fillRect(0, 0, W, H);
   const k = figure ? 0.53 : 0.72, ox = W - 1010 * k, oy = snow - 800 * k; // on the right, so that the words have the sky to themselves
-  const shape = (p) => { c.beginPath(); points(p).forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](ox + a * k, oy + b * k)); c.closePath(); c.fill(); };
-  c.fillStyle = down(oy + 200 * k, snow, [0, '#fffaf0'], [0.5, '#ffe6b8'], [1, '#f3c587']); ROCK.forEach(shape); c.fillStyle = down(oy + 200 * k, snow, [0, '#7f95c0'], [0.5, '#4d69a2'], [1, '#34508c']); DARK.forEach(shape);
+  rocks(c, ox, oy, k, snow);
   const drift = (dy, lift, color) => { c.fillStyle = color; c.beginPath(); c.moveTo(0, snow + dy); c.bezierCurveTo(W * 0.28, snow + dy - lift, W * 0.62, snow + dy + lift, W, snow + dy - lift * 0.4); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.fill(); };
   drift(-26, 34, '#c4ddf5'); drift(0, 20, down(snow, H, [0, '#ffffff'], [0.7, '#f7fbff'], [1, '#e3eefa']));
   // above: whose app, which day, the great number

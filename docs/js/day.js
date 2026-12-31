@@ -16,7 +16,7 @@ function put() { if (turning !== null) { const v = turning; turning = null; setO
 /** until: when it ends today, if something is running */
 export const offRow = (until) => h('label', { class: 'item offat' }, plainSign('clock'), h('span', { class: 't' }, h('b', {}, t('offAtT')), until && hm(rome(new Date(until)).min) !== hm(offAt()) && h('small', {}, t('offToday', { t: hm(rome(new Date(until)).min) }))), h('input', { type: 'time', id: 'offAt', value: hm(offAt()), 'aria-label': t('offAtT'), onchange: (e) => turned(e.target), onblur: put }));
 import { cabinDown } from './guide.js';
-import { t, getLang } from './i18n.js';
+import { t, getLang, locale } from './i18n.js';
 import { h, svg, dist, fill } from './ui.js';
 import { PAGES, open, redraw, toast, btn, box, quiet, facts, cells, row, isOpen, seg, chipRow } from './sheet.js';
 import { startGps, stopGps, keepAwake } from './gps.js';
@@ -84,8 +84,8 @@ export const topSpeed = () => { const x = now().figures(); return x.top ? `${kmh
 const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 
-export const count = (n) => Math.round(n).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB');
-export const nice = (d, week = true) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { ...(week && { weekday: 'short' }), day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const count = (n) => Math.round(n).toLocaleString(locale());
+export const nice = (d, week = true) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { ...(week && { weekday: 'short' }), day: 'numeric', month: 'short', timeZone: 'UTC' });
 let sure = 0;
 /** What cannot be undone asks for a second tap within five seconds. */
 const twice = (id, ask, label, act) => btn('', t(Date.now() - sure < 5000 ? ask : label), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; act(); redraw(); }, 'undo', { id });

@@ -208,7 +208,7 @@ export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
       pistes: geo(f.pistes), numbers: geo(f.numbers), fields: geo(f.fields), lifts: geo(f.lifts), liftNames: geo(f.liftNames), stations: geo(f.stations),
       loops: geo(fc([line(loops.cw, { dir: 'cw' }), line(loops.ccw, { dir: 'ccw' })])),
       regions: geo(fc(regions.flatMap((r) => r.polygons.map((p) => area(p, { id: r.id }))))), regionNames: geo(fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank })))),
-      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), walk: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()),
+      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), walk: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()), sun: geo(fc()),
     },
     sky: { 'sky-color': '#6fa8e2', 'horizon-color': '#e4eefa', 'fog-color': '#eaf1f8', 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
     layers: [
@@ -235,6 +235,8 @@ export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
       { id: 'field', type: 'fill', source: 'fields', minzoom: 11.4, filter: ['!', ['get', 'free']], paint: { 'fill-color': byD, 'fill-opacity': 0.13 } },
 
       { id: 'piste-case', type: 'line', source: 'pistes', minzoom: 10.6, filter: ['==', ['get', 'kind'], 'piste'], layout: ROUND, paint: { 'line-color': '#fff', 'line-width': CASE_W, 'line-opacity': zoomed(10.6, 0, 11.2, 0.96) } },
+      { id: 'sun-glow', type: 'line', source: 'sun', layout: ROUND, paint: { 'line-color': '#ffb300', 'line-width': zoomed(8, 7, 11, 13, 13, 24, 16, 44), 'line-blur': zoomed(8, 3, 11, 6, 13, 11, 16, 20), 'line-opacity': 0.8 } },
+      { id: 'sun', type: 'line', source: 'sun', layout: ROUND, paint: { 'line-color': '#ffd84d', 'line-width': zoomed(8, 4, 11, 7, 13, 12.5, 16, 22) } },
       { id: 'route-case', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], '#8a95a2', '#8f6400'], 'line-width': zoomed(8, 5.4, 11, 8, 13, 13.8, 16, 23, 18, 30.4) } },
       { id: 'route', type: 'line', source: 'route', layout: ROUND, paint: { 'line-color': ['case', ['get', 'done'], COLORS.done, COLORS.route], 'line-width': zoomed(8, 4, 11, 6.4, 13, 12, 16, 21, 18, 28) } },
       { id: 'current', type: 'line', source: 'current', layout: ROUND, paint: { 'line-color': COLORS.now, 'line-width': zoomed(8, 5, 11, 7, 13, 12.6, 16, 22, 18, 29) } },

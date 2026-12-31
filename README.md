@@ -1,7 +1,7 @@
 # Dolomiti Ski Map
 
 A free ski map for the Sellaronda and all twelve Dolomiti Superski areas, made for the phone in your pocket.
-Private and unofficial, not affiliated with Dolomiti Superski. English and Italian, no login, no tracking, works offline.
+Private and unofficial, not affiliated with Dolomiti Superski. English, Italian and German, no login, no tracking, works offline.
 
 **Open it: <https://kuronoav.github.io/Dolomiti-superski/>**
 
@@ -31,10 +31,12 @@ versions "Add to Home screen"), then the same download.
 - The day or the season as a picture to share, drawn on the phone. The way done is on it only if one likes, and only where it ran along pistes and lifts, from the first station or piste to the last.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
   The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
-- In the group: a meeting point (a place on the map and a time) that anybody can set for all, and a ranking of the day (top speed, runs, km, descent) for those who take part.
+- In the group: a meeting point (a place on the map and a time) that anybody can set for all; the app proposes the three huts that the last of the group reaches soonest, with everybody's minutes. And a ranking of the day (top speed, runs, km, descent) for those who take part.
 - Tracker without a destination: one tap starts the GPS, with the speed on the map and a line of the way done. My day: top speed, runs, distance, descent and lifts, worked out on the phone.
   My season adds up the days: a date and numbers for each, never a place, and only on that phone.
 - "Report a mistake" on every run, lift and place, and in the menu for what is missing: it becomes a normal message that is sent by hand, with the place and the way just skied only if one likes. The link at its end shows it on the map.
+- Sun on the pistes: on the page of every run and hut the hours at which the sun reaches it today, and on the map any hour of the day. Worked out on the phone from the height of the mountains around; clouds and trees are not in it.
+- For hotels and huts: a sign with a QR code (or the link alone), made in the app. Guests who scan it have the house as the finish of their day: the app says until when they have to start back, and shows the way.
 - An emergency page with 112, the position to read out and the nearest lift. It works even when nothing else has loaded.
 
 ## Decisions
@@ -78,6 +80,10 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 - **Ski pass lists** were read from the operators' price lists and maps for 2026/27. Border lifts on which the sources
   disagree are not used and say "ask at the ticket office". Every lift on the map except practice carpets has a Dolomiti Superski record,
   so that pass has no limits in the app.
+- **The sun.** `sun.gz` holds, for every 120 m of piste and every place to eat beside one, how high the mountains stand in 39 directions, from the terrain of the app. The phone works out where the sun stands and compares.
+  Checked against Sentinel-2 pictures of 26 February and 28 March 2026, taken at 11:18: of the points that should lie in the shade 97 % are dark there, of those well inside it all are.
+- **The link of a hotel** holds the name and the place of the house after the #, which no server gets to see. An iPhone keeps Safari and the app on the Home Screen apart; so that the house is there too,
+  the page takes its manifest away once the guest has said yes, and the icon then starts with the link. This could not be tried on a real iPhone.
 - **Ski pass offices** are listed only where a lift starts within about 400 m; offices in towns away from the lifts are left out.
   Each one was found on a page or piste map of the lift company or tourist board for this winter and checked a second time.
   Where the source names only the lift, the mark stands at its station and the app says so.
@@ -195,6 +201,7 @@ build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
 eat_hours.py         daily hours of places to eat from OpenStreetMap
+build_sun.py         sun.gz        how high the mountains stand around every piste and hut
 build_webcams.py     webcams.json  webcams that work, with the names of webcam_names.json; run it now and then, cameras come and go
 add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/

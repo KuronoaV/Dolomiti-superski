@@ -2,8 +2,7 @@
 // It is operator-reported and can lag by hours, so it is always shown with its times and never called live.
 // The request contains no position and no identifier, and the answer is never stored.
 const API = 'https://tourism.opendatahub.com/v1/ODHActivityPoi';
-export const OFFICIAL_PAGE = 'https://www.dolomitisuperski.com/en/live-info';
-export const OFFICIAL_PAGE_IT = 'https://www.dolomitisuperski.com/it/live-info';
+export const OFFICIAL_PAGES = { en: 'https://www.dolomitisuperski.com/en/live-info', it: 'https://www.dolomitisuperski.com/it/live-info', de: 'https://www.dolomitisuperski.com/en/live-info' }; // a German page could not be confirmed
 const MAX_AGE = 15 * 60e3, FEED_LIMIT = 36 * 3600e3;
 
 export function url(tag) {

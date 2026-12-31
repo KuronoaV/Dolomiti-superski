@@ -4,7 +4,7 @@ import { liftWindow } from './router.js';
 import { fold } from './search.js';
 import { findHomes } from './tour.js';
 import { rome, hm, nextDay, plannedStart } from './time.js';
-import { t, getLang, cap, pisteKind } from './i18n.js';
+import { t, getLang, locale, cap, pisteKind } from './i18n.js';
 import { h, svg, LIFT_ICON } from './ui.js';
 import { iconUrl, POI_ICON, BOUNDS } from './style.js';
 
@@ -26,7 +26,7 @@ export const S = {
   max: saved.get('max') || 2, home: saved.get('home'), pass: saved.get('pass'), voice: saved.get('voice') ?? true, shut: { lifts: new Set(), pistes: new Set() },
   gps: 'off', follow: false, compass: null, pos: null, posAt: 0, watch: null,
   from: { type: 'gps' }, to: null, when: null, route: null, routeTo: null, routeFrom: null, routeAt: null, routeRest: false, routeRide: null, trail: [], ride: null, track: null, nav: null, homeInfo: null, homeAfter: null, fail: null,
-  dir: 'cw', srFrom: { type: 'gps' }, sheet: null, resume: null, update: null,
+  dir: 'cw', srFrom: { type: 'gps' }, sheet: null, resume: null, update: null, sun: null,
 };
 { // what was chosen earlier today
   const c = saved.get('shut');
@@ -50,7 +50,7 @@ export const liftName = (l) => withNo(ownName(l), l.ref) || cap(t(l.type));
 export const pisteName = (p) => withNo(ownName(p), p.ref);
 export const placeName = (o) => (o.nm && (o.nm[getLang()] || o.nm.it)) || o.n;
 export const areaName = (a) => t(a), areaShort = (a) => t(`s_${a}`);
-export const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const niceStamp = (ms) => { const r = rome(new Date(ms)); return r.date === today() ? hm(r.min) : `${niceDate(r.date)}, ${hm(r.min)}`; };
 export const stale = () => Date.now() - S.posAt > 60000;
 export const onMap = (p) => p[0] > BOUNDS[0] && p[0] < BOUNDS[2] && p[1] > BOUNDS[1] && p[1] < BOUNDS[3];
@@ -65,7 +65,7 @@ export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${
 export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
 export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
 export function kindIcon(i, cls = '') {
-  if (i.type === 'spot') return plainSign(i.id === 'meet' ? 'flag' : 'friends', cls);
+  if (i.type === 'spot') return plainSign({ meet: 'flag', house: 'home' }[i.id] || 'friends', cls);
   if (i.kind === 'lift') return liftSign(i.sub, cls);
   if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
   const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
@@ -92,7 +92,7 @@ function beside(i) {
   return i.by;
 }
 export function itemSub(i) {
-  if (i.type === 'spot') return t(i.id === 'meet' ? 'meetT' : 'spotT');
+  if (i.type === 'spot') return t({ meet: 'meetT', house: 'homeTown' }[i.id] || 'spotT');
   if (i.type === 'poi' && !placeName(S.pois[i.id])) { // the title already says what it is
     const by = beside(S.index.find((x) => x.type === 'poi' && x.id === i.id) || i);
     if (by) return cap(t('beside', { n: itemName(by) }));
@@ -104,26 +104,28 @@ export function itemSub(i) {
   if (i.area && i.area !== 'other') bits.push(areaShort(i.area));
   return cap(bits.join(', '));
 }
-export const item = (type, id) => S.index.find((i) => i.type === type && i.id === id) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
+export const item = (type, id) => (type === 'spot' ? homeItem() : S.index.find((i) => i.type === type && i.id === id)) || (type === 'lift' ? { type, kind: 'lift', id, sub: liftOf(id).type, area: liftOf(id).area, p: [S.net.nodes[liftOf(id).a].lon, S.net.nodes[liftOf(id).a].lat] } : type === 'piste' ? { type, kind: 'piste', id, d: pisteOf(id).d, area: pisteOf(id).area, p: S.net.edges[pisteOf(id).edges[0]].line[0] } : null);
 
 /** What is known about a place to eat, or null. */
 export const eatOf = (o) => (o && o.e !== undefined && S.eat && S.eat.places[o.e]) || null;
 
-// ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position
+// ---------------------------------------------------------------- the finish of the day: kept as a name, never as a position; a hotel that gave its link comes with the place that stands in it
 let places = null, placesOf = null; export const homePlaces = () => { if (placesOf !== S.index) { placesOf = S.index; places = findHomes(S.index); } return places; };
 let homeKey = null, homeHit = null;
 export function homeItem() {
   const w = S.home; if (!w || !S.index) return null;
   const key = JSON.stringify(w);
-  if (key !== homeKey) { homeKey = key; homeHit = S.index.find((i) => i.type === w.t && i.kind === w.k && i.area === w.a && i.name === w.n && (i.ref || '') === (w.r || '')) || null; }
+  if (key !== homeKey) { homeKey = key; homeHit = w.t === 'house' ? { type: 'spot', kind: 'town', id: 'house', name: w.n, p: w.p, ...lies(w.p) } : S.index.find((i) => i.type === w.t && i.kind === w.k && i.area === w.a && i.name === w.n && (i.ref || '') === (w.r || '')) || null; }
   return homeHit;
 }
+/** The area of a house, and about how high it stands: like the closest lift and the closest place on the map. */
+function lies(p) { let z, m = 500, area = '', near = Infinity; for (const i of S.index) { const d = metres(...p, ...i.p); if (i.type === 'lift' && d < near) { near = d; area = i.area; } if (i.type === 'poi' && !['peak', 'pass'].includes(i.kind) && Number.isFinite(i.z) && d < m) { m = d; z = i.z; } } return { z, area }; }
 export const homeName = () => { const i = homeItem(); return i ? itemName(i) : ''; };
-export function setHome(i) { S.home = i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); }
+export function setHome(i) { S.home = i?.house ? { t: 'house', n: i.house.n, p: i.house.p } : i ? { t: i.type, k: i.kind, a: i.area, n: i.name, ...(i.ref ? { r: i.ref } : {}) } : null; saved.set('home', S.home); if (S.resume?.type === 'spot') { S.resume = null; saved.set('dest', null); } }
 
 // ---------------------------------------------------------------- ski pass
 export const passOf = () => (S.pass && S.passes ? S.passes.passes.find((p) => p.id === S.pass) || null : null);
-export const passName = (p = passOf()) => (p ? p[getLang()] : S.pass && !S.passes ? t('passWait') : 'Dolomiti Superski');
+export const passName = (p = passOf()) => (p ? p[getLang()] || p.en : S.pass && !S.passes ? t('passWait') : 'Dolomiti Superski');
 let coverKey, cover = null;
 /** Set of lifts the chosen pass covers, or null for all of them. */
 export function covered() { const p = passOf(), k = p ? p.id : ''; if (k !== coverKey) { coverKey = k; cover = p ? new Set(p.lifts) : null; } return cover; }

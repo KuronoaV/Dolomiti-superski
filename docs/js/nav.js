@@ -71,7 +71,7 @@ export async function startNav() {
     }
     note = t(late ? 'planNow' : 'planHere');
   }
-  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour, rest: !!S.routeRest } : S.routeTo.type === 'spot' ? null : { date: today(), type: S.routeTo.type, id: S.routeTo.id }); // where a friend stands is never written down
+  S.resume = null; saved.set('dest', S.route.tour ? { date: today(), tour: S.route.tour, rest: !!S.routeRest } : S.routeTo.type === 'spot' && S.routeTo.id !== 'house' ? null : { date: today(), type: S.routeTo.type, id: S.routeTo.id }); // where a friend stands is never written down
   set();
   close(); trail(); hints(note, keepAwake(true), first);
   document.documentElement.dataset.nav = '';

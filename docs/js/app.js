@@ -5,7 +5,7 @@ import { buildAdjacency } from './router.js';
 import { buildIndex } from './search.js';
 import { planTour, tourLifts, findHomes, DEADLINE, CAUTION } from './tour.js';
 import { loadJson, warm, PHOTO_MAX, early as firstFiles } from './store.js';
-import { t, setLang, getLang } from './i18n.js';
+import { t, setLang, getLang, phoneLang } from './i18n.js';
 import { h, svg, fill } from './ui.js';
 import { open, close, redraw, toast, setDock, room, events, isOpen, announce } from './sheet.js';
 import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
@@ -17,10 +17,13 @@ import './tap.js';
 import { say, unlock } from './voice.js';
 import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, linked, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
 import './share.js';
+import './house.js';
+import { showSun, hideSun, sunBar, paint as paintSun } from './sunny.js';
+import { sunny } from './weather.js';
 import { wrongRow } from './wrong.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
 
-setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
+setLang(saved.get('lang') || phoneLang());
 const RANK = { gardena: 1, badia: 1, arabba: 1, fassa: 1, kronplatz: 1, cortina: 1, dreizinnen: 2, civetta: 2, sanpellegrino: 2, fiemme: 1, sanmartino: 2, pusteria: 2 };
 const regions = () => S.net.regions.map((r) => ({ ...r, label: areaShort(r.id), rank: RANK[r.id] || 2 }));
 
@@ -47,6 +50,7 @@ function mid() {
 function startTrack() { if (!S.map) sayNoMap(); track(); if (S.track && S.pos) centre(); render(); }
 function dock() {
   const tab = (id, icon, label, page) => h('button', { id, onclick: () => { S.fail = null; open(page); } }, svg(icon, 27), h('span', {}, t(label)));
+  if (S.sun && !S.nav) { fill($('dock'), `${getLang()} sun ${S.sun.date}`, () => [sunBar(render)]); requestAnimationFrame(setDock); return; }
   fill($('dock'), getLang() + S.photo, () => [h('nav', { class: 'glass tabs', 'aria-label': t('menu') }, tab('tabRoute', 'go', 'directions', 'directions'), tab('tabSr', 'loop', 'sellaronda', 'sellaronda'), tab('tabEat', 'food', 'eat', 'eat'), tab('tabLifts', 'chair', 'lifts', 'lifts')),
     h('div', { class: 'credit' }, h('button', { id: 'btnCredit', onclick: () => open('licences') }, S.photo ? '© OpenStreetMap, Copernicus' : '© OpenStreetMap'))]);
   requestAnimationFrame(setDock);
@@ -58,10 +62,10 @@ function homeNote() {
   const p = S.homeInfo, min = rome().min, home = homeName();
   if (S.gps !== 'on' || !p || min < 7 * 60 || min > 18 * 60) return null;
   if (!p.ok) return p.reason === 'difficulty' || p.reason === 'pass' ? note('caution', 'warn', t('homeNoLimit', { h: home }), failText(p, true).text, goHome) : note('late', 'warn', t('homeNo', { h: home }), t('homeNoText'), goHome);
-  if (p.pass && p.pass.time > DEADLINE) return note('late', 'warn', t('passLate'), t('passLateHome', { p: p.pass.name, t: hm(p.pass.time) }), goHome);
+  if (p.pass && p.pass.time > DEADLINE) return note('late', 'warn', t('passLate'), t('passLateHome', { p: t(`over_${p.pass.pass}`), t: hm(p.pass.time) }), goHome);
   const by = p.latest ? t('leaveBy', { t: hm(p.latest), h: home }) : null;
-  if (p.pass && p.pass.time > CAUTION) return note('caution', 'warn', t('passCaution', { p: p.pass.name, t: hm(p.pass.time) }), by, goHome);
-  if (p.latest && p.latest - min < 45) return note('caution', 'home', by, p.pass ? t('passOk', { p: p.pass.name, t: hm(p.pass.time) }) : null, goHome);
+  if (p.pass && p.pass.time > CAUTION) return note('caution', 'warn', t('passCaution', { p: t(`over_${p.pass.pass}`), t: hm(p.pass.time) }), by, goHome);
+  if (p.latest && p.latest - min < 45) return note('caution', 'home', by, p.pass ? t('passOk', { p: t(`over_${p.pass.pass}`), t: hm(p.pass.time) }) : null, goHome);
   return by && !S.sheet ? note('ok', 'home', by, null, goHome) : null; // all is well: one line, and none over a page that needs the map
 }
 /** The way home is open and says the same itself. */
@@ -137,7 +141,7 @@ gps.moved = (first) => {
   sosMoved();
   side(); mid();
 };
-nav.changed = () => side(); nav.shares = sharing;
+nav.changed = () => { if (S.nav && S.sun) hideSun(render); side(); }; nav.shares = sharing;
 nav.ended = () => { S.from = { type: 'gps' }; seen = 0; if (S.resume) S.resume.hand = true; if (S.reload && !S.track) { location.reload(); return; } checkHome(true); render(); };
 status.changed = (home) => { redraw('lifts', 'place'); if (home === true) top(); if (status.state !== 'loading') later(() => { offLifts(); recheck(); }); };
 /** Once the answer to the tap is on the screen: what follows can take a slow phone a third of a second. */
@@ -146,7 +150,7 @@ for (const [e, on] of [['touchstart', true], ['touchend', false], ['touchcancel'
 addEventListener('click', () => S.map?.hold(null), true);
 offline.changed = () => { if (offline.offer && offline.map.state !== 'unknown') { offline.offer = false; if (offline.map.state === 'partial' && !S.sheet && !S.nav && !S.route && !S.track) open('install'); } redraw('menu', 'install'); if (offline.map.state === 'loading') saved.set('offline', 1); if (offline.map.state === 'ready' && S.gaps) { S.gaps = false; S.map?.retry(); } top(); };
 app.changed = () => render(); app.homeChanged = () => { S.homeInfo = null; later(() => { checkHome(true); top(); }); };
-app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.wrong = wrongRow; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
+sunny.show = () => { if (!S.map) sayNoMap(); else showSun(render); }; app.noMap = () => sayNoMap(); app.track = () => { close(); startTrack(); }; app.sendSpot = sendSpot; app.grouped = grouped; app.meetAt = meetAt; app.readLink = readLink; app.wrong = wrongRow; app.gpsOff = () => { if (sharing()) stopSharing(); }; // position off is off for the friends too, until the skier shares again
 friends.changed = () => side();
 setPocket(() => { const now = hm(rome().min), top = topSpeed(), x = homeNote(); return [now, t(phase() || (S.gps === 'off' ? 'gpsOff' : !S.pos || stale() ? 'waitGps' : 'counting')), meetLine() || (top ? `${t('topSpeed')} ${top}` : ''), x && !x.classList.contains('ok') ? x.querySelector('.grow').firstChild.textContent : '']; });
 app.shutChanged = () => later(() => { offLifts(); recheck(); });
@@ -248,7 +252,7 @@ async function start() {
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
-      onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.route) drawRoute(); drawTrace(true); },
+      onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.route) drawRoute(); drawTrace(true); if (S.sun) paintSun(); },
       onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); friends.next?.(); friends.next = null; render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
     });
   } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; keepOnPhone(); goOn(); }

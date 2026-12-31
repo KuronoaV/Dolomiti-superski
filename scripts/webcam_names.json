@@ -14,12 +14,14 @@
 },
 "DSS_141938211": {
 "it": "Cortina dal Duca d’Aosta",
-"en": "Cortina from Duca d’Aosta"
+"en": "Cortina from Duca d’Aosta",
+"de": "Cortina von Duca d’Aosta"
 },
 "DSS_141938028": {
 "it": "5 Torri da Pomedes",
 "en": "5 Torri from Pomedes",
-"l": []
+"l": [],
+"de": "5 Torri von Pomedes"
 },
 "DSS_1676303605": {
 "it": "Pomedes",
@@ -36,11 +38,13 @@
 },
 "DSS_135236860": {
 "it": "Vitelli, a monte",
-"en": "Vitelli, top station"
+"en": "Vitelli, top station",
+"de": "Vitelli, Bergstation"
 },
 "DSS_1781617717": {
 "it": "Plancios, a monte",
-"en": "Plancios, top station"
+"en": "Plancios, top station",
+"de": "Palmschoß, Bergstation"
 },
 "DSS_42819380": {
 "it": "Valcroce",
@@ -51,7 +55,8 @@
 },
 "DSS_2808": {
 "it": "Schilling, stazione intermedia",
-"en": "Schilling, mid station"
+"en": "Schilling, mid station",
+"de": "Schilling, Mittelstation"
 },
 "DSS_6462739": {
 "it": "Nesselbahn"
@@ -59,14 +64,17 @@
 "DSS_1738568521": {
 "it": "Plose, cima",
 "en": "Plose, summit",
-"l": []
+"l": [],
+"de": "Plose, Gipfel"
 },
 "DSS_1678722099": {
-"it": "Monte Fana"
+"it": "Monte Fana",
+"de": "Pfannspitz"
 },
 "DSS_2804": {
 "it": "Maranza, a valle",
-"en": "Maranza, base station"
+"en": "Maranza, base station",
+"de": "Meransen, Talstation"
 },
 "DSS_-401516668": {
 "it": "Chalet Cima Uomo"
@@ -109,7 +117,8 @@
 },
 "DSS_1758639524": {
 "it": "Fertazza, arrivo seggiovia Pescul",
-"en": "Fertazza, top of the Pescul chairlift"
+"en": "Fertazza, top of the Pescul chairlift",
+"de": "Fertazza, Bergstation Pescul"
 },
 "DSS_1795272153": {
 "it": "Lastie"
@@ -122,86 +131,104 @@
 },
 "DSS_1795354349": {
 "it": "Pescul, pista Salere",
-"en": "Pescul, Salere piste"
+"en": "Pescul, Salere piste",
+"de": "Pescul, Piste Salere"
 },
 "DSS_1758873091": {
 "it": "Pescul, seggiovie Fertazza",
-"en": "Pescul, Fertazza chairlifts"
+"en": "Pescul, Fertazza chairlifts",
+"de": "Pescul, Sessellifte Fertazza"
 },
 "DSS_6561290": {
 "it": "Santa Fosca, campo scuola",
-"en": "Santa Fosca, practice slope"
+"en": "Santa Fosca, practice slope",
+"de": "Santa Fosca, Übungshang"
 },
 "DSS_1192886": {
 "it": "Zoldo, vista sul Civetta",
-"en": "Zoldo, view of Civetta"
+"en": "Zoldo, view of Civetta",
+"de": "Zoldo, Blick auf die Civetta"
 },
 "DSS_41838100": {
 "it": "Zoldo, Pecol"
 },
 "DSS_189730": {
 "it": "Zoldo, pista Cristelin",
-"en": "Zoldo, Cristelin piste"
+"en": "Zoldo, Cristelin piste",
+"de": "Zoldo, Piste Cristelin"
 },
 "DSS_2826": {
 "it": "Zoldo, Pelmo e Cristelin",
 "en": "Zoldo, Pelmo and Cristelin",
 "l": [
 "12_697"
-]
+],
+"de": "Zoldo, Pelmo und Cristelin"
 },
 "DSS_189597": {
 "it": "Zoldo, Pian del Crep"
 },
 "DSS_2825": {
 "it": "Zoldo, pista Grava",
-"en": "Zoldo, Grava piste"
+"en": "Zoldo, Grava piste",
+"de": "Zoldo, Piste Grava"
 },
 "DSS_189732": {
 "it": "Zoldo, Grava Sud"
 },
 "DSS_3869726": {
 "it": "Vetta, lato Brunico",
-"en": "Summit, Brunico side"
+"en": "Summit, Brunico side",
+"de": "Gipfel, Seite Bruneck"
 },
 "DSS_3869628": {
 "it": "Vetta",
-"en": "Summit"
+"en": "Summit",
+"de": "Gipfel"
 },
 "DSS_1215083": {
 "it": "Vetta 2",
-"en": "Summit 2"
+"en": "Summit 2",
+"de": "Gipfel 2"
 },
 "DSS_6124": {
 "it": "Vetta, lato Valdaora",
-"en": "Summit, Valdaora side"
+"en": "Summit, Valdaora side",
+"de": "Gipfel, Seite Olang"
 },
 "DSS_2838": {
 "it": "Valdaora, stazione intermedia",
-"en": "Valdaora, mid station"
+"en": "Valdaora, mid station",
+"de": "Olang, Mittelstation"
 },
 "DSS_2830": {
 "it": "Piz de Plaies 360°"
 },
 "DSS_41329400": {
-"it": "San Vigilio"
+"it": "San Vigilio",
+"de": "St. Vigil"
 },
 "DSS_1736864778": {
-"it": "San Vigilio, Miara"
+"it": "San Vigilio, Miara",
+"de": "St. Vigil, Miara"
 },
 "DSS_42750023": {
 "it": "Vetta 360°",
 "en": "Summit 360°",
-"link": true
+"link": true,
+"de": "Gipfel 360°"
 },
 "DSS_1736865007": {
-"it": "Passo Furcia"
+"it": "Passo Furcia",
+"de": "Furkelpass"
 },
 "DSS_40463838": {
-"it": "La Val"
+"it": "La Val",
+"de": "Wengen"
 },
 "DSS_58920412": {
-"it": "Passo Gardena"
+"it": "Passo Gardena",
+"de": "Grödner Joch"
 },
 "DSS_11155237": {
 "it": "Piz Arlara"
@@ -252,7 +279,8 @@
 ]
 },
 "DSS_3581": {
-"it": "Resciesa"
+"it": "Resciesa",
+"de": "Raschötz"
 },
 "DSS_6571": {
 "it": "Sassolevante 360°"
@@ -261,49 +289,60 @@
 "it": "Seceda 360°"
 },
 "DSS_185064": {
-"it": "Passo Sella"
+"it": "Passo Sella",
+"de": "Sellajoch"
 },
 "DSS_185067": {
-"it": "Santa Cristina"
+"it": "Santa Cristina",
+"de": "St. Christina"
 },
 "DSS_29921714": {
-"it": "Santa Cristina 2"
+"it": "Santa Cristina 2",
+"de": "St. Christina 2"
 },
 "DSS_188939": {
-"it": "Ortisei 360°"
+"it": "Ortisei 360°",
+"de": "St. Ulrich 360°"
 },
 "DSS_13504538": {
 "it": "Città dei Sassi 360°"
 },
 "DSS_188941": {
-"it": "Selva 360°"
+"it": "Selva 360°",
+"de": "Wolkenstein 360°"
 },
 "DSS_7717904": {
-"it": "Castelrotto 360°"
+"it": "Castelrotto 360°",
+"de": "Kastelruth 360°"
 },
 "DSS_1676299818": {
 "it": "Siusi 360°",
 "l": [
 "4_439"
-]
+],
+"de": "Seis 360°"
 },
 "DSS_6536898": {
 "it": "Compatsch 360°"
 },
 "DSS_14890845": {
-"it": "Punta d’Oro 360°"
+"it": "Punta d’Oro 360°",
+"de": "Goldknopf 360°"
 },
 "DSS_94262411": {
 "it": "Mezdì"
 },
 "DSS_94254682": {
-"it": "Bullaccia"
+"it": "Bullaccia",
+"de": "Puflatsch"
 },
 "DSS_1676300144": {
-"it": "Bullaccia 360°"
+"it": "Bullaccia 360°",
+"de": "Puflatsch 360°"
 },
 "DSS_185068": {
-"it": "Fiè 360°"
+"it": "Fiè 360°",
+"de": "Völs 360°"
 },
 "DSS_2848": {
 "it": "Ciampac 360°"
@@ -318,13 +357,15 @@
 "it": "Belvedere 360°"
 },
 "DSS_1712653034": {
-"it": "Passo Pordoi"
+"it": "Passo Pordoi",
+"de": "Pordoijoch"
 },
 "DSS_2859": {
 "it": "Funslope Pecol"
 },
 "DSS_2855": {
-"it": "Passo Sella"
+"it": "Passo Sella",
+"de": "Sellajoch"
 },
 "DSS_1669054641": {
 "it": "Carezza, König Laurin"
@@ -357,23 +398,27 @@
 "it": "Passo Padon"
 },
 "DSS_1773848339": {
-"it": "Dobbiaco, 3 Zinnen Racing"
+"it": "Dobbiaco, 3 Zinnen Racing",
+"de": "Toblach, 3 Zinnen Racing"
 },
 "DSS_1734604936": {
 "it": "Hasenköpfl 360°"
 },
 "DSS_2329": {
 "it": "Baranci, a monte",
-"en": "Baranci, top station"
+"en": "Baranci, top station",
+"de": "Haunold, Bergstation"
 },
 "DSS_186417": {
 "it": "Signaue"
 },
 "DSS_2354": {
-"it": "Passo Monte Croce"
+"it": "Passo Monte Croce",
+"de": "Kreuzbergpass"
 },
 "DSS_2347": {
-"it": "Monte Elmo"
+"it": "Monte Elmo",
+"de": "Helm"
 },
 "DSS_644867": {
 "it": "Stiergarten"
@@ -382,14 +427,17 @@
 "it": "Padola"
 },
 "DSS_2348": {
-"it": "Croda Rossa"
+"it": "Croda Rossa",
+"de": "Rotwand"
 },
 "DSS_4687414": {
-"it": "Braies"
+"it": "Braies",
+"de": "Prags"
 },
 "DSS_1759933755": {
 "it": "Porzen, a valle",
-"en": "Porzen, base station"
+"en": "Porzen, base station",
+"de": "Porzen, Talstation"
 },
 "DSS_4687415": {
 "it": "Waldheim"
@@ -415,32 +463,37 @@
 },
 "DSS_6393": {
 "it": "Oberholz, a monte",
-"en": "Oberholz, top station"
+"en": "Oberholz, top station",
+"de": "Oberholz, Bergstation"
 },
 "DSS_2915": {
 "it": "Absam-Maierl, a valle",
-"en": "Absam-Maierl, base station"
+"en": "Absam-Maierl, base station",
+"de": "Absam-Maierl, Talstation"
 },
 "DSS_2551": {
 "it": "Obereggen, a valle",
 "en": "Obereggen, base station",
 "l": [
 "8_616"
-]
+],
+"de": "Obereggen, Talstation"
 },
 "DSS_160538476": {
 "it": "Malga Ces"
 },
 "DSS_2926": {
 "it": "Tognola, pista Uno",
-"en": "Tognola, Uno piste"
+"en": "Tognola, Uno piste",
+"de": "Tognola, Piste Uno"
 },
 "DSS_2924": {
 "it": "Pale di San Martino"
 },
 "DSS_1795618214": {
 "it": "Passo Rolle, pista Cimon",
-"en": "Passo Rolle, Cimon piste"
+"en": "Passo Rolle, Cimon piste",
+"de": "Passo Rolle, Piste Cimon"
 },
 "DSS_2918": {
 "it": "Passo Rolle, Cimon della Pala"
@@ -453,7 +506,8 @@
 },
 "DSS_1733651": {
 "it": "Cigolera e Cima Tognola",
-"en": "Cigolera and Cima Tognola"
+"en": "Cigolera and Cima Tognola",
+"de": "Cigolera und Cima Tognola"
 },
 "DSS_2927": {
 "it": "Tognola, Scandola"
@@ -469,7 +523,8 @@
 },
 "DSS_1795617874": {
 "it": "Tognola dal Col Verde",
-"en": "Tognola from Col Verde"
+"en": "Tognola from Col Verde",
+"de": "Tognola vom Col Verde"
 },
 "DSS_11825153": {
 "it": "Punta Ces 2"

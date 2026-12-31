@@ -170,10 +170,11 @@ export function startsFrom(net, lon, lat, { wide = false, around = false } = {})
  *       doubtPistes (Set of piste ids with an old report "closed": only where they save a quarter of an hour),
  *       starts with `here` are a position on the snow, not a place that was chosen; kind 'run': the run under the feet, harder than the limit: down it to where an easier way goes off
  *       kind 'exit' { from, n, d }: where a run ends in the valley, the walk through the village to a lift
+ *       everywhere (true: no destination, the answer holds the time of arrival at every junction)
  *       down (true: riding a lift down is as good as skiing; otherwise only where nothing leads down on skis)
  */
 export function findRoute(net, adj, starts, ends, opts = {}) {
-  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, openPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, doubtPistes = null, down = false } = opts;
+  const { max = 3, depart = 9 * 60, date = null, useHours = false, closed = null, closedPistes = null, openPistes = null, pass = null, prefer = null, preferLifts = null, avoidLifts = null, doubt = null, doubtPistes = null, down = false, everywhere = false } = opts;
   const N = net.nodes.length, S = N, T = N + 1;
   const extra = new Map(), add = (from, x) => { if (!extra.has(from)) extra.set(from, []); extra.get(from).push(x); };
   const on = new Set(starts.filter((s) => s.here && s.kind === 'edge' && s.d <= 30 && s.t * s.e.len > 100).map((s) => s.e.piste)); // whoever is already on a run that is often shut skis on, with or without a report
@@ -248,6 +249,7 @@ export function findRoute(net, adj, starts, ends, opts = {}) {
       }
     }
   }
+  if (everywhere) return { ok: true, time };
   if (cost[T] === Infinity) return { ok: false, blocked: [...blocked] };
   const path = [];
   for (let v = T; v !== S;) { const { u, x } = prev[v]; path.push({ x, t0: time[u], t1: time[v], u, v }); v = u; }

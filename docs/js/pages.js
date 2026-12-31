@@ -4,10 +4,10 @@ import { metres } from './net.js';
 import { liftWindow, locate, project, ridesDown, level } from './router.js';
 import { search, fold, partsOf } from './search.js';
 import { AREAS, RING, DEADLINE, CAUTION, tourLifts } from './tour.js';
-import { t, setLang, getLang, cap, both, pisteKind } from './i18n.js';
+import { t, setLang, getLang, LANGS, cap, both, pisteKind } from './i18n.js';
 import { h, svg, dist, mb, LIFT_ICON } from './ui.js';
 import { iconUrl } from './style.js';
-import { OFFICIAL_PAGE, OFFICIAL_PAGE_IT } from './status.js';
+import { OFFICIAL_PAGES } from './status.js';
 import { PAGES, open, close, redraw, btn, link, linkRow, tile, linkTile, box, quiet, head, cells, row, facts, group, seg, toggle, chipRow, room, rise, showRow, back as returning } from './sheet.js';
 import { startGps, stopGps } from './gps.js';
 import { status, plan, drawRoute, closedNow, inDoubt, runInDoubt, runReport, ringHome } from './plans.js';
@@ -17,13 +17,14 @@ import { eatDetails, eatLinks, reviewsUrl } from './eat.js';
 import { officeDetails, officeLinks, officeSub, officeOf, officesRow } from './offices.js';
 import { weatherRow, wxName, wxSign, camOf, areaHere } from './weather.js';
 import { ON as forecastOn } from './forecast.js';
+import { sunFact } from './sunny.js';
 import { Offline } from './offline.js';
 
 /** set by app.js */
 export const app = { changed() {}, homeChanged() {}, noMap() {}, track() {}, passChanged() {}, shutChanged() {}, langChanged() {}, photo() {}, routeShown() {}, sendSpot() {}, gpsOff() {}, readLink: () => false, grouped: () => false, meetAt() {}, wrong: () => null };
 export const offline = new Offline(() => offline.changed());
 offline.changed = () => {};
-const official = (cls) => (cls === 'tile' ? linkTile : link)(getLang() === 'it' ? OFFICIAL_PAGE_IT : OFFICIAL_PAGE, t('official'), 'out');
+const official = (cls) => (cls === 'tile' ? linkTile : link)(OFFICIAL_PAGES[getLang()], t('official'), 'out');
 
 // ---------------------------------------------------------------- search and choosing a place
 const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chPass', ['tickets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
@@ -47,6 +48,7 @@ PAGES.search = (arg) => {
     const rows = found.map((i) => row({ sign: kindIcon(i), title: itemName(i), sub: itemSub(i), right: i.dist !== null && me ? dist(i.dist) : null, more: false, onclick: () => pick(i) }));
     if (choose && idle && arg.gps) rows.unshift(row({ sign: plainSign('locate'), title: t('myPos'), more: false, attrs: { id: 'pickGps' }, onclick: () => { startGps(); choose({ type: 'gps' }); } }));
     if (!choose && !kinds && /^(sella ?ronda|sella ?r|giro|tour|ronda)/.test(fold(query))) rows.unshift(row({ sign: plainSign('loop'), title: t('sellaronda'), sub: t('showRoute'), attrs: { id: 'toSr' }, onclick: () => open('sellaronda') }));
+    if (choose && idle && arg.rows) rows.unshift(...arg.rows());
     const said = fold(query); if (!choose && !kinds && said.length > 2) for (const a of AREAS.filter((x) => [...both(x), ...both(`s_${x}`)].some((n) => ` ${fold(n)}`.includes(` ${said}`))).reverse()) rows.splice(found[0]?.kind === 'town' ? 1 : 0, 0, row({ sign: plainSign('peaks'), title: areaName(a), sub: cap(t('areaT')), more: false, attrs: { 'data-area': a }, onclick: () => showArea(a) }));
     list.replaceChildren(...(found.like && rows.length === found.length ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
@@ -113,7 +115,7 @@ PAGES.place = ({ i, back }) => {
     const old = r && runInDoubt(rp, r); // of several parts the closed one counts
     const hour = rome().min; if (r?.open && (hour < 480 || hour > 1020)) body.push(box('', 'info', t('repOpenDay'), null, { id: 'pisteStatus' })); // no green tick when the groomers are out
     else body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(r.changed) }))), { id: 'pisteStatus' }) : box('', 'info', t(status.state === 'loading' ? 'statusLoad' : 'repUnknown')),
-      facts([[t('length'), dist(run.reduce((s, x) => s + x.len, 0))], [t('vertical'), `${Math.max(0, Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele))))} m`]]), official());
+      facts([[t('length'), dist(run.reduce((s, x) => s + x.len, 0))], [t('vertical'), `${Math.max(0, Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele))))} m`], !p.freeride && sunFact({ edges: run.flatMap((x) => x.edges), p: i.p })]), official());
   } else {
     const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const plain = ['clinic', 'doctor', 'pharmacy', 'aed', 'rescue', 'firstaid', 'toilets', 'tickets'].includes(o.k); // nobody asks how high these are
@@ -122,6 +124,7 @@ PAGES.place = ({ i, back }) => {
     if (sells) { sub = officeSub(o); names = []; }
     body.push(goTiles(i, sells ? tile(t('passT'), () => open('pass', { back: { ...S.sheet } }), 'ticket') : ['town', 'hamlet', 'hut', 'food'].includes(o.k) && tile(t('homeTown'), () => { setHome(sameItem(homeItem(), i) ? null : i); app.changed(); redraw(); app.homeChanged(); }, sameItem(homeItem(), i) ? 'check' : 'home')));
     if (['pharmacy', 'doctor', 'clinic'].includes(o.k) && placeName(o)) body.push(link(reviewsUrl(o), t('hoursOnMaps'), 'clock', { id: 'reviews' }));
+    if (['hut', 'food', 'bar'].includes(o.k)) { const x = sunFact({ id: i.id, p: i.p }); if (x) body.push(facts([x])); }
     if (food) body.push(eatDetails(o)); else if (sells) body.push(officeDetails(o));
     if (said) body.push(quiet(said));
     if (food) body.push(eatLinks(o)); else if (sells) body.push(officeLinks(o));
@@ -190,10 +193,10 @@ PAGES.directions = () => (S.to ||= homeward(), {
 // ---------------------------------------------------------------- the route found
 function passBox(p, label = 'lastPass') {
   if (!p) return null;
-  const v = { p: p.name, t: hm(p.time) };
+  const v = { p: t(`over_${p.pass}`), t: hm(p.time) };
   if (p.time > DEADLINE) return box('late', 'warn', t('passLate'), t(S.route && (S.route.date !== today() || S.route.depart > rome().min + 20) ? 'passLatePlan' : S.route && !S.route.tour && sameItem(S.routeTo, homeItem()) ? 'passLateHome' : 'passLateText', v), { id: 'passLate' });
   if (p.time > CAUTION) return box('caution', 'warn', t('passCaution', v));
-  return box('good', 'pass', `${t(label)}: ${p.name}, ${hm(p.time)}`, t('before1530'));
+  return box('good', 'pass', `${t(label)}: ${v.p}, ${v.t}`, t('before1530'));
 }
 const downLifts = (r) => [...new Set(r.legs.filter((l) => ridesDown(S.net, l)).map((l) => l.l))];
 /** One step of the way on the map; a way on foot, and the last one to the door, from end to end. */
@@ -250,7 +253,7 @@ PAGES.homepick = (arg = {}) => {
   const back = arg.back ? () => open(arg.back, arg.arg) : null, now = homeItem(), done = (i) => { setHome(i); app.changed(); app.homeChanged(); if (back) back(); else close(); };
   const areas = arg.ring ? RING : AREAS, all = homePlaces();
   return { title: t('homeTown'), sub: t('homeHint'), back, body: [
-    cells(row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),
+    cells(now?.id === 'house' && row({ sign: plainSign('home'), title: now.name, sub: t('houseIs'), attrs: { id: 'homeHouse', 'aria-current': 'true' }, onclick: () => open('house', { house: { n: now.name, p: now.p }, back }) }), row({ sign: plainSign('search'), title: t('homeOther'), attrs: { id: 'homeOther' }, onclick: () => openSearch({ title: t('homeTown'), home: true, back: () => open('homepick', arg), choose: done }) }), now && row({ sign: plainSign('close'), title: t('homeNone'), more: false, onclick: () => done(null) })),
     areas.map((a) => [head(areaName(a)), cells(all.filter((x) => x.a === a).map((x) => row({ sign: plainSign('town'), title: itemName(x.i), more: false, right: now === x.i ? svg('check', 26) : null, attrs: { 'data-home': x.n, 'aria-current': now === x.i ? 'true' : null }, onclick: () => done(x.i) })))])] };
 };
 
@@ -259,7 +262,7 @@ PAGES.pass = (arg = {}) => {
   const back = arg.back ? () => open(arg.back.name, arg.back.arg) : null, now = S.pass, list = S.passes ? S.passes.passes : [];
   const pick = (id) => { S.pass = id; saved.set('pass', id); S.fail = null; app.passChanged(); if (back) back(); else close(); };
   const line = (id, name, sub) => row({ sign: plainSign('ticket'), title: name, sub, more: false, right: now === id ? svg('check', 26) : null, attrs: { 'data-pass': id || 'dss', 'aria-current': now === id ? 'true' : null }, onclick: () => pick(id) });
-  const of = (p) => line(p.id, p[getLang()], `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => { const x = pisteOf(i); return s + (x.freeride || x.foot ? 0 : x.len); }, 0) / 1000)} km`);
+  const of = (p) => line(p.id, passName(p), `${t('liftsN', { n: p.lifts.length })}, ${Math.round(p.pistes.reduce((s, i) => { const x = pisteOf(i); return s + (x.freeride || x.foot ? 0 : x.len); }, 0) / 1000)} km`);
   return { title: t('passT'), sub: S.passes ? S.passes.season : '', back, body: [cells(officesRow({ ...S.sheet })), head(t('passMine')), cells(line(null, 'Dolomiti Superski', t('passAll'))), head(t('passLocal')), cells(list.filter((p) => !p.day).map(of)), list.some((p) => p.day) && [head(t('passDay')), cells(list.filter((p) => p.day).map(of))], quiet(t('passInfo')), passOf() && link(passOf().url, t('passSource'))] };
 };
 
@@ -356,7 +359,7 @@ PAGES.menu = () => ({
   title: t('menu'), body: [
     !standalone && cells(row({ sign: plainSign('phone2'), title: t('install'), sub: t('installWhy'), attrs: { id: 'toInstall' }, onclick: () => open('install', { menu: true }) })), cells(row({ sign: plainSign('friends'), title: t('friends'), sub: t('friendsS'), attrs: { id: 'menuFriends' }, onclick: () => open('friends', { menu: true }) }), row({ sign: plainSign('speed'), title: t('day'), sub: t('dayS'), attrs: { id: 'menuDay' }, onclick: () => open('day', { menu: true }) }), row({ sign: wxSign(), title: wxName(), sub: t('wxS'), attrs: { id: 'menuWeather' }, onclick: () => open('weather', { back: { name: 'menu' } }) })), head(t('offline')), offlineBox(),
     cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), attrs: { id: 'menuPass' }, onclick: () => open('pass', { back: { name: 'menu' } }) }), officesRow({ name: 'menu' }), row({ sign: plainSign('home'), title: homeName() || t('homeNone'), sub: t('homeTown'), attrs: { id: 'menuHome' }, onclick: () => open('homepick', { back: 'menu' }) })),
-    group(t('language'), seg('lang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
+    group(t('language'), seg('lang', LANGS, getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); })),
     cells(toggle('gpsUse', S.gps !== 'off', t('gpsUse'), t('gpsPrivate'), (v) => { if (v) startGps(); else { stopGps(); app.gpsOff(); } redraw(); }), toggle('solid', saved.get('solid'), t('solid'), t('solidS'), (v) => { saved.set('solid', v || null); app.changed(); redraw(); }), row({ sign: plainSign('key'), title: t('legend'), attrs: { id: 'btnLegend' }, onclick: () => open('legend') }), row({ sign: plainSign('peaks'), title: t('areas'), attrs: { id: 'btnAreas' }, onclick: () => open('areas') }), row({ sign: plainSign('mistake'), title: t('wrongT'), sub: t('wrongS'), attrs: { id: 'menuWrong' }, onclick: () => open('wrong', { back: () => open('menu') }) }), row({ sign: plainSign('info'), title: t('aboutT'), attrs: { id: 'btnAbout' }, onclick: () => open('about', { menu: true }) }))],
 });
 PAGES.areas = () => {
@@ -373,14 +376,14 @@ PAGES.legend = () => {
 /** What has to be read once, in one place. Where the data come from, with the full credits, has a page of its own. */
 PAGES.about = (arg = {}) => ({ title: t('aboutT'), back: arg.menu && (() => open('menu')), body: [
   h('ul', { class: 'cells', id: 'safety' }, [t('signsFirst'), t('closing'), t('introLaw')].map((x) => h('li', { class: 'pad' }, x)), h('li', {}, linkRow('https://bollettini.aineva.it/', t('avalancheLink'), 'AINEVA'))),
-  cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) })), quiet(t('notOfficial'))] });
+  cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) }), row({ sign: plainSign('home'), title: t('housesT'), sub: t('housesS'), attrs: { id: 'btnHouses' }, onclick: () => open('houses') })), quiet(t('notOfficial'))] });
 PAGES.licences = (arg = {}) => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), osm = () => ['© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'], hub = () => [' / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'], from = (what, ...x) => h('li', { class: 'pad' }, h('b', {}, what), h('span', { class: 'mute src' }, x));
-  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), forecastOn && from(t('weather'), `${t('basedOn')} `, a('https://www.met.no/en', 'MET Norway'), ' (', a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), ')'), from('Webcam', 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
+  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), forecastOn && from(t('weather'), `${t('basedOn')} `, a('https://www.met.no/en', 'MET Norway'), ' (', a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), ')'), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
     from(t('srcPhoto'), 'Contains modified Copernicus Sentinel data 2026', `. ${t('photoNote')}. `, 'Provincia Autonoma di Bolzano 2023 (CC0), Provincia Autonoma di Trento 2015 (CC BY 4.0)'),
     from(t('srcRelief'), a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0, doi:10.13127/tinitaly/1.1); BEV, Land Kärnten, Land Salzburg, Regione Lombardia (CC BY 4.0); produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
     from(t('srcCode'), a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), ', a('https://github.com/paulmillr/noble-secp256k1', 'noble-secp256k1'), ' (MIT), Noto Sans (SIL OFL 1.1)'))] };
 };
 const introDone = () => { saved.set('intro', 1); close(); if (S.net && app.readLink()) return; if (inSafari) open('install'); else if (['partial', 'unknown'].includes(offline.map.state)) offline.offer = true; offline.changed(); }; // next: put it on the Home Screen, or download; tapped before the list of files was there, the page comes a moment later
 PAGES.install = (arg = {}) => ({ title: t(standalone ? 'offline' : 'install'), sub: standalone ? null : t('installWhy'), back: arg.menu && (() => open('menu')), body: [!standalone && install(), !inSafari && !arg.menu && [!standalone && head(t('offline')), offlineBox()]], foot: !arg.menu && btn('main', t('toTheMap'), close, 'peaks') });
-PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', [['en', 'English'], ['it', 'Italiano']], getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });
+PAGES.intro = () => ({ title: t('introT'), close: introDone, body: [box('', 'warn', t('signsFirst'), t('introPlan')), cells(row({ sign: plainSign('ticket'), title: passName(), sub: t('passT'), onclick: () => open('pass', { back: { name: 'intro' } }) })), group(t('language'), seg('introLang', LANGS, getLang(), (l) => { setLang(l); saved.set('lang', l); app.langChanged(); redraw(); }))], foot: btn('main', t('introOk'), introDone, 'check', { id: 'introOk' }) });

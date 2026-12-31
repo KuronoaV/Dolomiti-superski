@@ -1,6 +1,6 @@
 // The picture of the day or the season to share. It is made while the page opens, so that the tap on the button goes straight to the phone's own share sheet.
 import { S, saved, skiDay } from './core.js';
-import { t, getLang } from './i18n.js';
+import { t, getLang, locale } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { PAGES, open, redraw, btn, toggle } from './sheet.js';
 import { kmh } from './tally.js';
@@ -8,9 +8,9 @@ import { sum } from './season.js';
 import { allDays, wayDone, dayFigures, count, nice } from './day.js';
 import { paint, onPistes, around, W, H } from './card.js';
 
-const MARMOLADA = 3343, EVEREST = 8849, comma = (n) => n.toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const MARMOLADA = 3343, EVEREST = 8849, comma = (n) => n.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 let made = null, making = null, withWay = saved.get('cardWay') ?? true; // made: { key, url, file }
-const long = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const long = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const km = (m) => (m >= 9950 ? [count(m / 1000), 'km'] : dist(m).split(' '));
 /** How often the height of a mountain everybody knows; nothing for a day on the practice slope. */
 const times = (down, height, key) => (down >= height * 1.1 ? t(key, { x: comma(down / height) }).split('|') : null);

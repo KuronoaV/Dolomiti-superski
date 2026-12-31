@@ -41,7 +41,7 @@ export const placeOf = (i) => (i.type === 'gps' ? (S.pos ? { type: 'gps', p: [S.
 /** With every new position: is this person sitting on a lift? */
 export function checkRide() { S.ride = S.net ? seated(S.net, S.ride, S.trail) : null; }
 /** Where a way from "my position" begins, and in how many minutes. Nobody can get off in the air: on a lift it is the next station. */
-function fromHere() {
+export function fromHere() {
   const ride = S.pos && !stale() ? S.ride : null, q = ride && S.net.nodes[ride.node];
   return ride ? { ride, start: { type: 'gps', p: [q.lon, q.lat], z: q.ele }, wait: Math.ceil(ride.left) } : { ride: null, start: placeOf({ type: 'gps' }), wait: 0 };
 }

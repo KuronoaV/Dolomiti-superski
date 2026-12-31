@@ -1,5 +1,5 @@
 // Friends on the map: only while it is switched on, only for those who have the group's code. Positions of others live in memory and are never written down.
-import { S, $, saved, standalone, ios, stale, rome, hm, niceStamp, plainSign, skiDay, kindIcon, itemName, itemSub } from './core.js';
+import { S, $, saved, standalone, ios, stale, rome, hm, niceStamp, plainSign, skiDay, kindIcon, itemName, itemSub, eatOf } from './core.js';
 import { metres } from './net.js';
 import { t, cap } from './i18n.js';
 import { h, svg, dist } from './ui.js';
@@ -10,6 +10,10 @@ import { readCode, showCode, random, openRoom, Lines, Post, newGroup, gone, hell
 import { takeMe, nearText, placeWords, openSearch } from './pages.js';
 import { pocket, movedAway } from './nav.js';
 import { figures, endOfDay, offRow } from './day.js';
+import { fromHere, options } from './plans.js';
+import { project } from './router.js';
+import { between } from './between.js';
+import { season } from './eat.js';
 import { say } from './voice.js';
 
 const KEEP = 3 * 3600, MOST = 40, DAY = 86400; // the last position lives three hours
@@ -25,7 +29,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export const sharing = () => friends.state !== 'off';
 const SEASON = 240 * DAY, pause = (ms) => new Promise((r) => setTimeout(r, ms)), enterRoom = (g) => openRoom(g.code, g.me, skiDay(), { boss: g.a, chair: g.chair });
 /** Whole signs only: an emoji cut in half would stop every message with the name in it. */
-const clean = (s, most = 16) => { let out = ''; for (const c of String(s ?? '').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()) { if (out.length + c.length > most) break; out += c; } return out.trim(); };
+export const clean = (s, most = 16) => { let out = ''; for (const c of String(s ?? '').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()) { if (out.length + c.length > most) break; out += c; } return out.trim(); };
 const num = (x, lo, hi) => (typeof x === 'number' && x >= lo && x <= hi ? x : null);
 const COLORS = ['#b0126f', '#0b6b3a', '#6a2fc0', '#a34700', '#00657a', '#8a1c1c', '#3c4a9e', '#5d5a00'];
 const worn = new Map(); // phone -> colour: nobody has the colour of another friend as long as there are enough of them
@@ -49,7 +53,7 @@ async function heard(room, from, n, made) {
   const time = Math.min(n.t * 1000, Date.now()), end = (num(n.u, 0, 1e11) || 1e11) * 1000;
   if (Date.now() - time > KEEP * 1000 || Date.now() >= end || (!was && friends.list.size >= MOST)) return;
   const lon = num(n.p?.[0], -180, 180), lat = num(n.p?.[1], -90, 90), here = lon !== null && lat !== null, name = clean(n.n) || '?';
-  friends.list.set(from, { id: from, k, name, made, end, time: here || !was?.p ? time : was.time, p: here ? [lon, lat] : was?.p || null, acc: here ? num(n.p[2], 0, 1e5) : was?.acc, z: here ? num(n.p[3], -500, 9000) : was?.z, lift: here ? num(n.l, 0, 1e5) : was?.lift });
+  friends.list.set(from, { id: from, k, name, made, end, time: here || !was?.p ? time : was.time, p: here ? [lon, lat] : was?.p || null, acc: here ? num(n.p[2], 0, 1e5) : was?.acc, z: here ? num(n.p[3], -500, 9000) : was?.z, lift: here ? num(n.l, 0, 1e5) : was?.lift, max: [1, 2, 3].includes(n.d) ? n.d : null });
   const g = group(); if (g?.late?.n.includes(name)) keep({ ...g, late: { ...g.late, n: g.late.n.filter((x) => x !== name) } }); // has the new code
   if (!was && made * 1000 > told && !(k && seen.has(k))) toast(t('joined', { n: name }));
   if (same(name, g?.name) && twin !== name && made * 1000 > friends.since + 30000) { twin = name; toast(t('twins', { n: name }), 9000); } // both are sharing: two people, or two phones
@@ -78,7 +82,7 @@ async function send() {
   if ((!p && (before || sent.p)) || age > KEEP) return; // after a restart the relays still have the last position, with its age: nothing takes its place
   sent = { time: Date.now(), p: p || sent.p, at };
   const done = () => { if (mine !== lines || no !== tried) return; if (p) friends.sentAt = at; set('on'); }; // only the newest note counts
-  if (await mine.send({ v: 1, n: g.name, t: Math.round(at / 1000), u: Math.round(g.until / 1000), p: p && [+p[0].toFixed(5), +p[1].toFixed(5), Math.round(S.pos.accuracy), S.pos.ele === null ? null : Math.round(S.pos.ele)], ...(p && S.ride && { l: S.ride.lift.id }), ...mine.mark }, Math.round(Math.max(60, Math.min(KEEP - age, left))))) done();
+  if (await mine.send({ v: 1, n: g.name, t: Math.round(at / 1000), u: Math.round(g.until / 1000), p: p && [+p[0].toFixed(5), +p[1].toFixed(5), Math.round(S.pos.accuracy), S.pos.ele === null ? null : Math.round(S.pos.ele)], ...(p && S.ride && { l: S.ride.lift.id }), d: S.max, ...mine.mark }, Math.round(Math.max(60, Math.min(KEEP - age, left))))) done();
   else if (mine === lines && no === tried) { mine.got = done; set('quiet'); }
 }
 const set = (state) => { if (friends.state !== state) { friends.state = state; show(); } };
@@ -297,7 +301,27 @@ PAGES.meet = ({ i, back } = {}) => {
   after: (el, first) => { if (first && inside) { S.follow = false; friends.changed(); S.map?.fly(m.p, 14, room()); } } };
 };
 /** from: the page where the time is being chosen; it keeps its time. */
-const pickMeet = (from) => openSearch({ title: t('meetWhere'), back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
+const pickMeet = (from) => openSearch({ title: t('meetWhere'), rows: () => (everyone().length > 1 ? [row({ sign: plainSign('friends'), title: t('bestT'), sub: t('bestS'), attrs: { id: 'bestPlace' }, onclick: () => { best = null; open('best', { from }); } })] : []), back: () => open(from ? 'meet' : 'friends', from), first: ['hut', 'food', 'bar'], home: true, choose: (i) => (from ? open('meet', { ...from, i }) : meetAt(i)) });
+/** Who can be counted: whoever has a fresh position, on a lift from its next station on. */
+function everyone() {
+  const me = S.pos && !stale() ? fromHere() : null, out = me ? [{ name: t('you'), from: me.start, wait: me.wait, max: S.max }] : [];
+  for (const f of shown()) if (f.p && !old(f)) { const l = f.lift === null || f.lift === undefined ? null : S.net.lifts[f.lift], x = l && project(l.line, ...f.p), top = l && S.net.nodes[l.b]; out.push({ name: f.name, max: f.max || S.max, ...(x && x.d < 150 ? { from: { type: 'gps', p: [top.lon, top.lat], z: top.ele }, wait: Math.ceil((1 - x.t) * l.min) } : { from: { type: 'gps', p: f.p, z: f.z ?? undefined }, wait: 0 }) }); }
+  return out;
+}
+let best = null; // { job } while it is worked out, then the answer of between()
+/** The hut that the last of the group reaches soonest: three of them, with everybody's minutes. */
+PAGES.best = ({ from } = {}) => {
+  const all = everyone(), missing = shown().filter((f) => !f.p || old(f)).map((f) => f.name), at = rome();
+  if (!best) {
+    const job = {}; best = { job }; const open_ = S.index.filter((i) => ['hut', 'food', 'bar'].includes(i.kind) && i.name && i.near < 250 && !season(eatOf(S.pois[i.id]))?.shut);
+    setTimeout(() => between(S.net, S.adj, all, open_, options(at.date, at.min), { rest: () => new Promise((r) => { setTimeout(r, 0); }) }).catch(() => ({ ok: true, best: [] })).then((x) => { if (best?.job === job) { best = x; redraw(); } }), 60);
+  }
+  const back = () => { best = null; pickMeet(from); };
+  return { title: t('bestT'), sub: t('bestS'), back, body: [
+    best.job ? box('', 'refresh', t('bestWork')) : !best.ok ? box('caution', 'warn', '', t('bestFar', { n: best.who }), { id: 'bestNone' }) : !best.best.length ? box('caution', 'warn', '', best.who ? t('bestStuck', { n: best.who }) : t('bestNone'), { id: 'bestNone' })
+      : cells(best.best.map((x) => row({ cls: 'tallrow', sign: kindIcon(x.i), title: itemName(x.i), sub: cap(x.each.map((e) => `${e.name} ${e.min} ${t('min')}`).join(', ')), right: `${x.last} ${t('min')}`, attrs: { 'data-best': x.i.name }, onclick: () => { meetAt(x.i, () => open('best', { from })); meetTime = hm(Math.min(Math.ceil((rome().min + x.last + 2) / 5) * 5, 23 * 60 + 55)); redraw(); } }))),
+    missing.length > 0 && quiet(t('bestWithout', { n: missing.join(', ') }))] };
+};
 let rankBy = 'top';
 const rankValue = (k, v) => (!v ? '–' : k === 'top' ? `${v} km/h` : k === 'runs' ? String(v) : k === 'dist' ? dist(v) : `${Math.round(v)} m`);
 function rows() { const g = group(), since = (x) => (x.me ? g.joined : came.get(x.k)) || 0, f = g.rank ? readFigures(pack(figures())) : null, all = [...(g.rank ? [{ k: 'me', me: true, n: g.name, f, made: now() }] : []), ...[...others().values()].filter((x) => x.f)]; return all.filter((r) => !all.some((x) => x !== r && same(x.n, r.n) && x.made > r.made + 600 && r.made < since(x) && (x.f?.dist || 0) >= (r.f?.dist || 0))); }
@@ -352,7 +376,7 @@ export async function sendSpot() {
 }
 /** An invitation or a place in the address. The part after # never reaches a server; it is taken out of the address at once, before the first page adds an entry to the history. */
 let asked = '';
-function take() { if (/^#[gpr]=/i.test(location.hash)) { asked = location.hash; history.replaceState(history.state, '', location.pathname + location.search); } }
+function take() { if (/^#[ghpr]=/i.test(location.hash)) { asked = location.hash; history.replaceState(history.state, '', location.pathname + location.search); } }
 take();
 /** A link was tapped and its page is not open yet. */
 export const linked = () => !!asked;

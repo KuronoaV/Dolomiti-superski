@@ -103,7 +103,7 @@ export function svg(name, size = 28, stroke = 2.2) {
   t.innerHTML = `<svg viewBox="${(OFF[name] || [0, 0]).join(' ')} 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.info}</svg>`;
   return t.content.firstChild;
 }
-const comma = (s) => (getLang() === 'it' ? s.replace('.', ',') : s);
+const comma = (s) => (getLang() === 'en' ? s : s.replace('.', ','));
 export const dist = (m) => (m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${comma((m / 1000).toFixed(m < 9950 ? 1 : 0))} km`);
 export const mb = (n) => `${Math.max(1, Math.round(n / 1e6))}\u00a0MB`;
 

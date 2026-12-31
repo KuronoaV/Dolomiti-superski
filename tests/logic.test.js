@@ -2,21 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { net, adj, find, index, DAY } from './helpers.js';
-import { T, t } from '../docs/js/i18n.js';
+import { T, t, LANGS } from '../docs/js/i18n.js';
 import { search, partsOf } from '../docs/js/search.js';
 import { readCode, spell } from '../docs/js/relay.js';
 import { rome, hm, nextDay, plannedStart } from '../docs/js/time.js';
 import { Tracker } from '../docs/js/guide.js';
 import { metres } from '../docs/js/net.js';
 import { planRoute, planSellaronda } from '../docs/js/plan.js';
-import { missedLift, passCheck } from '../docs/js/tour.js';
+import { missedLift, passCheck, PASSES } from '../docs/js/tour.js';
 import { Status, parse, url, doubtful, oldRunReport, hoursOf } from '../docs/js/status.js';
 import { boardTime } from '../docs/js/router.js';
 
-test('English and Italian have the same texts and placeholders', () => {
-  assert.deepEqual(Object.keys(T.it).sort(), Object.keys(T.en).sort());
+test('English, Italian and German have the same texts and placeholders', () => {
+  assert.deepEqual(LANGS.map(([l]) => l), Object.keys(T));
   const holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
-  for (const k of Object.keys(T.en)) { assert.ok(T.it[k].length, k); assert.equal(holes(T.it[k]), holes(T.en[k]), k); }
+  for (const k of Object.keys(T.en)) for (const l of ['it', 'de']) { assert.ok(T[l][k]?.length, `${l} ${k}`); assert.equal(holes(T[l][k]), holes(T.en[k]), `${l} ${k}`); assert.equal(Array.isArray(T[l][k]) ? T[l][k].length : String(T[l][k]).split('|').length, Array.isArray(T.en[k]) ? T.en[k].length : String(T.en[k]).split('|').length, `${l} ${k}`); }
+  for (const { id } of PASSES) assert.ok(T.de[`over_${id}`], id);
   const js = readdirSync(new URL('../docs/js/', import.meta.url)).map((f) => readFileSync(new URL(`../docs/js/${f}`, import.meta.url), 'utf8')).join('\n');
   for (const [, k] of js.matchAll(/\bt\('([\w-]+)'(?=[,)])/g)) assert.ok(T.en[k] !== undefined, `missing text: ${k}`);
 });
