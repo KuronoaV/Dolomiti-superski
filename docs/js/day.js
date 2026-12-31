@@ -75,21 +75,24 @@ export function tracker(el, stop) {
 }
 /** The figures of the day, for the ranking of the group. */
 export const figures = () => (S.net ? now().figures() : {});
+/** For the picture to share. */
+export const dayFigures = () => now().figures(), wayDone = () => trace.lines;
 export const topSpeed = () => { const x = now(); return x.top ? `${kmh(x.top)} km/h` : ''; };
 const way = (x) => (x.dist < 5 ? '0 m' : dist(x.dist));
 const long = (s) => (s < 3600 ? `${Math.round(s / 60)} ${t('min')}` : `${Math.floor(s / 3600)} h ${String(Math.round(s / 60) % 60).padStart(2, '0')}`);
 
-const count = (n) => Math.round(n).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB');
-const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const count = (n) => Math.round(n).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB');
+export const nice = (d, week = true) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { ...(week && { weekday: 'short' }), day: 'numeric', month: 'short', timeZone: 'UTC' });
 let sure = 0;
 /** What cannot be undone asks for a second tap within five seconds. */
 const twice = (id, ask, label, act) => btn('', t(Date.now() - sure < 5000 ? ask : label), () => { if (Date.now() - sure > 5000) { sure = Date.now(); redraw(); setTimeout(() => redraw('day'), 5100); return; } sure = 0; act(); redraw(); }, 'undo', { id });
 const fromZero = () => { tally = new Tally(null); reset = true; saved.set('day', null); trace.clear(); drawTrace(true); };
-function dayBody() {
+function dayBody(arg) {
   const x = now(), any = !!(x.top || x.dist || x.lifts), v = speedNow(x);
   return [
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, t('topSpeed')), h('b', { class: 'speed', id: 'topSpeed' }, x.top ? `${kmh(x.top)} km/h` : '–'), x.topAt ? h('span', { class: 'small' }, t('atTime', { t: hm(rome(new Date(x.topAt)).min) })) : null)),
     facts([[t('nowT'), v === null ? '' : `${v} km/h`], [t('runsT'), any ? String(x.runs) : ''], [t('skied'), any ? way(x) : ''], [t('downT'), any ? `${Math.round(x.down)} m` : ''], [t('liftsT'), any ? String(x.lifts) : ''], [t('skiTime'), any ? long(x.ski) : '']]),
+    x.dist >= 300 && btn('', t('shareIt'), () => open('card', { menu: arg.menu }), 'share', { id: 'dayShare' }),
     S.track ? !any && box('', 'info', '', t('dayWait')) : btn('main', t('trackGo'), () => { track(); if (S.track) $('btnClose')?.click(); else redraw(); }, 'play', { id: 'dayGo' }),
     cells(offRow(S.track?.until)),
     saved.get('group') && !saved.get('group').out && cells(row({ sign: plainSign('cup'), title: t('rankT'), sub: t('rankS'), attrs: { id: 'dayRank' }, onclick: () => open('rank', { day: true }) })),
@@ -99,18 +102,19 @@ function dayBody() {
     any && twice('dayReset', 'daySure', 'dayReset', fromZero)];
 }
 /** All days so far, today's too. */
-const allDays = () => withDay(readDays(saved.get('season')), skiDay(), now().figures());
+export const allDays = () => withDay(readDays(saved.get('season')), skiDay(), now().figures());
 function seasonBody(arg, show) {
   const all = allDays(), list = winters(all), winter = list.includes(arg.winter) ? arg.winter : list[0] || winterOf(skiDay()), x = sum(all, winter);
   return [
     list.length > 1 && chipRow('winters', list.map((w) => [w, w]), winter, (w) => show({ winter: w })),
     h('div', { class: 'box top' }, h('div', {}, h('span', { class: 'small' }, `${t('daysT')} ${winter}`), h('b', { class: 'speed', id: 'skiDays' }, String(x.days)))),
     x.days ? facts([[t('skied'), `${count(x.dist / 1000)} km`], [t('downT'), `${count(x.down)} m`], [t('runsT'), count(x.runs)], [t('liftsT'), count(x.lifts)], [t('skiTime'), long(x.ski)], [t('topSpeed'), x.top ? `${kmh(x.top)} km/h` : '']]) : box('', 'info', '', t('winterWait')),
+    x.days > 0 && btn('', t('shareIt'), () => open('card', { menu: arg.menu, season: true, winter }), 'share', { id: 'seasonShare' }),
     x.days > 0 && cells(x.list.map(([d, f]) => h('div', { class: 'item', 'data-day': d }, h('span', { class: 't' }, h('b', {}, nice(d)), h('small', {}, [dist(f.dist), `${count(f.down)} m`, `${f.runs} ${t(f.runs === 1 ? 'runOne' : 'runMany')}`].join(', '))), h('span', { class: 'r' }, f.top ? `${kmh(f.top)} km/h` : '')))),
     quiet(t(ios && !standalone ? 'winterSafari' : 'winterKeep')),
     x.days > 0 && twice('seasonReset', 'winterSure', 'winterReset', () => { saved.set('season', Object.fromEntries(Object.entries(readDays(saved.get('season'))).filter(([d]) => winterOf(d) !== winter))); if (winter === winterOf(skiDay())) fromZero(); })];
 }
 PAGES.day = (arg = {}) => {
   const show = (more) => { sure = 0; S.sheet.arg = { ...arg, ...more }; redraw(); };
-  return { title: t(arg.season ? 'winterT' : 'day'), back: arg.menu ? () => open('menu') : null, body: [seg('dayOrSeason', [['day', t('today')], ['season', t('winterS')]], arg.season ? 'season' : 'day', (v) => show({ season: v === 'season' })), arg.season ? seasonBody(arg, show) : dayBody()] };
+  return { title: t(arg.season ? 'winterT' : 'day'), back: arg.menu ? () => open('menu') : null, body: [seg('dayOrSeason', [['day', t('today')], ['season', t('winterS')]], arg.season ? 'season' : 'day', (v) => show({ season: v === 'season' })), arg.season ? seasonBody(arg, show) : dayBody(arg)] };
 };

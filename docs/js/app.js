@@ -16,6 +16,7 @@ import './eat.js';
 import './tap.js';
 import { say, unlock } from './voice.js';
 import { friends, sharing, phase, again, chalk, newEnd, grouped, meetAt, meetLine, moved as shareMoved, beat as shareBeat, awake, resume, readLink, linked, sendSpot, stop as stopSharing, show as showFriends } from './friends.js';
+import './share.js';
 import { counted, keep as keepDay, topSpeed, day, track, trackOn, trackBeat, untrack, tracker, drawTrace } from './day.js';
 
 setLang(saved.get('lang') || ((navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en'));
