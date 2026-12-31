@@ -125,7 +125,8 @@ export function planRoute(net, adj, from, to, opts) {
   if (!r && !attempt(anyhow)) {
     // Not even without any limit: the piste next to one end is on its own (a practice slope, a gap in the map). Then the others within 300 m count, with the rest on foot.
     const s = from.type === 'lift' || from.type === 'piste' ? sets : (m) => [wider(net, from, startsFrom(net, ...from.p).starts, m, true)], e = to.type === 'poi' || to.type === 'spot' ? endsFor(net, to, true) : ends;
-    const other = [[sets, e], [s, ends], [s, e]].find((x) => { way = x; return attempt(anyhow); });
+    const town = { ...to, kind: 'town' }, last = to.kind === 'house' && to.village ? [endsFor(net, town), busStations(net, town)].map((x) => [sets, x]) : []; // a hotel in Innichen, from the Helm: down to a valley station near it, and on with the ski bus
+    const other = [[sets, e], [s, ends], [s, e], ...last].find((x) => { way = x; return attempt(anyhow); });
     if (other) r = skiFirst(net, attempt); else way = [sets, every];
   } else if (!r) way = [sets, every]; // why not: with every way to arrive
   if (r) return finish(net, r.legs, { depart: min, arrive: r.arrive, useHours, date, byLift: opts.quiet ? null : whyDown(net, r, attempt, max) }, max);

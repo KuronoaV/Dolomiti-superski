@@ -472,10 +472,15 @@ test('the link of a hut leads to the same door as the hut on the map, within the
   } assert.ok(n > 80, String(n));
   const top = net.nodes[net.lifts.find((x) => x.name === 'Falzarego - Lagazuoi').b], r = planRoute(net, adj, { type: 'gps', p: [top.lon, top.lat], z: top.ele }, house([11.9984, 46.5531], 1985), { max: 2, date: DAY, min: 660 }); connected(r, 2, 'Lagazuoi → Scotoni'); assert.ok(r.arrive - 660 < 30, `${Math.round(r.arrive - 660)} min`); arrives(r, house([11.9984, 46.5531]), 'Scotoni', 60);
 });
-test('a house counts where one gets to it from the pistes: in the village, with a short bus ride, but not beside a practice slope or in another valley', () => {
-  for (const [n, yes] of [['Selva', 1], ['Corvara', 1], ['Arabba', 1], ['Canazei', 1], ['Moena', 1], ['Bruneck', 1], ['San Vigilio', 1], ['Cavalese', 1], ['Toblach', 0], ['Brixen', 0], ['Völs am Schlern', 0], ['Welsberg', 0], ['Kastelruth', 0]]) { const i = T(n); assert.equal(reachable(net, adj, house(i.p, i.z)), !!yes, n); if (yes) assert.ok(reachable(net, adj, house(i.p, undefined)), `${n}, height unknown: not taken for sea level`); }
+test('a house counts where one gets to it from the pistes: in the village, with a short bus ride, beside a small area of its own, but not down in a valley without lifts', () => {
+  for (const [n, yes] of [['Selva', 1], ['Corvara', 1], ['Arabba', 1], ['Canazei', 1], ['Moena', 1], ['Bruneck', 1], ['San Vigilio', 1], ['Cavalese', 1], ['Misurina', 1], ['Padola', 1], ['Toblach', 1], ['Brixen', 0], ['Völs am Schlern', 0], ['Klobenstein', 0]]) { const i = T(n); assert.equal(reachable(net, adj, house(i.p, i.z)), !!yes, n); if (yes) assert.ok(reachable(net, adj, house(i.p, undefined)), `${n}, height unknown: not taken for sea level`); }
 });
 test('no way home at all is told apart from one that is only too late', () => {
   const o = { max: 3, date: DAY, min: 11 * 60 }; for (const n of ['Brixen', 'Völs am Schlern']) assert.ok(apart(wayHome(net, adj, lift('Ciampinoi'), T(n), o)), n); assert.ok(apart(wayHome(net, adj, lift('Ciampinoi'), T('Cortina'), o)), 'only with the bus'); assert.ok(!apart(wayHome(net, adj, lift('Ciampinoi'), T('Arabba'), o)));
   const late = wayHome(net, adj, lift('Burz'), T('Selva'), { ...o, min: 16 * 60 + 20 }); assert.ok(!late.ok && !apart(late), JSON.stringify(late));
+});
+test('to a hotel in a village that no piste joins with this side: down to a valley station near it, and on with the ski bus', () => {
+  const o = { max: 3, date: DAY, min: 660 }, c = T('Cortina'), i = T('San Candido'), east = { ...house([c.p[0] + 350 / 76500, c.p[1]], c.z), village: true }, inn = { ...house(i.p, i.z), village: true };
+  const w = planRoute(net, adj, lift('Pomedes'), east, o); connected(w, 3, 'Tofane → a hotel in the east of Cortina'); arrives(w, east, 'Cortina', 2000); const h = planRoute(net, adj, lift('Signaue'), inn, o); connected(h, 3, 'Helm → a hotel in Innichen'); arrives(h, inn, 'Innichen', 4000);
+  assert.equal(planRoute(net, adj, lift('Pomedes'), { ...east, village: false }, o).ok, false, 'not to a house that stands alone'); assert.ok(apart(wayHome(net, adj, lift('Ciampinoi'), inn, o)));
 });

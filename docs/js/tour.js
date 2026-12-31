@@ -273,8 +273,8 @@ export function doorsOf(net, adj, place) {
   if (lifts.size < ALONE && ends.length && (place.type === 'poi' || place.kind === 'house') && !['town', 'hamlet', 'peak', 'pass', 'bivouac'].includes(place.kind)) { const all = nearby(net, { ...place, kind: 'town' }), more = leading(net, adj, all); if (more.size > lifts.size) { ends = all; lifts = more; village = true; } }
   const out = { ends, lifts, village }; DOORS.set(place, out); return out;
 }
-/** Can the day end there on skis, on foot or with a short ride on the ski bus? */
-export const reachable = (net, adj, place) => doorsOf(net, adj, place).lifts.size >= ALONE;
+/** Can the day end there on skis, on foot or with a short ride on the ski bus? A small area of its own is enough (Misurina has two lifts). */
+export const reachable = (net, adj, place) => doorsOf(net, adj, place).lifts.size > 0;
 
 /** Time of the last pass on the way home from here, on the slow, safe estimate. */
 export function homeCheck(net, adj, starts, ends, opts) {
