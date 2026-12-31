@@ -2,11 +2,11 @@
 import { S, plainSign, pisteSign, kindIcon, itemName, itemSub, areaName, stale } from './core.js';
 import { t, cap, both } from './i18n.js';
 import { h, svg, dist } from './ui.js';
-import { PAGES, open, close, redraw, toast, btn, box, quiet, cells, group, row, seg, toggle, room } from './sheet.js';
+import { PAGES, open, close, redraw, isOpen, toast, btn, box, quiet, cells, group, row, seg, toggle, room } from './sheet.js';
 import { WHAT, write, read, tail } from './report.js';
 import { wayDone } from './day.js';
 import { app, showItem } from './pages.js';
-import { pass, base, links } from './friends.js';
+import { pass, base, links, onMap } from './friends.js';
 
 let form = null; // { of, what, right, more, here, way }
 const kindOf = (i) => (i && WHAT[i.type] ? i.type : 'none'), fresh = (i) => ({ of: i, what: null, right: null, more: '', here: null, way: null });
@@ -49,6 +49,6 @@ PAGES.report = ({ r }) => {
 };
 links.r = (x) => {
   const r = read(x); if (!r) return false; open('report', { r }); const at = r.here || r.at, lines = r.way.length ? r.way : null; S.follow = false; app.changed();
-  if (S.map && (lines || at)) { S.map.setPicked(lines, at ? at.slice(0, 2) : null); if (lines) S.map.fit([...lines.flat(), ...(at ? [at.slice(0, 2)] : [])], room()); else S.map.fly(at.slice(0, 2), 15.5, room()); }
+  if (lines || at) onMap(() => { if (!isOpen('report')) return; S.map.setPicked(lines, at ? at.slice(0, 2) : null); if (lines) S.map.fit([...lines.flat(), ...(at ? [at.slice(0, 2)] : [])], room()); else S.map.fly(at.slice(0, 2), 15.5, room()); });
   return true;
 };

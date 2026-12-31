@@ -334,6 +334,8 @@ export function show() {
 export const base = () => new URL('.', location.href).href.split('#')[0];
 /** Links of other parts of the app: letter -> what opens them. */
 export const links = {};
+/** What a link shows on the map: at once, or as soon as the map is there. A link that starts the app is read long before. */
+export const onMap = (draw) => { if (S.mapState === 'ready') draw(); else friends.next = draw; };
 /** The phone opens its share sheet, or copies, only directly after a tap. If that was too long ago because the position had to be found first, a page asks for one more. */
 export async function pass(text, title = t('spotSend')) {
   if (navigator.share) { try { await navigator.share({ text }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return ''; } }

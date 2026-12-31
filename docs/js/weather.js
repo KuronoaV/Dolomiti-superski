@@ -3,7 +3,7 @@
 import { S, saved, around, areaShort, plainSign, rome, hm, today } from './core.js';
 import { metres } from './net.js';
 import { AREAS } from './tour.js';
-import { POINTS, url, parse, cold } from './forecast.js';
+import { ON, POINTS, url, parse, cold } from './forecast.js';
 import { loadJson } from './store.js';
 import { t, getLang } from './i18n.js';
 import { h, svg } from './ui.js';
@@ -14,10 +14,10 @@ const KEEP = 24 * 3600e3, good = (x) => !!x && Number.isFinite(x.at) && Array.is
 // ---------------------------------------------------------------- what is known, and asking for it
 const got = new Map(Object.entries(saved.get('meteo') || {}).filter(([a, x]) => POINTS[a] && good(x))), failed = new Map(), asking = new Map();
 /** The forecast of an area that can still be read: made less than a day ago. */
-export const forecast = (area) => { const x = got.get(area); return x && Date.now() - x.at < KEEP ? x : null; };
+export const forecast = (area) => { const x = got.get(area); return ON && x && Date.now() - x.at < KEEP ? x : null; };
 /** Asked again only when the source says that there may be news, and never by itself. */
 export function ask(area) {
-  const x = got.get(area); if (asking.has(area) || !navigator.onLine || (x && Date.now() < x.until) || Date.now() - (failed.get(area) || 0) < 60000) return asking.get(area) || Promise.resolve();
+  const x = got.get(area); if (!ON || asking.has(area) || !navigator.onLine || (x && Date.now() < x.until) || Date.now() - (failed.get(area) || 0) < 60000) return asking.get(area) || Promise.resolve();
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 12000), job = fetch(url(area), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }).then(async (r) => {
     if (!r.ok) throw new Error(String(r.status)); const y = parse(await r.json()); if (!good(y) || !y.hours.length) throw new Error('empty');
     got.set(area, { ...y, until: Math.max(Date.parse(r.headers.get('expires')) || 0, Date.now() + 30 * 60000) }); failed.delete(area);
@@ -41,16 +41,18 @@ const wind = (w, d) => t('wxWind', { v: kmh(w), d: from(d) });
 /** The area somebody is in, or looks at: where the closest lift stands. */
 export function areaHere() { const p = around(); let best = null, m = Infinity; for (const l of S.net.lifts) { const x = metres(...p, ...l.line[0]); if (x < m && POINTS[l.area]) { m = x; best = l.area; } } return best || 'gardena'; }
 
-let cams = null; const loadCams = () => { cams ||= loadJson('data/webcams.json').then((x) => { cams = x; redraw('weather', 'place'); return x; }).catch(() => { cams = null; return []; }); return cams; };
+let cams = null, lost = false; const loadCams = () => { cams ||= loadJson('data/webcams.json').then((x) => { cams = x; lost = false; redraw('weather', 'place'); return x; }).catch(() => { cams = null; if (!lost) { lost = true; redraw('weather'); } return []; }); return cams; };
 export const camName = (c) => (getLang() !== 'it' && c.en) || c.n;
 /** For the page of a lift: the camera at one of its stations. */
 export function camOf(l) { if (!Array.isArray(cams)) { loadCams(); return null; } const c = l.official && cams.find((x) => x.l?.includes(l.official)); return c && linkRow(c.u, 'Webcam', camName(c), { id: 'liftCam' }); }
 const camTile = (c) => h('a', { class: 'cam', href: c.u, target: '_blank', rel: 'noopener noreferrer' }, h('img', { src: c.p, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.closest('.cam')?.classList.add('gone') }), h('span', {}, camName(c)));
 
+/** The name of the page and its sign: only what it really has. */
+export const wxName = () => (ON ? t('wxTitle') : 'Webcam'), wxSign = () => plainSign(ON ? 'suncloud' : 'camera');
 /** One row that leads to the page: with the weather of now where it is known. */
 export function weatherRow(area, back) {
   const x = forecast(area), n = x && nowOf(x), w = n && look(n[4]);
-  return row({ sign: plainSign(w ? w[0] : 'suncloud'), title: n ? `${deg(n[1])}, ${w[1].toLowerCase()}` : t('wxTitle'), sub: n ? `${t('wxTitle')}, ${areaShort(area)}` : areaShort(area), attrs: { id: 'toWeather' }, onclick: () => open('weather', { area, back }) });
+  return row({ sign: w ? plainSign(w[0]) : wxSign(), title: n ? `${deg(n[1])}, ${w[1].toLowerCase()}` : wxName(), sub: n ? `${wxName()}, ${areaShort(area)}` : areaShort(area), attrs: { id: 'toWeather' }, onclick: () => open('weather', { area, back }) });
 }
 
 PAGES.weather = (arg = {}) => {
@@ -61,8 +63,8 @@ PAGES.weather = (arg = {}) => {
     const soon = x.days.find((d) => d.d >= tonight && (d.d > tonight || rome().min < 1020)); if (soon && soon.wind >= STRONG) body.push(box('caution', 'warn', '', t(soon.d === tonight ? 'wxStrong' : 'wxStrongNext'), { id: 'wxStrong' }));
     const hours = x.hours.filter(([at]) => at > Date.now() - 3600e3).slice(0, 30); body.push(h('div', { class: 'cells' }, h('div', { class: 'wxhours', id: 'wxHours', tabindex: '0', role: 'group', 'aria-label': t('wxHours') }, hours.map(([at, c, , , sym, mm], i) => { const r = rome(new Date(at)); return h('div', {}, h('small', {}, i ? hm(r.min).slice(0, 2) : t('now')), icon(sym, 28), h('b', {}, deg(c)), h('i', {}, mm >= 0.5 ? `${Math.round(mm)} ${cold(c) || /snow/.test(sym) ? 'cm' : 'mm'}` : '')); }))));
     body.push(h('div', { class: 'cells', id: 'wxDays' }, x.days.filter((d) => d.d >= tonight).slice(0, 6).map((d) => h('div', { class: 'item wxday' }, h('b', {}, d.d === tonight ? t('today') : new Date(`${d.d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })), icon(d.sym, 30), h('span', { class: 't' }, [d.snow >= 1 && t('wxSnow', { n: d.snow }), d.rain >= 1 && t('wxRain', { n: d.rain }), d.wind >= STRONG && t('wxGust', { v: kmh(d.wind) })].filter(Boolean).map((s) => h('small', {}, s))), h('span', { class: 'r' }, `${deg(d.lo)} / ${deg(d.hi)}`)))));
-  } else body.push(box('', asking.has(area) ? 'refresh' : 'cloud', t(asking.has(area) ? 'wxLoad' : navigator.onLine ? 'wxSilent' : 'wxOffline'), null, { id: 'wxNone' }));
-  if (Array.isArray(cams)) { const all = cams.filter((c) => c.a === area), pics = all.filter((c) => c.p), rest = all.filter((c) => !c.p); body.push(head('Webcam'), navigator.onLine && pics.length > 0 && h('div', { class: 'cams', id: 'cams' }, pics.map(camTile)), cells((navigator.onLine ? rest : all).map((c) => linkRow(c.u, camName(c), null, { 'data-cam': c.n })))); }
-  body.push(h('p', { class: 'box quiet' }, h('span', {}, n && `${t('wxMade', { t: `${rome(new Date(x.at)).date === today() ? '' : `${t('yesterday')} `}${hm(rome(new Date(x.at)).min)}`, m: `${POINTS[area][2]} m` })} `, h('a', { class: 'link', href: 'https://www.met.no/en', target: '_blank', rel: 'noopener noreferrer' }, 'MET Norway'), ' (', h('a', { class: 'link', href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY 4.0'), ')')));
-  return { title: t('weather'), sub: areaShort(area), back: arg.back ? () => open(arg.back.name, arg.back.arg) : null, body, after: (el, fresh) => { if (!fresh) return; loadCams(); const c = el.querySelector('#wxArea'), on = c.querySelector('[aria-pressed=true]'); c.scrollLeft = on.offsetLeft - (c.clientWidth - on.offsetWidth) / 2; } }; // the area that is shown stands in the middle of its row
+  } else if (ON) body.push(box('', asking.has(area) ? 'refresh' : 'cloud', t(asking.has(area) ? 'wxLoad' : navigator.onLine ? 'wxSilent' : 'wxOffline'), null, { id: 'wxNone' }));
+  if (Array.isArray(cams)) { const all = cams.filter((c) => c.a === area), pics = all.filter((c) => c.p), rest = all.filter((c) => !c.p); body.push(ON && head('Webcam'), navigator.onLine && pics.length > 0 && h('div', { class: 'cams', id: 'cams' }, pics.map(camTile)), cells((navigator.onLine ? rest : all).map((c) => linkRow(c.u, camName(c), null, { 'data-cam': c.n })))); } else if (!ON && lost) body.push(box('', 'camera', t('camsNone'), null, { id: 'wxNone' }));
+  if (ON) body.push(h('p', { class: 'box quiet' }, h('span', {}, n && `${t('wxMade', { t: `${rome(new Date(x.at)).date === today() ? '' : `${t('yesterday')} `}${hm(rome(new Date(x.at)).min)}`, m: `${POINTS[area][2]} m` })} `, h('a', { class: 'link', href: 'https://www.met.no/en', target: '_blank', rel: 'noopener noreferrer' }, 'MET Norway'), ' (', h('a', { class: 'link', href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY 4.0'), ')')));
+  return { title: ON ? t('weather') : 'Webcam', sub: areaShort(area), back: arg.back ? () => open(arg.back.name, arg.back.arg) : null, body, after: (el, fresh) => { if (!fresh) return; loadCams(); const c = el.querySelector('#wxArea'), on = c.querySelector('[aria-pressed=true]'); c.scrollLeft = on.offsetLeft - (c.clientWidth - on.offsetWidth) / 2; } }; // the area that is shown stands in the middle of its row
 };

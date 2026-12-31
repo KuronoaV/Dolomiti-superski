@@ -9,6 +9,13 @@ const CAMS = new RegExp([...new Set(data('webcams.json').filter((c) => c.p).map(
 /** A forecast as MET Norway sends it: by the hour for two days and a half, then every six hours. f(hours from the start): { c, wind, dir, sym, mm } */
 exports.met = (start, f) => { const at = Date.parse(start), iso = (h) => new Date(at + h * 3600e3).toISOString().replace('.000', ''), list = []; for (let h = 0; h <= 60; h++) { const x = f(h), six = Array.from({ length: 6 }, (_, i) => f(h + i)); list.push({ time: iso(h), data: { instant: { details: { air_temperature: x.c, wind_speed: x.wind ?? 3, wind_from_direction: x.dir ?? 225 } }, next_1_hours: { summary: { symbol_code: x.sym }, details: { precipitation_amount: x.mm || 0 } }, next_6_hours: { summary: { symbol_code: x.six || six[2].sym }, details: { precipitation_amount: six.reduce((s, y) => s + (y.mm || 0), 0) } } } }); } for (let h = 61 + (6 - (new Date(at + 61 * 3600e3).getUTCHours() % 6)) % 6; h < 220; h += 6) { const six = Array.from({ length: 6 }, (_, i) => f(h + i)); list.push({ time: iso(h), data: { instant: { details: { air_temperature: f(h).c, wind_speed: f(h).wind ?? 3, wind_from_direction: 225 } }, next_6_hours: { summary: { symbol_code: six[2].sym }, details: { precipitation_amount: six.reduce((s, y) => s + (y.mm || 0), 0) } } } }); } return { type: 'Feature', properties: { meta: { updated_at: iso(0) }, timeseries: list } }; };
 
+/** The app with its forecast switched on (see ON in js/forecast.js), whatever is published. */
+const withForecast = (more) => (req, res, u) => {
+  if (more?.(req, res, u)) return true; const file = /\/js\/forecast\.js$/.test(u.pathname) ? 'js/forecast.js' : /\/(index\.html)?$/.test(u.pathname) ? 'index.html' : null; if (!file) return false;
+  const s = require('fs').readFileSync(require('path').join(__dirname, '../../docs', file), 'utf8').replace('export const ON = false;', 'export const ON = true;').replace(/connect-src 'self'(?![^;]*api\.met\.no)/, "connect-src 'self' https://api.met.no");
+  res.writeHead(200, { 'content-type': file.endsWith('js') ? 'text/javascript' : 'text/html; charset=utf-8', 'cache-control': 'max-age=600' }); res.end(s); return true;
+};
+
 /** Runs before the app: a clock and a GPS under control of the test, and a voice that writes down what it says. */
 const CONTROL = `{
   const D = Date; let at = null, real = 0;
@@ -24,6 +31,7 @@ const CONTROL = `{
 
 /** opts: { width, height, locale, at: '2026-12-28T09:00Z', here: {lon,lat}, worker: true to allow offline use, prefs: { key: value }, extra: answers requests before the server does, init: script } */
 exports.launch = async (opts = {}) => {
+  if (opts.weather) opts = { ...opts, extra: withForecast(opts.extra) };
   const kind = process.env.BROWSER || 'chromium', srv = await serve(0, opts.extra || null);
   const browser = await pw[kind].launch(kind === 'chromium' ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } : {});
   const context = await browser.newContext({ viewport: { width: opts.width || 393, height: opts.height || 852 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: opts.locale || 'en-GB', timezoneId: 'Europe/Rome', serviceWorkers: opts.worker ? 'allow' : 'block', userAgent: pw.devices['iPhone 15'].userAgent });

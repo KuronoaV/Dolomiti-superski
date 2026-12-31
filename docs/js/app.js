@@ -249,7 +249,7 @@ async function start() {
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
       onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.route) drawRoute(); drawTrace(true); },
-      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
+      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); friends.next?.(); friends.next = null; render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
     });
   } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; keepOnPhone(); goOn(); }
   render();

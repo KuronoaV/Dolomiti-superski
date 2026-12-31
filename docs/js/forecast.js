@@ -1,6 +1,10 @@
 // The forecast of MET Norway (CC BY 4.0): which points are asked for, and what is read from the answer.
 import { rome } from './time.js';
 
+/** MET Norway asks that whoever runs an app accepts its terms first (api.met.no/doc/TermsOfService). Until that is done, nothing is asked for and nothing about it is shown.
+ *  To switch it on: true here, and https://api.met.no behind connect-src in index.html. */
+export const ON = false;
+
 /** Where the forecast of an area is for: a top station in its middle, with its height in metres. */
 export const POINTS = { gardena: [11.7524, 46.5387, 2242], badia: [11.9067, 46.5534, 2041], arabba: [11.8671, 46.4731, 2484], fassa: [11.8018, 46.4747, 2373], kronplatz: [11.9585, 46.7379, 2273], cortina: [12.0761, 46.5364, 2297], dreizinnen: [12.3744, 46.7166, 2220], civetta: [12.0455, 46.4238, 2078], sanpellegrino: [11.8014, 46.3922, 2256], fiemme: [11.5205, 46.3457, 2423], sanmartino: [11.7771, 46.2413, 2141], pusteria: [11.7335, 46.6949, 2453] };
 const HOST = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
