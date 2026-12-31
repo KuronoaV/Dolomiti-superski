@@ -184,7 +184,7 @@ test('every hut, restaurant and bar beside a piste can be reached', () => {
     const r = near.map((l) => () => planRoute(net, adj, l, i, o)).reduce((x, f) => (x && (x.ok || x.reason === 'near') ? x : f()), null);
     if (!r || !(r.ok || r.reason === 'near')) none.push(i.name); else if (r.ok) { connected(r, 3, i.name); arrives(r, i, i.name, doorsOf(net, adj, i).village ? 1300 : 310); }
   }
-  assert.deepEqual(none, ['Ristorante Patzenfeld']); // beside a run that is used only while it is reported open. Beside a practice slope that nothing leads to: like the village around it
+  assert.deepEqual(none, ['Ristorante Patzenfeld', 'Ostaria Daste']); // beside a run that is used only while it is reported open; in the village, below the cables of a gondola half a kilometre from its station. Beside a practice slope that nothing leads to: like the village around it
   for (const [a, b] of [['Badia', 'Heiligkreuz-Hospitz'], ['Ortisei', 'Edlweiss Hütte']]) { const x = T(a), y = index.find((i) => i.name === b); for (const [f, t] of [[x, y], [y, x]]) connected(planRoute(net, adj, f, t, o), 3, `${f.name} → ${t.name}`); } // the slope next to these is on its own
   assert.ok(planRoute(net, adj, lift('Falzarego - Lagazuoi'), index.find((i) => i.name === 'Capanna Alpina'), o).ok, 'beside a run of 7 km without a junction');
 });

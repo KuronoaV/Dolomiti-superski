@@ -1,7 +1,7 @@
 // The map's behaviour: tiles from the phone, 2D/3D, taps, position, navigation camera. Its look is in style.js.
 import * as ml from '../vendor/maplibre-gl.js';
 import { baseTile, terrainTile, photoTile, font } from './store.js';
-import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, setPhoto, fc, line, point, WAY, WAY_THIN } from './style.js';
+import { BOUNDS, COLORS, mapStyle, addImages, skiFeatures, placeFeatures, stayFeatures, setPhoto, fc, line, point, WAY, WAY_THIN } from './style.js';
 
 const COARSER = 'only coarser tiles here';
 ml.setWorkerUrl(new URL('../vendor/maplibre-gl-worker.js', import.meta.url).href);
@@ -23,7 +23,7 @@ ml.addProtocol('pack', async ({ url }) => {
 
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
 const LINES = ['lift', 'piste', 'conn', 'free'], NAMES = ['towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
-const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
+const LABELS = ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'toilets', 'care', 'care-more', 'stays', 'station-type', 'station', 'lift', 'piste-name', 'piste', 'conn-name', 'conn', 'free', 'towns', 'hamlets', 'passes-main', 'passes', 'peaks'];
 
 /** One of the two skis that show where I am, seen from above; between the bindings stands the measured point. */
 const SKI = '<g transform="translate(X 0)"><path d="M0 2C2.6 4.8 4.6 9 4.5 13.5 4.3 19.5 3.3 24 3.3 29.5S4 42.5 4.2 49C4.2 52.2 2.6 53.5 0 53.5S-4.2 52.2-4.2 49C-4 42.5-3.3 35-3.3 29.5S-4.3 19.5-4.5 13.5C-4.6 9-2.6 4.8 0 2Z"/><rect x="-2.3" y="24" width="4.6" height="10.5" rx="1.5"/></g>';
@@ -51,7 +51,7 @@ export class SkiMap {
     map.on('webglcontextlost', () => { clearTimeout(gone); const wait = () => { gone = setTimeout(() => (document.hidden ? wait() : onLost(true)), 4000); }; wait(); });
     map.on('webglcontextrestored', () => {
       clearTimeout(gone); onLost(false);
-      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(0); this.dirty = true; this.#refresh(); onStyle(); }; // and whatever has changed since it was gone
+      const again = () => { if (!map.isStyleLoaded()) { setTimeout(again, 250); return; } addImages(map); this.#terrain(true); this.flat(0); this.dirty = true; this.#refresh(); if (this.stays) this.setStays(this.stays); onStyle(); }; // and whatever has changed since it was gone
       setTimeout(again, 250);
     });
     // Tilting starts the terrain; back near flat it is switched off again to save battery and memory.
@@ -118,7 +118,7 @@ export class SkiMap {
       if (a) return { type: 'area', id: a.properties.id }; }
     const all = this.map.queryRenderedFeatures(box, { layers: LABELS.filter((l) => this.map.getLayer(l)) }), f = far ? all.filter((x) => !LINES.includes(x.layer.id)) : all;
     if (!f.length) return all.length ? { type: 'closer' } : null; // seen from so far a whole ski area lies under the finger
-    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'station-type', ...NAMES].filter((l) => this.map.getLayer(l)) }).map((x) => x.layer.id + x.properties.id));
+    const exact = new Set(this.map.queryRenderedFeatures([pt.x, pt.y], { layers: ['lift-name', 'lift-no', 'piste-no', 'stars', 'tickets', 'huts', 'food', 'food-far', 'care', 'care-more', 'toilets', 'stays', 'station-type', ...NAMES].filter((l) => this.map.getLayer(l)) }).map((x) => x.layer.id + x.properties.id));
     // Of several lines the one under the finger, otherwise the nearest one.
     const away = (x) => { if (!LINES.includes(x.layer.id)) return 0; let m = r * 2; const g = x.geometry, all = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : []; for (const l of all) for (let i = 1, a = l.length && this.map.project(l[0]); i < l.length; i++) { const b = this.map.project(l[i]), dx = b.x - a.x, dy = b.y - a.y, q = dx * dx + dy * dy, k = q ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / q)) : 0; m = Math.min(m, Math.hypot(pt.x - a.x - k * dx, pt.y - a.y - k * dy)); a = b; } return Math.max(0, m - 3); };
     const order = (x) => (exact.has(x.layer.id + x.properties.id) ? 0 : NAMES.includes(x.layer.id) ? 3000 : 100) + LABELS.indexOf(x.layer.id) + away(x) * 100; // the name of a village beside the finger counts less than a lift or run beside it
@@ -146,6 +146,8 @@ export class SkiMap {
     this.#set('current', fc(step && step.line && step.line.length > 1 ? [line(step.line)] : []));
     this.#set('turn', fc(next && next.line && next.line.length ? [point(next.line[0], { icon: next.icon })] : []));
   }
+  /** Hotels and guest houses: read when somebody looks at a village from close by. */
+  setStays(stays) { this.stays = stays; this.#set('stays', stayFeatures(stays)); }
   /** The way done today: drawn only, never kept. */
   setTrace(lines) { this.#set('trace', fc(lines.filter((l) => l.length > 1).map((l) => line(l)))); }
   /** Stretches of piste in the sun. The way is as yellow as they are: over them it is a thin dark line, so that one sees where it lies in the sun. */

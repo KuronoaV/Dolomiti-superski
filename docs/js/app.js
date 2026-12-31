@@ -10,7 +10,7 @@ import { h, svg, fill } from './ui.js';
 import { open, close, redraw, toast, setDock, room, events, isOpen, announce } from './sheet.js';
 import { gps, startGps, stopGps, startCompass, restartGps, keepAwake, draw as drawPosition } from './gps.js';
 import { status, closedNow, checkHome, checkRide, ringHome, drawRoute } from './plans.js';
-import { app, offline, openSearch, showItem, showArea, showRoute, dropRoute, failText, find, sosMoved } from './pages.js';
+import { app, offline, openSearch, showItem, showArea, showRoute, dropRoute, failText, find, sosMoved, readStays, stayAt } from './pages.js';
 import { recheck, nav, restore, moved as navMoved, show as showNav, camera, beat as navBeat, setPocket, pocketBeat, unpocket, awake as navAwake, remap } from './nav.js';
 import './eat.js';
 import './tap.js';
@@ -250,14 +250,14 @@ async function start() {
     S.map = new SkiMap($('map'), {
       start: seen.length ? [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] : null,
       light, net: S.net, pois: S.pois, loops: { cw, ccw: loop('ccw') }, lang: getLang(), regions: regions(), towns, photo: PHOTO_MAX,
-      onPick: (hit, at) => { if (isOpen('route', 'navlist')) return; if (hit?.type === 'area') showArea(hit.id); else if (hit?.type === 'closer') { S.follow = false; if (S.nav) S.nav.userAt = Date.now(); S.map.zoomBy(2, at); side(); } else if (hit) { showItem(item(hit.type, hit.id), { fly: false }); S.map.reveal(at, room()); } else if (S.sheet) close(); },
+      onPick: (hit, at) => { if (isOpen('route', 'navlist')) return; if (hit?.type === 'area') showArea(hit.id); else if (hit?.type === 'closer') { S.follow = false; if (S.nav) S.nav.userAt = Date.now(); S.map.zoomBy(2, at); side(); } else if (hit) { if (hit.type === 'stay' && !S.map.stays) return; showItem(hit.type === 'stay' ? stayAt(S.map.stays[hit.id]) : item(hit.type, hit.id), { fly: false }); S.map.reveal(at, room()); } else if (S.sheet) close(); },
       onMode: () => side(), onMoveByUser: touched,
       onLost: (gone) => { if (gone) { S.mapState = 'fail'; top(); } else if (S.mapState === 'fail') { S.mapState = 'ready'; top(); } },
       onGap: (kind) => { // a tile that is neither on the phone nor to be had now
         if (kind === 'sat' && S.photo) { S.photo = false; S.map.setPhoto(false); side(); dock(); toast(t('photoFail'), 7000); } else if (kind !== 'sat' && !S.gaps && offline.map.state !== 'ready') { S.gaps = true; top(); }
       },
       onStyle: () => { applyPass(); offLifts(); drawPosition(); showFriends(); if (S.nav) remap(); else if (S.route) drawRoute(); else S.map?.setRoute(null); drawTrace(true); if (S.sun) paintSun(); else S.map?.setSun(null); },
-      onReady: () => { setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); friends.next?.(); friends.next = null; render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
+      onReady: () => { const houses = () => { if (S.map.map.getZoom() < 14 || S.map.stays) return; readStays().then((x) => { if (x && !S.map.stays) S.map.setStays(x.stays); }); }; S.map.map.on('moveend', houses); houses(); setTimeout(calm, 12000); S.mapState = 'ready'; if (saved.get('photo')) { S.photo = true; S.map.setPhoto(true); } document.documentElement.dataset.map = 'ready'; if (friends.spot && isOpen('friend')) S.map.fly(friends.spot.p, 14.5, room()); friends.next?.(); friends.next = null; render(); keepOnPhone(); goOn(); if (navigator.onLine) status.refresh(); }, // closed lifts are grey from the first look
     });
   } catch (e) { S.mapState = { webgl: 'nowebgl', off: 'off' }[e.message] || 'fail'; keepOnPhone(); goOn(); }
   render();

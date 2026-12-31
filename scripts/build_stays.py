@@ -1,6 +1,6 @@
 """Build docs/data/stays.gz: hotels, guest houses and house numbers near the lifts (OpenStreetMap, ODbL), so that a place can be found by its address without asking anybody.
 
-usage: build_stays.py OSMDIR SKI.json POIS.json OUTDIR     (OSMDIR: stay.json and address.json from fetch_osm.py)
+usage: build_stays.py OSMDIR SKI.json POIS.json OUTDIR     (OSMDIR: stay.json and address.json from fetch_osm.py, more.json from more_places.py)
 
 { towns: [name], stays: [[name, town, lon, lat, address]], streets: [[name, town, lon, lat, "12 14a 16", [dx, dy, dx, dy, ...]]] }; places in hundred-thousandths of a degree, those of the numbers from the one before.
 """
@@ -36,7 +36,10 @@ for x in els("stay"):
     key = (n.lower(), round(p[0], 3), round(p[1], 3))
     if key in seen or not near(p, STAY): continue
     seen.add(key); stays.append([n, town(p, t), *r5(p), tidy(f"{t.get('addr:street', '')} {t.get('addr:housenumber', '')}")])
-stays.sort()
+for x in json.load(open(f"{DIR}/more.json")):  # what OpenStreetMap does not have, from more_places.py
+    if near(x["p"], STAY) and not re.search(r"@|https?:|\+39", x["n"] + x["a"]): stays.append([x["n"], town(x["p"], {"addr:city": x["c"].split("/")[0].split(" - ")[0]}), *r5(x["p"]), tidy(x["a"])])
+NOT = re.compile(r"\bs\.?r\.?l\b|cabinovia|funivia|seggiovia|seilbahn|\blift\b|\bunion hotels\b", re.I)  # companies and lifts
+stays = sorted(s for s in stays if re.search(r"[^\W\d_]{2}", s[0]) and not NOT.search(s[0]) and not re.search(r"@|https?:|\+39", s[0] + s[4]))
 streets = collections.defaultdict(dict)
 for x in els("address"):
     t, p = x["tags"], at(x)

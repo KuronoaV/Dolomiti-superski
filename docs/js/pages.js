@@ -29,7 +29,7 @@ offline.changed = () => {};
 const official = (cls) => (cls === 'tile' ? linkTile : link)(OFFICIAL_PAGES[getLang()], t('official'), 'out');
 
 // ---------------------------------------------------------------- search and choosing a place
-const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chPass', ['tickets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
+const CHIPS = [['chLift', ['lift']], ['chPiste', ['piste']], ['chHut', ['hut']], ['chStay', ['house']], ['chFood', ['food']], ['chBar', ['bar']], ['chWc', ['toilets']], ['chPass', ['tickets']], ['chMed', ['clinic', 'firstaid', 'doctor', 'rescue', 'aed', 'pharmacy']], ['chTown', ['town', 'hamlet']]];
 let query = '', chip = -1, from = null; // from: where the list begins; it stays the same while results are being looked at, although the map flies to them
 /** Which day the stored lift hours are from: said only where one of these lifts has not got the ones of today. */
 const oldHours = (lifts) => (S.net.hoursDate !== today() && lifts.some((l) => l.hours.length && l.day !== today()) ? t('publishedHours', { d: niceDate(S.net.hoursDate) }) : '');
@@ -40,11 +40,14 @@ export function showArea(a) {
   close(); S.follow = false; S.map?.fit(c ? own.filter((l) => far(l) <= Math.max(5000, half * 2.2)).flatMap((l) => l.line) : S.net.regions.filter((x) => x.id === a).flatMap((x) => x.polygons.flat(2)), room()); app.changed();
 }
 let stays = null, refill = () => {};
+export const readStays = () => { if (!stays) loadStays(); return Promise.resolve(stays); };
 /** Hotels and house numbers: read when somebody looks for one. They come after what is on the ski map, or first when an address was typed. */
-function loadStays() { stays ||= Promise.all([import('./stays.js'), loadBuffer('data/stays.gz').then(gunzip)]).then(([{ Stays }, b]) => { stays = new Stays(JSON.parse(new TextDecoder().decode(b))); if (isOpen('search')) refill(); }).catch(() => { stays = null; }); }
-function stayRows(near, pick) {
-  if (query.trim().length < 3) return []; if (!stays?.find) { loadStays(); return []; }
-  return stays.find(query, { near }).map((x) => { const v = S.index.find((i) => i.kind === 'town' && i.name === x.town) || S.index.find((i) => i.name === x.town), town = v ? itemName(v) : x.town; return row({ sign: plainSign('home'), title: x.name, sub: x.wish ? `${town}. ${t('stayNear', { n: x.wish })}` : town, more: false, attrs: { 'data-stay': x.name }, onclick: () => pick(stayItem({ ...x, town })) }); });
+function loadStays() { stays ||= Promise.all([import('./stays.js'), loadBuffer('data/stays.gz').then(gunzip)]).then(([{ Stays }, b]) => { stays = new Stays(JSON.parse(new TextDecoder().decode(b))); setTimeout(() => { if (isOpen('search')) refill(); }); return stays; }).catch(() => { stays = null; }); }
+const townOf = (x) => { const v = S.index.find((i) => i.kind === 'town' && i.name === x.town) || S.index.find((i) => i.name === x.town); return v ? itemName(v) : x.town; };
+export const stayAt = (x) => stayItem({ name: x.name, town: townOf(x), p: x.p, hotel: true });
+function stayRows(near, pick, all) {
+  if (query.trim().length < 3 && !all) return []; if (!stays?.find) { loadStays(); return []; }
+  return (all && !query.trim() ? stays.near(near) : stays.find(query, { near }).filter((x) => !all || x.hotel)).map((x) => { const town = townOf(x); return row({ sign: x.hotel ? h('span', { class: 'sign pic' }, h('img', { src: iconUrl('stay'), alt: '' })) : plainSign('home'), title: x.name, sub: x.wish ? `${town}. ${t('stayNear', { n: x.wish })}` : town, more: false, attrs: { 'data-stay': x.name }, onclick: () => pick(stayItem({ ...x, town })) }); });
 }
 PAGES.search = (arg) => {
   const choose = arg && arg.choose, me = mine(), near = me || from, list = h('ul', { class: 'cells', id: 'results' });
@@ -60,11 +63,11 @@ PAGES.search = (arg) => {
     if (choose && idle && arg.rows) rows.unshift(...arg.rows());
     const said = fold(query); if (!choose && !kinds && said.length > 2) for (const a of AREAS.filter((x) => [...both(x), ...both(`s_${x}`), WHERE[x]].some((n) => ` ${fold(n)}`.includes(` ${said}`))).reverse()) rows.splice(found[0]?.kind === 'town' ? 1 : 0, 0, row({ sign: plainSign('peaks'), title: areaName(a), sub: cap(t('areaT')), more: false, attrs: { 'data-area': a }, onclick: () => showArea(a) }));
     const own = houseItem(); if (own && !kinds && said.length > 1 && (!choose || arg.home || arg.gps) && ` ${fold(own.name)}`.includes(` ${said}`)) { rows.unshift(app.houseRow((i) => (choose ? choose(i) : open('house', { house: { n: i.name, p: i.p }, back: () => open('search', arg) })))); found.like = false; } // the one whose link was opened here
-    if (choose && !kinds && !arg.pistes && (arg.home || arg.to)) { const more = stayRows(near, pick); if (more.length) { if (found.like || /\d/.test(query)) rows.splice(found.like ? 0 : rows.length, found.like ? rows.length : 0, ...more); else rows.splice(Math.min(rows.length, 5), 0, ...more); found.like = false; } }
+    const all = kinds?.[0] === 'house'; if ((!kinds || all) && (!choose || arg.home || arg.to)) { const more = stayRows(near, pick, all); if (more.length) { if (found.like || /\d/.test(query)) rows.splice(found.like ? 0 : rows.length, found.like ? rows.length : 0, ...more); else rows.splice(Math.min(rows.length, 5), 0, ...more); found.like = false; } }
     list.replaceChildren(...(found.like && rows.length === found.length ? [h('li', { class: 'pad mute', id: 'similar' }, t('similar'))] : []), ...(rows.length ? rows.map((r) => h('li', {}, r)) : [h('li', { class: 'pad mute' }, t('nothing'))]));
   };
   const input = h('input', { type: 'search', id: 'q', placeholder: t(arg?.home && !arg.pistes ? 'searchStay' : 'search'), 'aria-label': t(arg?.home && !arg.pistes ? 'searchStay' : 'search'), autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query, oninput: (e) => { query = e.target.value; fill(); } });
-  const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]).filter(([i]) => !arg?.home || arg.pistes || CHIPS[i][0] !== 'chPiste'), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === String(chip)))); fill(); });
+  const chips = chipRow('kinds', CHIPS.map(([k], i) => [i, t(k)]).filter(([i]) => (!arg?.home || arg.pistes || CHIPS[i][0] !== 'chPiste') && (!choose || arg.home || arg.to || CHIPS[i][0] !== 'chStay')), chip, (i) => { chip = chip === i ? -1 : i; [...chips.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === String(chip)))); fill(); });
   refill = fill; fill();
   return { title: (arg && arg.title) || t('searchShort'), back: arg && arg.back, body: [h('label', { class: 'find' }, svg('search', 24), input, h('button', { class: 'round', 'aria-label': t('clear'), onclick: () => { query = ''; input.value = ''; fill(); input.focus(); } }, svg('close', 20))), chips, list], after: (el, fresh) => { if (fresh && chip < 0 && !returning()) input.focus(); } };
 };
@@ -127,6 +130,9 @@ PAGES.place = ({ i, back }) => {
     const hour = rome().min; if (r?.open && (hour < 480 || hour > 1020)) body.push(box('', 'info', t('repOpenDay'), null, { id: 'pisteStatus' })); // no green tick when the groomers are out
     else body.push(r ? box(r.open ? 'good' : old ? 'caution' : 'late', r.open ? 'check' : 'warn', t(r.open ? 'repOpenP' : old ? 'repDoubtP' : 'repClosedP'), h('span', { class: 'small' }, old ? t('repDoubtPS', { t: niceStamp(r.changed) }) : r.open ? t('statusChecked', { t: niceStamp(status.current.at) }) : cap(t('changed', { t: niceStamp(r.changed) }))), { id: 'pisteStatus' }) : box('', 'info', t(status.state === 'loading' ? 'statusLoad' : 'repUnknown')),
       facts([[t('length'), dist(run.reduce((s, x) => s + x.len, 0))], [t('vertical'), `${Math.max(0, Math.round(Math.max(...es.map((e) => S.net.nodes[e.a].ele)) - Math.min(...es.map((e) => S.net.nodes[e.b].ele))))} m`], !p.freeride && sunFact({ edges: run.flatMap((x) => x.edges), p: i.p })]), official());
+  } else if (i.type === 'spot') {
+    body.push(goTiles(i, tile(t('homeTown'), () => { setHome(sameItem(homeItem(), i) || homeItem()?.p.join() === i.p.join() ? null : i); app.changed(); redraw(); app.homeChanged(); }, homeItem()?.p.join() === i.p.join() ? 'check' : 'home')));
+    if (i.hotel) body.push(link(reviewsUrl({ n: i.name, p: i.p, k: 'food' }), t('hoursOnMaps'), 'clock', { id: 'reviews' }));
   } else {
     const o = S.pois[i.id], food = eatOf(o), sells = o.k === 'tickets'; names = Object.values(o.nm || {}).flatMap((x) => x.split(/\s*;\s*/));
     const plain = ['clinic', 'doctor', 'pharmacy', 'aed', 'rescue', 'firstaid', 'toilets', 'tickets'].includes(o.k); // nobody asks how high these are
@@ -382,7 +388,7 @@ PAGES.areas = () => {
 PAGES.legend = () => {
   const ln = (css) => h('span', { style: `display:block;width:54px;border-top:${css}` }), im = (n) => h('span', { class: 'sign pic' }, h('img', { src: iconUrl(n), alt: '' })), line = (icon, text) => h('li', { class: 'key-l' }, h('span', {}, icon), h('span', {}, text));
   return { title: t('legend'), back: () => open('menu'), body: [h('ul', { class: 'cells' }, [1, 2, 3].map((d) => line(pisteSign(d), `${t(`d${d}c`)}: ${t({ 1: 'easy', 2: 'medium', 3: 'hard' }[d])}`)), line(pisteSign(0), t('diffUnknown')), line(ln('8px solid #ff7a00'), t('lgSr')), line(ln('8px solid #00963f'), t('lgSrc')), line(ln('5px solid #6a1b9a'), t('lgLift')), line(h('span', { style: 'display:block;width:54px;height:8px;border-radius:4px;box-sizing:border-box;background:#ffe9a3;border:2px solid #0d2347' }), t('lgTrace')), line(ln('4px dashed #5f6670'), t('lgConn')), line(ln('4px dotted #a65300'), t('lgFree')), line(ln('5px solid #a9b1bb'), t('lgOff'))),
-    h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm')))] };
+    h('ul', { class: 'cells' }, line(im('hut'), t('lgHut')), line(im('food'), t('lgFood')), line(im('stay'), t('lgStay')), line(im('star'), t('lgStar')), line(im('bar'), t('lgBar')), line(im('toilets'), t('lgWc')), line(im('tickets'), t('lgPass')), line(im('medical'), t('lgMed')), line(im('aed'), t('lgAed')), line(im('rescue'), t('lgRescue')), line(im('pharmacy'), t('lgPharm')))] };
 };
 /** What has to be read once, in one place. Where the data come from, with the full credits, has a page of its own. */
 PAGES.about = (arg = {}) => ({ title: t('aboutT'), back: arg.menu && (() => open('menu')), body: [
@@ -390,7 +396,7 @@ PAGES.about = (arg = {}) => ({ title: t('aboutT'), back: arg.menu && (() => open
   cells(row({ sign: plainSign('info'), title: t('licences'), sub: '© OpenStreetMap, Dolomiti Superski, Copernicus', attrs: { id: 'btnLicences' }, onclick: () => open('licences', { from: arg }) }), row({ sign: plainSign('home'), title: t('housesT'), sub: t('housesS'), attrs: { id: 'btnHouses' }, onclick: () => open('houses', { from: arg }) })), quiet(t('notOfficial'))] });
 PAGES.licences = (arg = {}) => {
   const a = (u, n) => h('a', { class: 'link', href: u, target: '_blank', rel: 'noopener noreferrer' }, n), osm = () => ['© ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' (ODbL)'], hub = () => [' / ', a('https://opendatahub.com', 'Open Data Hub'), ' (CC0)'], from = (what, ...x) => h('li', { class: 'pad' }, h('b', {}, what), h('span', { class: 'mute src' }, x));
-  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), from(t('weather'), 'Landeswetterdienst Südtirol / Ufficio Meteorologia Alto Adige', hub()), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('eatT'), osm(), ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
+  return { title: t('licences'), back: arg.from && (() => open('about', arg.from)), body: [h('ul', { class: 'cells', id: 'sources' }, from(t('srcMap'), osm(), `, ${niceDate(S.net.osm)}`), from(t('srcLifts'), 'Dolomiti Superski', hub()), from(t('weather'), 'Landeswetterdienst Südtirol / Ufficio Meteorologia Alto Adige', hub()), from(t('camsT'), 'Dolomiti Superski', hub()), from(t('chStay'), osm(), ', LTS, ', a('https://overturemaps.org', 'Overture Maps Foundation'), hub()), from(t('eatT'), osm(), ', Overture Maps', ', LTS (Landesverband der Tourismusorganisationen Südtirols)', hub()),
     from(t('srcPhoto'), 'Contains modified Copernicus Sentinel data 2026', `. ${t('photoNote')}. `, 'Provincia Autonoma di Bolzano 2023 (CC0), Provincia Autonoma di Trento 2015 (CC BY 4.0)'),
     from(t('srcRelief'), a('https://mapterhorn.com/attribution', 'Mapterhorn'), ': Autonome Provinz Bozen – Südtirol (CC0); © Provincia Autonoma di Trento (CC BY 2.5 IT); TINITALY 1.1, INGV (CC BY 4.0, doi:10.13127/tinitaly/1.1); BEV, Land Kärnten, Land Salzburg, Regione Lombardia (CC BY 4.0); produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved'),
     from(t('srcCode'), a('https://maplibre.org', 'MapLibre GL JS'), ' (BSD-3-Clause), ', a('https://github.com/paulmillr/noble-secp256k1', 'noble-secp256k1'), ' (MIT), Noto Sans (SIL OFL 1.1)'))] };

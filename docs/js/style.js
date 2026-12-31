@@ -76,6 +76,7 @@ const fork = (g) => { path(g, [10.6, 8], [10.6, 20.4]); g.stroke(); g.beginPath(
 const ICONS = {
   hut: sign(FOOD, (g) => { path(g, [7, 14], [14, 8], [21, 14]); g.lineWidth = 2; g.stroke(); g.fillRect(9.2, 13.4, 9.6, 6.6); cut(g, () => g.fillRect(12.6, 16, 2.8, 4)); }),
   food: sign(FOOD, fork),
+  stay: sign('#5b4a9e', (g) => { path(g, [7, 9], [7, 19.6]); g.lineWidth = 2; g.stroke(); path(g, [7, 16.6], [21, 16.6], [21, 19.6]); g.stroke(); g.beginPath(); g.arc(10.2, 12.8, 1.7, 0, 7); g.fill(); g.beginPath(); g.roundRect(12.8, 11.2, 8.2, 4.4, 1.6); g.fill(); }),
   star: sign('#ffc62e', fork, { ink: '#3f2300' }),
   bar: sign(FOOD, (g) => { path(g, [8.6, 9], [19.4, 9], [14, 14.8]); g.closePath(); g.stroke(); path(g, [14, 14.8], [14, 19.6]); g.stroke(); path(g, [11, 19.8], [17, 19.8]); g.stroke(); }),
   bivouac: sign(PLAIN, (g) => { path(g, [7.6, 19], [14, 8.4], [20.4, 19]); g.closePath(); g.stroke(); }, { scale: 0.9 }),
@@ -170,6 +171,8 @@ export function placeFeatures(pois, lang, towns = new Map()) {
   }));
 }
 
+export const stayFeatures = (stays) => fc(stays.map((x, id) => point(x.p, { t: 'stay', id, k: 'house', icon: 'stay', label: x.name, s: 2000 })));
+
 // ---------------------------------------------------------------- layers
 const byD = ['match', ['get', 'd'], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], COLORS[0]];
 const zoomed = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
@@ -211,7 +214,7 @@ export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
       pistes: geo(f.pistes), numbers: geo(f.numbers), fields: geo(f.fields), lifts: geo(f.lifts), liftNames: geo(f.liftNames), stations: geo(f.stations),
       loops: geo(fc([line(loops.cw, { dir: 'cw' }), line(loops.ccw, { dir: 'ccw' })])),
       regions: geo(fc(regions.flatMap((r) => r.polygons.map((p) => area(p, { id: r.id }))))), regionNames: geo(fc(regions.map((r) => point(r.at, { id: r.id, label: r.label, r: r.rank })))),
-      places: geo(places), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), walk: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()), sun: geo(fc()),
+      places: geo(places), stays: geo(fc()), veil: geo(fc()), veilLine: geo(fc()), route: geo(fc()), current: geo(fc()), walk: geo(fc()), turn: geo(fc()), accuracy: geo(fc()), picked: geo(fc()), trace: geo(fc()), sun: geo(fc()),
     },
     sky: { 'sky-color': '#6fa8e2', 'horizon-color': '#e4eefa', 'fog-color': '#eaf1f8', 'fog-ground-blend': 0.75, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
     layers: [
@@ -270,6 +273,7 @@ export function mapStyle({ net, places, loops, regions, lang, satellite = 0 }) {
       { ...text('peaks', 'places', { minzoom: 10, filter: ['all', kinds('peak'), rank(0, 10, 1, 11, 2, 12, 3, 14, 4)], size: zoomed(10, 11, 15, 13), color: '#4a3f33', halo: 1.5, layout: { 'icon-image': 'peak', 'icon-anchor': 'bottom', 'text-anchor': 'top', 'text-offset': [0, 0.15], 'text-max-width': 8, 'text-line-height': 1.05, 'symbol-sort-key': ['-', 0, ['get', 'z']], 'text-padding': 4 } }) },
       text('conn-name', 'pistes', { minzoom: 14.6, filter: ['all', ['match', ['get', 'kind'], ['conn', 'free'], true, false], ['!=', ['get', 'name'], '']], size: zoomed(14.6, 11.5, 17, 14), color: ['case', ['==', ['get', 'kind'], 'free'], '#7a4310', byD], layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': [0, 0.95], 'symbol-spacing': 320, 'text-max-angle': 38 } }),
       text('piste-name', 'pistes', { minzoom: 13.4, filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'out']], ['!=', ['get', 'name'], ''], ['!=', ['get', 'name'], ['get', 'nr']]], size: zoomed(13.4, 11.5, 15, 13.5, 17, 16), color: byD, layout: { 'text-field': ['get', 'name'], 'symbol-placement': 'line', 'text-offset': zoomed(13.4, ['literal', [0, 0.95]], 17, ['literal', [0, 1.35]]), 'symbol-spacing': 300, 'text-max-angle': 20 } }),
+      { ...badgeLayer('stays', ['house'], 14.4, 15.4), source: 'stays' }, // what everything else leaves room for
       badgeLayer('care-more', ['aed', 'pharmacy', 'doctor'], 14, 15.2),
       badgeLayer('food-far', ['all', kinds('food', 'bar'), ['==', ['get', 'far'], 1], NO_STAR], 14.4, 15.2),
       text('hamlets', 'places', { minzoom: 13, filter: ['all', kinds('hamlet'), ['>', ['get', 'r'], 1]], size: 12.5, color: '#3b4654', layout: { 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.1 } }),
@@ -301,7 +305,7 @@ const DARK = 'rgba(8,18,32,.86)';
 const ON_PHOTO = {
   peaks: { 'text-color': '#ffffff', 'text-halo-color': DARK }, passes: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'passes-main': { 'text-color': '#ffe9c7', 'text-halo-color': DARK },
   hamlets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, towns: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'region-name': { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,40,90,.9)' },
-  huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, tickets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
+  stays: { 'text-color': '#ffffff', 'text-halo-color': DARK }, huts: { 'text-color': '#ffffff', 'text-halo-color': DARK }, stars: { 'text-color': '#ffffff', 'text-halo-color': DARK }, food: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'food-far': { 'text-color': '#ffffff', 'text-halo-color': DARK }, toilets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, tickets: { 'text-color': '#ffffff', 'text-halo-color': DARK }, care: { 'text-color': '#ffffff', 'text-halo-color': DARK }, 'care-more': { 'text-color': '#ffffff', 'text-halo-color': DARK },
   'piste-name': { 'text-color': '#ffffff', 'text-halo-color': byD }, 'conn-name': { 'text-color': '#ffffff', 'text-halo-color': DARK }, veil: { 'fill-color': '#0b1a2e', 'fill-opacity': 0.5 },
 };
 let plain = null;

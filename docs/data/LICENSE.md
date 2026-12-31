@@ -14,3 +14,5 @@
   Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Far view only:
   BEV – Bundesamt für Eich- und Vermessungswesen, Land Kärnten, Land Salzburg, Regione Lombardia (all CC BY 4.0).
 - `photo/`: contains modified Copernicus Sentinel data 2026 (Sentinel-2, 26 February and 28 March 2026).
+- `stays.gz` and the places marked `x` in `pois.json`: OpenStreetMap contributors (ODbL); LTS, Landesverband der Tourismusorganisationen Südtirols, via Open Data Hub (CC0);
+  Overture Maps Foundation, overturemaps.org, with data of Meta, Microsoft and BrightQuery (CDLA-Permissive 2.0) and Foursquare (Apache 2.0).

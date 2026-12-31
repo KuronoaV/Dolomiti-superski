@@ -83,7 +83,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
   so that pass has no limits in the app.
 - **The sun.** `sun.gz` holds, for every 120 m of piste and every place to eat beside one, how high the mountains stand in 39 directions, from the terrain of the app. The phone works out where the sun stands and compares.
   Checked against Sentinel-2 pictures of 26 February and 28 March 2026, taken at 11:18: of the points that should lie in the shade 97 % are dark there, of those well inside it all are.
-- **Hotels and addresses.** `stays.gz` holds about 3500 places to stay and 50,000 house numbers near the lifts (OpenStreetMap), so that a hotel or a pasted address is found on the phone: what is typed is sent nowhere. If a number is not mapped, the closest one is offered and named as such.
+- **Hotels and addresses.** `stays.gz` holds about 7400 places to stay and 50,000 house numbers near the lifts (OpenStreetMap, the South Tyrol tourist record, Overture Maps), so that a hotel or a pasted address is found on the phone: what is typed is sent nowhere. If a number is not mapped, the closest one is offered and named as such. From close by the map shows the houses too.
+  Overture knows 450 more places to eat as well. Its position is taken only where Meta or Microsoft are sure of it (12 m off in the middle, compared with OpenStreetMap) or where the house number is on the map; the rest is left out.
 - **The link of a hotel** holds the name and the place of the house after the #, which no server gets to see. An iPhone keeps Safari and the app on the Home Screen apart; so that the house is there too,
   the page takes its manifest away as long as the day ends there, and the icon then starts with the link. This could not be tried on a real iPhone.
 - **The best place to meet** is never over the last pass after 15:30, nor after 16:30, when the pistes close, nor one that is known to be closed at that hour. Where the group can meet only over a harder run than somebody likes, it says for whom.
@@ -184,6 +185,7 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | Weather | Mountain bulletin of the [weather service of South Tyrol](https://weather.province.bz.it/en) via Open Data Hub: one for the whole region, asked for with the language only | CC0 |
 | Webcams | Dolomiti Superski via Open Data Hub: the list (names written by hand); the pictures come from the cameras' own servers while the page is open | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
+| More hotels and places to eat | [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16 (Meta, Microsoft, Foursquare, BrightQuery); hotels of South Tyrol: LTS via Open Data Hub | CDLA-Permissive 2.0, Apache 2.0, CC0 |
 | Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
 | Awards | Michelin, Gault&Millau, L'Espresso, Gambero Rosso, Slow Food, Südtiroler Gasthaus: facts with a link | |
 | Terrain | [Mapterhorn](https://mapterhorn.com) (Bozen, Trento, TINITALY, Copernicus and others) | see [LICENSE.md](docs/data/LICENSE.md) |
@@ -204,6 +206,8 @@ build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
 eat_hours.py         daily hours of places to eat from OpenStreetMap
+fetch_places.py      (raw data)    Overture Maps and the South Tyrol record of places to stay
+more_places.py       pois.json     hotels and places to eat from Overture Maps and the South Tyrol record
 build_stays.py       stays.gz      hotels and house numbers near the lifts
 build_sun.py         sun.gz        how high the mountains stand around every piste and hut
 build_webcams.py     webcams.json  webcams that work, with the names of webcam_names.json; run it now and then, cameras come and go

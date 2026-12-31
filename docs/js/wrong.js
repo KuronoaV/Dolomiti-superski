@@ -12,7 +12,7 @@ import { app, showItem } from './pages.js';
 import { pass, base, links, onMap } from './friends.js';
 
 let form = null; // { of, what, right, more, here, way }
-const kindOf = (i) => (i && WHAT[i.type] ? i.type : 'none'), choices = (i) => WHAT[kindOf(i) === 'poi' && !['hut', 'food', 'bar', 'tickets', 'pharmacy', 'doctor', 'clinic'].includes(i.kind) ? 'thing' : kindOf(i)], fresh = (i) => ({ of: i, what: null, right: null, more: '', here: null, way: null });
+const kindOf = (i) => (i && WHAT[i.type] ? i.type : i?.kind === 'house' ? 'poi' : 'none'), choices = (i) => WHAT[kindOf(i) === 'poi' && !['hut', 'food', 'bar', 'tickets', 'pharmacy', 'doctor', 'clinic'].includes(i.kind) ? 'thing' : kindOf(i)], fresh = (i) => ({ of: i, what: null, right: null, more: '', here: null, way: null });
 const metresOf = () => wayDone().reduce((s, l) => s + l.reduce((q, p, i) => (i ? q + Math.hypot((p[0] - l[i - 1][0]) * 76500, (p[1] - l[i - 1][1]) * 111195) : 0), 0), 0);
 /** For what is not on the map, or drawn wrong, the place and the way done say more than words: offered as switched on. */
 const wants = (what) => ['link', 'piste', 'lift', 'poi', 'line', 'join', 'place'].includes(what);

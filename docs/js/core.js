@@ -65,7 +65,7 @@ export const pisteSign = (d, ref = '', cls = '') => h('span', { class: `sign p${
 export const liftSign = (type, cls = '') => h('span', { class: `sign lift ${cls}` }, svg(LIFT_ICON[type] || 'chair', 26));
 export const plainSign = (icon, cls = '') => h('span', { class: `sign plain ${cls}` }, svg(icon, 24));
 export function kindIcon(i, cls = '') {
-  if (i.type === 'spot') return plainSign({ meet: 'flag', house: 'home' }[i.id] || (i.kind === 'house' ? 'home' : 'friends'), cls);
+  if (i.type === 'spot') return i.hotel ? h('span', { class: `sign pic ${cls}` }, h('img', { src: iconUrl('stay'), alt: '' })) : plainSign({ meet: 'flag', house: 'home' }[i.id] || (i.kind === 'house' ? 'home' : 'friends'), cls);
   if (i.kind === 'lift') return liftSign(i.sub, cls);
   if (i.kind === 'piste') return pisteSign(i.d, i.ref, cls);
   const o = i.type === 'poi' ? S.pois[i.id] : null, n = o && o.star ? 'star' : POI_ICON[i.kind];
