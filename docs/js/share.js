@@ -1,5 +1,5 @@
 // The picture of the day or the season to share. It is made while the page opens, so that the tap on the button goes straight to the phone's own share sheet.
-import { S, skiDay } from './core.js';
+import { S, saved, skiDay } from './core.js';
 import { t, getLang } from './i18n.js';
 import { h, svg, dist } from './ui.js';
 import { PAGES, open, redraw, btn, toggle } from './sheet.js';
@@ -9,7 +9,7 @@ import { allDays, wayDone, dayFigures, count, nice } from './day.js';
 import { paint, onPistes, around, W, H } from './card.js';
 
 const MARMOLADA = 3343, EVEREST = 8849, comma = (n) => n.toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-let made = null, making = null, withWay = true; // made: { key, url, file }
+let made = null, making = null, withWay = saved.get('cardWay') ?? true; // made: { key, url, file }
 const long = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(getLang() === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const km = (m) => (m >= 9950 ? [count(m / 1000), 'km'] : dist(m).split(' '));
 /** How often the height of a mountain everybody knows; nothing for a day on the practice slope. */
@@ -45,6 +45,6 @@ PAGES.card = (arg = {}) => {
   if (!ready) make(x, key, of);
   return { title: t('shareIt'), back: () => open('day', { menu: arg.menu, season: arg.season, winter: arg.winter }), body: [
     ready || made?.of === of ? h('img', { id: ready ? 'cardPic' : null, class: 'cardpic', src: made.url, width: W, height: H, alt: said(x) }) : h('div', { class: 'cardpic wait' }, svg('photo', 40)), // the one before stays until the new one is there
-    !arg.season && wayDone().length > 0 && h('div', { class: 'cells' }, toggle('cardWay', withWay, t('cardWay'), t('cardWayS'), (v) => { withWay = v; redraw(); }))],
+    !arg.season && wayDone().length > 0 && h('div', { class: 'cells' }, toggle('cardWay', withWay, t('cardWay'), t('cardWayS'), (v) => { withWay = v; saved.set('cardWay', v ? null : false); redraw(); }))],
   foot: btn('main', t(canShare() ? 'shareIt' : 'cardSave'), give, canShare() ? 'share' : 'save', { id: 'cardGo' }) };
 };

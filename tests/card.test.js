@@ -1,7 +1,7 @@
 // The picture to share: only what was done on pistes and lifts is drawn, true to scale.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fit, onPistes, around } from '../docs/js/card.js';
+import { fit, onPistes, onSnow, around } from '../docs/js/card.js';
 import { metres } from '../docs/js/net.js';
 import { net, find } from './helpers.js';
 
@@ -12,6 +12,8 @@ test('the way to the hotel, a road and a jump across a valley are left out; pist
   assert.ok(all.length >= 1); const kept = all.flat(); for (const p of up) assert.ok(kept.some((q) => metres(...p, ...q) < 1), 'the ride on the lift');
   assert.ok(!kept.some((q) => metres(...q, ...far) < 1500), 'the house where the day began'); assert.deepEqual(onPistes(net, [between(far, [far[0] + 0.004, far[1] + 0.002], 30)]), [], 'nothing at all of a walk in the woods');
   const skied = onPistes(net, [runLine.map(([x, y]) => [x + 0.0002, y])]); assert.equal(skied.length, 1); assert.equal(skied[0].length, runLine.length, 'fifteen metres beside the middle is still the run'); assert.deepEqual(onPistes(net, []), []);
+  // a street that runs down to the station under the cable: the way begins at the station
+  const long = net.lifts.filter((l) => l.len > 1500 && l.line.length === 2).find((l) => { const m = [(l.line[0][0] + l.line[1][0]) / 2, (l.line[0][1] + l.line[1][1]) / 2]; return !onSnow(net)(m); }), [A, B] = long.line, mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], own = onPistes(net, [[...between(mid, A, 60), ...between(A, B, 80)]]).flat(); assert.ok(metres(...own[0], ...A) < 100 && metres(...mid, ...A) > 700, `${Math.round(metres(...own[0], ...A))} m from the station`); assert.ok(metres(...own.at(-1), ...B) < 1);
 });
 test('the way fills its box, stays inside it and keeps its shape', () => {
   const box = { x: 82, y: 838, w: 916, h: 340 };

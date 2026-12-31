@@ -27,7 +27,7 @@ import { pocket } from './nav.js';
 let down = null, tally = null, date = null, wrote = 0, drew = 0;
 const trace = new Trace(); let drawn = 0, dirty = false, mine = false; // mine: the tracker switched the position on
 /** A day that is over goes into the season. */
-function ended(day, f) { const all = readDays(saved.get('season')), more = withDay(all, day, f); if (more !== all) saved.set('season', more); if (saved.get('day')?.date === day) saved.set('day', null); }
+function ended(day, f) { const all = readDays(saved.get('season')), more = withDay(all, day, f); if (saved.get('day')?.date === day) saved.set('day', null); if (more !== all) saved.set('season', more); } // in this order: a full storage has room again
 if (saved.get('day') && saved.get('day').date !== skiDay()) ended(saved.get('day').date, saved.get('day'));
 function now() { if (!tally || date !== skiDay()) { if (tally) { ended(date, tally.figures()); trace.clear(); drawTrace(true); } date = skiDay(); const old = saved.get('day'); tally = new Tally(old?.date === date ? old : null); } return tally; }
 /** The phone may have closed the app while the tracker was running: it goes on, as sharing does. Only the day and the end are kept, no place. */
@@ -45,7 +45,7 @@ export function counted() {
   if (isOpen('day') && Date.now() - drew > 1500) { drew = Date.now(); redraw('day'); }
 }
 export function keep() {
-  if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); const old = saved.get('day');
+  if (!tally || !(tally.top || tally.dist || tally.lifts)) return; wrote = Date.now(); const old = saved.get('day'); if (old?.date > date) return; // a window left open since yesterday
   if (old?.date === date && old.dist > tally.dist + 50 && !reset) { tally = new Tally(old); return; } // the installed app and a tab of the browser share them: the fuller ones of the day stay
   saved.set('day', { date, ...tally.kept() }); reset = false;
 }

@@ -34,7 +34,7 @@ export function read(s) {
   try {
     const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(s).slice(0, 20000).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); if (j?.v !== 1 || !ALL.includes(j.w)) return null;
     const p = (x) => (Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[0]) <= 90 && Math.abs(x[1]) <= 180 ? [x[1], x[0], Number.isFinite(x[2]) ? x[2] : null] : null);
-    const way = (Array.isArray(j.l) ? j.l.slice(0, 20) : []).map((l) => unpack(String(l).slice(0, 12000))).filter((l) => l.length > 1 && l.every(([x, y]) => Math.abs(x) <= 180 && Math.abs(y) <= 90));
+    const way = (Array.isArray(j.l) ? j.l.slice(-200) : []).map((l) => unpack(String(l).slice(0, 12000))).filter((l) => l.length > 1 && l.every(([x, y]) => Math.abs(x) <= 180 && Math.abs(y) <= 90));
     return { what: j.w, k: KINDS.includes(j.k) ? j.k : null, name: text(j.n, 80), area: /^[a-z]{3,14}$/.test(j.a) ? j.a : null, at: p(j.at), right: [1, 2, 3].includes(j.x) ? j.x : null, more: text(j.t, 300), here: p(j.p), way, route: text(j.r, 160), map: /^\d{4}-\d\d-\d\d$/.test(j.d) ? j.d : null };
   } catch { return null; }
 }

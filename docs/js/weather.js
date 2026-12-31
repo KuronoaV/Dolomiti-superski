@@ -12,7 +12,8 @@ import { PAGES, open, redraw, box, head, cells, row, chipRow, linkRow } from './
 const KEEP = 24 * 3600e3, good = (x) => !!x && Number.isFinite(x.at) && Array.isArray(x.hours) && Array.isArray(x.days);
 
 // ---------------------------------------------------------------- what is known, and asking for it
-const got = new Map(Object.entries(saved.get('meteo') || {}).filter(([a, x]) => POINTS[a] && good(x))), failed = new Map(), asking = new Map();
+const got = new Map(Object.entries(saved.get('meteo') || {}).filter(([a, x]) => POINTS[a] && good(x) && Date.now() - x.at < KEEP)), failed = new Map(), asking = new Map();
+if (saved.get('meteo') && !got.size) saved.set('meteo', null);
 /** The forecast of an area that can still be read: made less than a day ago. */
 export const forecast = (area) => { const x = got.get(area); return ON && x && Date.now() - x.at < KEEP ? x : null; };
 /** Asked again only when the source says that there may be news, and never by itself. */
@@ -26,6 +27,9 @@ export function ask(area) {
   asking.set(area, job); return job;
 }
 
+/** What stands on the page is for now: drawn again when one comes back to the app, when the signal is back, and every ten minutes. */
+const renew = () => { if (!document.hidden) redraw('weather'); }; document.addEventListener('visibilitychange', renew); addEventListener('online', renew); addEventListener('offline', renew); setInterval(renew, 600000);
+
 // ---------------------------------------------------------------- in words and signs
 /** clearsky_day, lightsnowshowers_night, heavyrainandthunder ... : [sign, words] */
 export function look(code) {
@@ -38,14 +42,16 @@ const icon = (code, size = 26) => { const [name, words] = look(code), s = svg(na
 export const nowOf = (x) => { const m = Date.now(); return x.hours.find(([at], i) => at <= m && m < (x.hours[i + 1]?.[0] ?? at + 3600e3)) || x.hours.find(([at]) => at > m) || null; };
 const wind = (w, d) => t('wxWind', { v: kmh(w), d: from(d) });
 
-/** The area somebody is in, or looks at: where the closest lift stands. */
-export function areaHere() { const p = around(); let best = null, m = Infinity; for (const l of S.net.lifts) { const x = metres(...p, ...l.line[0]); if (x < m && POINTS[l.area]) { m = x; best = l.area; } } return best || 'gardena'; }
+/** The area that is on the map: where the closest lift stands. */
+export function areaHere() { const p = S.map?.center() || around(); let best = null, m = Infinity; for (const l of S.net.lifts) { const x = metres(...p, ...l.line[0]); if (x < m && POINTS[l.area]) { m = x; best = l.area; } } return best || 'gardena'; }
 
 let cams = null, lost = false; const loadCams = () => { cams ||= loadJson('data/webcams.json').then((x) => { cams = x; lost = false; redraw('weather', 'place'); return x; }).catch(() => { cams = null; if (!lost) { lost = true; redraw('weather'); } return []; }); return cams; };
 export const camName = (c) => (getLang() !== 'it' && c.en) || c.n;
 /** For the page of a lift: the camera at one of its stations. */
 export function camOf(l) { if (!Array.isArray(cams)) { loadCams(); return null; } const c = l.official && cams.find((x) => x.l?.includes(l.official)); return c && linkRow(c.u, 'Webcam', camName(c), { id: 'liftCam' }); }
-const camTile = (c) => h('a', { class: 'cam', href: c.u, target: '_blank', rel: 'noopener noreferrer' }, h('img', { src: c.p, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.closest('.cam')?.classList.add('gone') }), h('span', {}, camName(c)));
+/** A picture of ten minutes ago is not shown again as the one of now. */
+const fresh = (u) => `${u}${u.includes('?') ? '&' : '?'}at=${Math.floor(Date.now() / 600000)}`;
+const camTile = (c) => h('a', { class: 'cam', href: c.u, target: '_blank', rel: 'noopener noreferrer' }, h('img', { src: fresh(c.p), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.closest('.cam')?.classList.add('gone') }), h('span', {}, camName(c)));
 
 /** The name of the page and its sign: only what it really has. */
 export const wxName = () => (ON ? t('wxTitle') : 'Webcam'), wxSign = () => plainSign(ON ? 'suncloud' : 'camera');

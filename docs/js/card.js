@@ -1,5 +1,6 @@
 // The day or the season as a picture to share, drawn on the phone: the figures in the sky, the Sassolungo, and on the snow the way done or the days as bars.
 import { project } from './router.js';
+import { metres } from './net.js';
 
 export const W = 1080, H = 1350;
 const INK = '#0a1d36', SOFT = '#3a5273', BLUE = '#005eb8', FONT = 'system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
@@ -16,13 +17,20 @@ export function fit(lines, { x, y, w, h }) {
 }
 
 const boxed = (line) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, y] of line) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
-/** Every piste and lift as { line, box }. */
-const drawn = new WeakMap(), linesOf = (net) => { if (!drawn.has(net)) drawn.set(net, [...net.edges, ...net.lifts].map((e) => ({ line: e.line, box: boxed(e.line) }))); return drawn.get(net); };
-/** Only what was done on pistes and lifts: the way from the hotel, a road or a bus are nobody's business. */
+/** Every piste and lift as { line, box, snow }. Footpaths are left out: in a village they are its streets. */
+const drawn = new WeakMap(), linesOf = (net) => { if (!drawn.has(net)) drawn.set(net, [...net.edges.filter((e) => !e.foot).map((e) => ({ line: e.line, box: boxed(e.line), snow: true })), ...net.lifts.map((l) => ({ line: l.line, box: boxed(l.line) }))]); return drawn.get(net); };
+/** Is a place within so many metres of one of these lines? */
+function beside(all, reach) {
+  const dy = reach / 111000, dx = dy / 0.68; let last = null;
+  return ([x, y]) => { const hit = (e) => x > e.box[0] - dx && x < e.box[2] + dx && y > e.box[1] - dy && y < e.box[3] + dy && project(e.line, x, y).d <= reach; if (last && hit(last)) return true; last = all.find(hit) || null; return !!last; };
+}
+/** Where a way on skis begins and ends: at a station, or with a piste under the skis. */
+export function onSnow(net) { const st = net.lifts.flatMap((l) => [l.line[0], l.line[l.line.length - 1]]), piste = beside(linesOf(net).filter((e) => e.snow), 45); return (p) => st.some((s) => metres(...s, ...p) < 60) || piste(p); }
+/** Only what was done on pistes and lifts: the way from the hotel, a road or a bus are nobody's business. A street may run beside a lift, so the way begins and ends where skiing does. */
 export function onPistes(net, lines, reach = 90) {
-  const all = linesOf(net), dy = reach / 111000, dx = dy / 0.68, out = []; let last = null;
-  const near = ([x, y]) => { const hit = (e) => x > e.box[0] - dx && x < e.box[2] + dx && y > e.box[1] - dy && y < e.box[3] + dy && project(e.line, x, y).d <= reach; if (last && hit(last)) return true; last = all.find(hit) || null; return !!last; };
-  for (const line of lines) { let part = []; const end = () => { if (part.length > 2) out.push(part); part = []; }; for (const p of line) if (near(p)) part.push(p); else end(); end(); }
+  const all = lines.flat(), snow = onSnow(net), out = []; let a = 0, b = all.length - 1, n = 0; while (a <= b && !snow(all[a])) a++; while (b > a && !snow(all[b])) b--;
+  const near = beside(linesOf(net), reach);
+  for (const line of lines) { let part = []; const end = () => { if (part.length > 2) out.push(part); part = []; }; for (const p of line) { if (n >= a && n <= b && near(p)) part.push(p); else end(); n++; } end(); }
   return out;
 }
 /** The pistes and lifts that can be seen around it. */
