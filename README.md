@@ -26,6 +26,8 @@ versions "Add to Home screen"), then the same download.
 - 102 ski pass offices, desks and machines next to the lifts, with opening hours where the operator publishes them.
 - About 3000 places to eat, with a short description, price level, guide awards and opening dates where a source was found.
 - Reported lift status with the time of the last update, never shown when it is old.
+- Weather on the mountain for each of the twelve areas, by the hour and by the day, and about 130 webcams, most with their picture. The last forecast can be read without a signal, with its time.
+- The day or the season as a picture to share, drawn on the phone. The way done is on it only if one likes, and only where it was on pistes and lifts.
 - Friends on the map: a group with a name and a code, no account. Whoever creates it is its admin: renames it, removes people, changes the code, closes it for everybody. Everybody who shares sees the others with the time of their position, and gets directions to them.
   The list says where each of them is (run, lift or hut). Or one message with the place where one is now, for any messenger.
 - In the group: a meeting point (a place on the map and a time) that anybody can set for all, and a ranking of the day (top speed, runs, km, descent) for those who take part.
@@ -167,6 +169,8 @@ Choices were made in this order: skier safety, accuracy, working offline, ease o
 | Pistes, lifts, huts, services, base map | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (the data OpenSkiMap shows) | ODbL 1.0 |
 | 45 runs, lines drawn again, stations of two lifts | [Province of Bolzano](https://geokatalog.buergernetz.bz.it) (run and lift register, aerial photo 2023), Province of Trento (aerial photo 2015), modified Copernicus Sentinel data 2026 | CC0, CC BY 4.0, free and open |
 | Lift hours, numbers, reported status | Dolomiti Superski via [Open Data Hub](https://opendatahub.com) | CC0 |
+| Weather | [MET Norway](https://www.met.no/en), for one fixed mountain point of the area that is looked at | CC BY 4.0 |
+| Webcams | Dolomiti Superski via Open Data Hub: the list (names written by hand); the pictures come from the cameras' own servers while the page is open | CC0 |
 | Ski pass offices | Pages and piste maps of the lift companies and tourist boards for 2026/27 (facts with a link), Open Data Hub, OpenStreetMap | |
 | Places to eat, their hours | OpenStreetMap; LTS via Open Data Hub; places' own websites (facts, in our own words) | ODbL, CC0 |
 | Awards | Michelin, Gault&Millau, L'Espresso, Gambero Rosso, Slow Food, Südtiroler Gasthaus: facts with a link | |
@@ -188,6 +192,7 @@ build_passes.py      passes.json   ski passes
 build_eat.py         eat.json      places to eat (adds them to pois.json)
 fix_places.py        corrections, double entries and opening dates from place_fixes.json
 eat_hours.py         daily hours of places to eat from OpenStreetMap
+build_webcams.py     webcams.json  webcams that work, with the names of webcam_names.json; run it now and then, cameras come and go
 add_offices.py       ski pass offices next to the lifts from ski_pass_offices.json
 build_manifest.mjs   files.json, sw.js   run it after every change in docs/
 ```

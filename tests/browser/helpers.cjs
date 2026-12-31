@@ -4,6 +4,11 @@ const pw = require('playwright'), { serve } = require('./server.cjs');
 /** The size of the map data, by which the app knows whether remembered numbers still fit. */
 const data = (f) => JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../docs/data', f))), raw = data('ski.json'), MAP_IS = [raw.lifts.length, raw.pistes.length, raw.edges.length, data('pois.json').length].join();
 
+/** The servers of the webcams, as the page allows them. */
+const CAMS = new RegExp([...new Set(data('webcams.json').filter((c) => c.p).map((c) => new URL(c.p).host.replace(/\./g, '\\.')))].join('|'));
+/** A forecast as MET Norway sends it: by the hour for two days and a half, then every six hours. f(hours from the start): { c, wind, dir, sym, mm } */
+exports.met = (start, f) => { const at = Date.parse(start), iso = (h) => new Date(at + h * 3600e3).toISOString().replace('.000', ''), list = []; for (let h = 0; h <= 60; h++) { const x = f(h), six = Array.from({ length: 6 }, (_, i) => f(h + i)); list.push({ time: iso(h), data: { instant: { details: { air_temperature: x.c, wind_speed: x.wind ?? 3, wind_from_direction: x.dir ?? 225 } }, next_1_hours: { summary: { symbol_code: x.sym }, details: { precipitation_amount: x.mm || 0 } }, next_6_hours: { summary: { symbol_code: x.six || six[2].sym }, details: { precipitation_amount: six.reduce((s, y) => s + (y.mm || 0), 0) } } } }); } for (let h = 61 + (6 - (new Date(at + 61 * 3600e3).getUTCHours() % 6)) % 6; h < 220; h += 6) { const six = Array.from({ length: 6 }, (_, i) => f(h + i)); list.push({ time: iso(h), data: { instant: { details: { air_temperature: f(h).c, wind_speed: f(h).wind ?? 3, wind_from_direction: 225 } }, next_6_hours: { summary: { symbol_code: six[2].sym }, details: { precipitation_amount: six.reduce((s, y) => s + (y.mm || 0), 0) } } } }); } return { type: 'Feature', properties: { meta: { updated_at: iso(0) }, timeseries: list } }; };
+
 /** Runs before the app: a clock and a GPS under control of the test, and a voice that writes down what it says. */
 const CONTROL = `{
   const D = Date; let at = null, real = 0;
@@ -29,6 +34,8 @@ exports.launch = async (opts = {}) => {
   if (opts.prefs) await context.addInitScript(`for (const [k, v] of Object.entries(${JSON.stringify(opts.prefs)})) if (localStorage.getItem('ski.' + k) === null) localStorage.setItem('ski.' + k, JSON.stringify(v));`);
   if (opts.init) await context.addInitScript(opts.init);
   await context.route(/tourism\.opendatahub\.com/, (r) => (opts.status ? r.fulfill({ json: opts.status, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); // tests never depend on, or load, the outside source
+  await context.route(/api\.met\.no/, (r) => (opts.weather ? r.fulfill({ json: typeof opts.weather === 'function' ? opts.weather(r.request().url()) : opts.weather, headers: { 'access-control-allow-origin': '*', ...(opts.weatherUntil && { expires: new Date(opts.weatherUntil).toUTCString() }) } }) : r.abort()));
+  await context.route(CAMS, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="496" height="279"><rect width="496" height="279" fill="#8fa9c4"/><path d="M0 279V190l120-90 90 70 80-60 206 130v39z" fill="#f4f8fc"/></svg>' })); // nor the cameras
   if (opts.relay) await opts.relay.attach(context); else await context.routeWebSocket(/^wss:/, (ws) => ws.close());
   const page = await context.newPage(), errors = [], requests = [];
   page.on('pageerror', (e) => errors.push(`${e.message}\n${(e.stack || '').split('\n').slice(1, 4).join('\n')}`));
