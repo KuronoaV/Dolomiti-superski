@@ -27,9 +27,18 @@ test('hours and days: temperatures while people ski, snow in centimetres, rain o
   const warm = parse(met(() => ({ c: 4, s: 'rain', mm: 0.5 }))); assert.deepEqual([warm.days[1].snow, warm.days[1].rain], [0, 12]); assert.equal(warm.days[1].sym, 'rain');
   assert.ok(x.days.every((d) => typeof d.sym === 'string' && d.lo <= d.hi && d.lo > -60)); assert.ok(x.days.length >= 8 && x.days.length <= 10);
 });
+test('the sign fits the height: no rain below zero, and a period is judged by its middle', () => {
+  const x = parse(met(() => ({ c: -2, s: 'heavyrainshowers_day', mm: 1 }))); assert.equal(x.hours[0][4], 'heavysnowshowers_day'); assert.equal(x.days[1].sym, 'heavysnowshowers_day'); assert.equal(x.days[1].rain, 0); assert.equal(parse(met(() => ({ c: -2, s: 'lightsleetandthunder' }))).hours[3][4], 'lightsnowandthunder'); assert.equal(parse(met(() => ({ c: 3, s: 'lightsleet' }))).hours[3][4], 'lightsleet');
+  // from the third day on only every six hours: 0.4 degrees in the morning, 4.5 at midday, and rain is rain
+  const spring = parse(met((h) => ({ c: h % 24 < 6 ? 0.4 : 4.5, s: 'rain', mm: 1 }))), d = spring.days[5]; assert.equal(d.snow, 0, JSON.stringify(d)); assert.ok(d.rain >= 23, JSON.stringify(d));
+});
 test('gaps in the answer make no nonsense', () => {
   const j = met(() => ({ c: -3, s: 'cloudy' })); delete j.properties.timeseries[4].data.next_1_hours; j.properties.timeseries[5].data.instant.details.air_temperature = undefined; delete j.properties.timeseries[70].data.next_6_hours; const x = parse(j); assert.equal(x.hours.length, 59); assert.ok(x.days.every((d) => Number.isFinite(d.lo) && Number.isFinite(d.hi) && Number.isFinite(d.wind)));
   assert.throws(() => parse({})); assert.throws(() => parse({ properties: { meta: {}, timeseries: null } }));
+});
+test('where a name misleads, the lifts of a camera are those written by hand', () => {
+  const names = JSON.parse(readFileSync(new URL('../scripts/webcam_names.json', import.meta.url))), own = Object.values(names).filter((n) => n.l); assert.ok(own.length > 8);
+  for (const n of own) { const c = cams.find((x) => x.n === n.it); if (c) assert.deepEqual(c.l || [], n.l, n.it); } assert.ok(!cams.some((c) => /Siusi/.test(c.n) && c.l?.includes('4_365')), 'the cable car to Compatsch does not show Siusi');
 });
 test('every camera has a name, an area and a safe address; pictures come only from the hosts the page allows; lifts of the list exist in that area', () => {
   const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'), allowed = /img-src 'self' data: blob: ([^;]+);/.exec(page)[1].split(' ').sort(), by = new Map(net.lifts.filter((l) => l.official).map((l) => [l.official, l]));

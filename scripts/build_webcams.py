@@ -2,7 +2,7 @@
 
 The records come from the South Tyrol Open Data Hub (source "dss", CC0). Their names are long and mixed, a good many of their
 positions are wrong, and some pictures have stood still for days or weeks. So the names are written by hand (webcam_names.json,
-after looking at every picture), the area is the one the operator gives, and a camera is left out while its picture is old.
+after looking at every picture), the area is the one the operator gives, the lifts are those with the same name (by hand where that misleads: "l"), and a camera is left out while its picture is old.
 Pictures are shown in the app only from the few hosts in PICTURES: they are small and carry their time or are renewed all day.
 All others are a link to the page of the camera.
 """
@@ -56,7 +56,7 @@ def main():
         if ok and kind.startswith('image/') and age <= OLD and size <= LARGE and urlparse(img).netloc in PICTURES and not n.get('link'):
             cam['p'] = img
         words = {w for w in fold(n['it']).split() if len(w) > 3} - plain
-        near = sorted({l['off'] for l in lifts if l.get('off') and l['area'] == cam['a'] and l.get('n') and words & {w for w in fold(' '.join([l['n'], *(l.get('nm') or {}).values()])).split() if len(w) > 3}}) if words else []
+        near = n['l'] if 'l' in n else sorted({l['off'] for l in lifts if l.get('off') and l['area'] == cam['a'] and l.get('n') and words & {w for w in fold(' '.join([l['n'], *(l.get('nm') or {}).values()])).split() if len(w) > 3}}) if words else []
         if near:
             cam['l'] = near
         out.append(cam)

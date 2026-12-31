@@ -1,6 +1,10 @@
 {
 "DSS_6212": {
-"it": "Latemar, Laner"
+"it": "Reiterjoch",
+"l": [
+"8_619",
+"8_621"
+]
 },
 "DSS_1762850022": {
 "it": "Pampeago, Tresca"
@@ -13,7 +17,9 @@
 "en": "Cortina from Duca d’Aosta"
 },
 "DSS_141938028": {
-"it": "5 Torri"
+"it": "5 Torri da Pomedes",
+"en": "5 Torri from Pomedes",
+"l": []
 },
 "DSS_1676303605": {
 "it": "Pomedes",
@@ -37,7 +43,11 @@
 "en": "Plancios, top station"
 },
 "DSS_42819380": {
-"it": "Valcroce"
+"it": "Valcroce",
+"l": [
+"10_7110",
+"10_718"
+]
 },
 "DSS_2808": {
 "it": "Schilling, stazione intermedia",
@@ -48,7 +58,8 @@
 },
 "DSS_1738568521": {
 "it": "Plose, cima",
-"en": "Plose, summit"
+"en": "Plose, summit",
+"l": []
 },
 "DSS_1678722099": {
 "it": "Monte Fana"
@@ -65,10 +76,18 @@
 "link": true
 },
 "DSS_1767965918": {
-"it": "Col Margherita"
+"it": "Col Margherita",
+"l": [
+"11_655",
+"11_672"
+]
 },
 "DSS_29542655": {
-"it": "Col Margherita 360°"
+"it": "Col Margherita 360°",
+"l": [
+"11_655",
+"11_672"
+]
 },
 "DSS_87533921": {
 "it": "Costabella"
@@ -126,7 +145,10 @@
 },
 "DSS_2826": {
 "it": "Zoldo, Pelmo e Cristelin",
-"en": "Zoldo, Pelmo and Cristelin"
+"en": "Zoldo, Pelmo and Cristelin",
+"l": [
+"12_697"
+]
 },
 "DSS_189597": {
 "it": "Zoldo, Pian del Crep"
@@ -188,7 +210,10 @@
 "it": "Boè"
 },
 "DSS_1668438274": {
-"it": "La Crusc"
+"it": "La Crusc",
+"l": [
+"3_349"
+]
 },
 "DSS_2839": {
 "it": "Piz La Ila"
@@ -221,7 +246,10 @@
 "it": "Piz Sella"
 },
 "DSS_1664176684": {
-"it": "Plan de Gralba"
+"it": "Plan de Gralba",
+"l": [
+"4_404"
+]
 },
 "DSS_3581": {
 "it": "Resciesa"
@@ -254,7 +282,10 @@
 "it": "Castelrotto 360°"
 },
 "DSS_1676299818": {
-"it": "Siusi 360°"
+"it": "Siusi 360°",
+"l": [
+"4_439"
+]
 },
 "DSS_6536898": {
 "it": "Compatsch 360°"
@@ -392,7 +423,10 @@
 },
 "DSS_2551": {
 "it": "Obereggen, a valle",
-"en": "Obereggen, base station"
+"en": "Obereggen, base station",
+"l": [
+"8_616"
+]
 },
 "DSS_160538476": {
 "it": "Malga Ces"

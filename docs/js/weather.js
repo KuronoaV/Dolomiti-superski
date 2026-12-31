@@ -57,7 +57,7 @@ const camTile = (c) => h('a', { class: 'cam', href: c.u, target: '_blank', rel: 
 export const wxName = () => (ON ? t('wxTitle') : 'Webcam'), wxSign = () => plainSign(ON ? 'suncloud' : 'camera');
 /** One row that leads to the page: with the weather of now where it is known. */
 export function weatherRow(area, back) {
-  const x = forecast(area), n = x && nowOf(x), w = n && look(n[4]);
+  const x = forecast(area), n = x && Date.now() < x.until && nowOf(x), w = n && look(n[4]); // an older one only on its page, with its time
   return row({ sign: w ? plainSign(w[0]) : wxSign(), title: n ? `${deg(n[1])}, ${w[1].toLowerCase()}` : wxName(), sub: n ? `${wxName()}, ${areaShort(area)}` : areaShort(area), attrs: { id: 'toWeather' }, onclick: () => open('weather', { area, back }) });
 }
 

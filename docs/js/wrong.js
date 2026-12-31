@@ -1,6 +1,7 @@
 // "Something is wrong here": a short form that becomes a normal message, sent by hand to whoever looks after the map. The link at its end shows the report on their map.
 import { S, plainSign, pisteSign, kindIcon, itemName, itemSub, areaName, mine } from './core.js';
-import { t, cap, both } from './i18n.js';
+import { t, cap } from './i18n.js';
+import { metres } from './net.js';
 import { h, svg, dist } from './ui.js';
 import { PAGES, open, close, redraw, isOpen, toast, btn, box, quiet, cells, group, row, seg, toggle, room } from './sheet.js';
 import { WHAT, write, read, tail } from './report.js';
@@ -45,7 +46,8 @@ export const wrongRow = (i, back) => h('button', { class: 'mini', id: 'wrong', o
 
 // ---------------------------------------------------------------- a report that came with a link
 PAGES.report = ({ r }) => {
-  const known = r.name && r.k ? S.index.find((i) => i.type === r.k && i.area === r.area && itemName(i) === r.name) : null, sign = known ? kindIcon(known) : plainSign('mistake');
+  // Many things share a name (every defibrillator is one), so of those the one at the place that was reported.
+  const off = (i) => (r.at ? metres(...r.at.slice(0, 2), ...i.p) : 0), known = r.name && r.k ? S.index.filter((i) => i.type === r.k && i.area === r.area && itemName(i) === r.name).sort((p, q) => off(p) - off(q))[0] || null : null, sign = known ? kindIcon(known) : plainSign('mistake');
   return { title: t('reportT'), sub: [r.name, known ? itemSub(known) : AREAS.includes(r.area) && areaName(r.area)].filter(Boolean).join(', ') || null, part: true, body: [ // always headed as a report: anybody can write such a link
     h('div', { class: 'box' }, sign, h('div', {}, h('b', {}, `${t(`wr_${r.what}`)}${r.right ? ` → ${t(`d${r.right}c`).toLowerCase()}` : ''}`), r.more && h('span', { id: 'reportText' }, r.more), r.route && h('span', {}, r.route))),
     known && cells(row({ sign: sign.cloneNode(true), title: itemName(known), sub: itemSub(known), attrs: { id: 'reportItem' }, onclick: () => showItem(known, { back: () => open('report', { r }) }) })),

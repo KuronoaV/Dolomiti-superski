@@ -21,7 +21,7 @@ export class Tally {
   constructor(old) { Object.assign(this, fresh()); for (const k of Object.keys(fresh())) if (Number.isFinite(old?.[k]) && old[k] >= 0) this[k] = old[k]; for (const k of ['rode', 'part', 'partAt']) this[k] = Number.isFinite(old?.[k]) ? old[k] : 0; this.now = null; this.few = []; this.wait = []; this.at = null; this.high = null; this.ride = this.sat = this.seen = null; this.slow = false; this.road = -Infinity; this.done = new Map(); this.low = Infinity; this.last = null; }
   /** The figures and what is needed to count neither the present lift nor the present run twice after a restart: when it was last ridden, the metres done on the run and when. No place. */
   kept() { const m = this.done.get(this.last); return { ...this.figures(), rode: this.sat?.seen || 0, part: m === Infinity ? 1e9 : Math.round(m || 0), partAt: m ? this.at?.time || 0 : 0 }; }
-  figures() { return Object.fromEntries(Object.keys(fresh()).map((k) => [k, Math.round(this[k] * 10) / 10])); }
+  figures() { return Object.fromEntries(Object.keys(fresh()).map((k) => [k, Math.round(this[k] * 100) / 100])); }
   /**
    * f: { p: [lon, lat], time, acc, speed (m/s or null) }; ride: the lift somebody sits on, or null; piste(was): what `under` says, was: the run one was on.
    * The highest speed counts only when two readings in a row have it, the three seconds around them agree with the way covered, and it was reached on a piste and not on a lift.
